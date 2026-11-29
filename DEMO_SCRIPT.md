@@ -1,6 +1,6 @@
 # Shesh — 3-minute YouTube demo (shot list)
 
-Record on the Mac with `tools/recorder.html` (headphones on). Real voice only. Speak Hindi/Hinglish to Shesh; narrate to judges in short English lines. Target 2:40–2:55.
+Record in Chrome with the hosted recorder https://krsnapriya.github.io/shesh/recorder.html against the live site https://krsnapriya.github.io/shesh/ (headphones with mic on). Nothing runs locally. Real voice only. Speak Hindi/Hinglish to Shesh; narrate to judges in short English lines. Target 2:40–2:55.
 
 | Time | You do / say | What must be visible |
 |---|---|---|
@@ -16,4 +16,4 @@ Record on the Mac with `tools/recorder.html` (headphones on). Real voice only. S
 
 **Rules:** if speech recognition mishears, keep going and correct it by voice ("nahi, maine kaha…"): that *is* the product. Do not cut to typed input in the main take. Upload as **Unlisted**, title: `Shesh — voice-first help when EPFO says "Settled" (India Runs on Voice, Round 2)`.
 
-Finish: `tools/finish-video.sh ~/Downloads/shesh-demo.webm` → `~/Downloads/shesh-demo.mp4` (add start/end seconds to trim).
+Upload: YouTube accepts the `.webm` from the recorder directly. Optional: `tools/finish-video.sh ~/Downloads/shesh-demo.webm` makes a loudness-normalised MP4 if you have ffmpeg.

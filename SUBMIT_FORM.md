@@ -13,7 +13,7 @@
 
 ## Checklist (all true once the video is up)
 - [x] GitHub repo is public; `docker compose up --build` starts the app with **no secret keys** (Sarvam key is optional).
-- [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00.
+- [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00. Record with https://krsnapriya.github.io/shesh/recorder.html
 - [x] Pitch deck is a PDF (11 pages, 0.3 MB).
 - [ ] Read the build requirements page to the end (click "View build requirements" on the dashboard).
 

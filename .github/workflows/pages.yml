@@ -29,6 +29,8 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
         run: node tools/prerender-voice.mjs
       - run: ls public/voice 2>/dev/null | wc -l
+      - name: Publish the demo recorder alongside the site
+        run: cp tools/recorder.html public/recorder.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
