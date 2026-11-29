@@ -26,7 +26,7 @@ jobs:
           restore-keys: voice-
       - name: Render Shesh's voice with Sarvam Bulbul (key stays in CI)
         env:
-          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY || secrets.API_KEY }}
         run: node tools/prerender-voice.mjs
       - run: ls public/voice 2>/dev/null | wc -l
       - name: Publish the demo recorder alongside the site
