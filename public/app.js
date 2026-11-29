@@ -1,6 +1,6 @@
 import {newSession, startDemo, startVoiceOnly, stepSession, setDocumentField, finalizeEditedDraft, explainState, getCards, buildDraft, PHASES} from './meaninglock.js';
 import {rupees} from './fixture.js';
-import {toSpoken, speechChunks, isMostlyEnglish} from './speech-text.js';
+import {toSpoken, speechChunks, isMostlyEnglish, speechKey} from './speech-text.js';
 const $=s=>document.querySelector(s);
 let state=newSession(), messages=[], capabilities={sarvamConfigured:false}, listenMode='browser', recording=false, speaking=false,
  recognition=null, mediaRecorder=null, mediaStream=null, mediaAudio=null, mediaContext=null, audioAnalyser=null, audioTimer=null, silenceTimer=null,
@@ -75,10 +75,16 @@ async function sarvamAudio(spoken){
   .then(d=>`data:audio/${d.codec||'wav'};base64,${d.audio}`);
  sarvamCache.set(spoken,p);p.catch(()=>sarvamCache.delete(spoken));return p;
 }
+// Pre-rendered Sarvam Bulbul audio (built by tools/prerender-voice.mjs in CI); the API key never reaches the browser.
+const voiceLines=new Set();
+fetch('./voice/manifest.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j?.lines)for(const k of Object.keys(j.lines))voiceLines.add(k);}).catch(()=>{});
+function playFile(src,token){return new Promise((ok,fail)=>{const audio=new Audio(src);audioVoice=audio;audio.onended=()=>{speechDone(token);ok();};audio.onerror=()=>fail(new Error('audio failed'));audio.play().catch(fail);});}
 async function playSpeech(text){
  stopPlayback();if(!text)return;const token=speechToken;
  const spoken=toSpoken(text);const english=isMostlyEnglish(text);
  speaking=true;els.mic.classList.add('playing');updateStatus('Shesh is speaking','Tap microphone to interrupt and start recording.');
+ const key=speechKey(spoken);
+ if(voiceLines.has(key)){try{await playFile(`./voice/${key}.mp3`,token);return;}catch{if(token!==speechToken)return;}}
  if(capabilities.sarvamConfigured){try{
    const src=await sarvamAudio(spoken);if(token!==speechToken)return;
    const audio=new Audio(src);audioVoice=audio;audio.onended=()=>speechDone(token);await audio.play();return;

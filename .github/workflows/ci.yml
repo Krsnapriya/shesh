@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm run check
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t shesh:ci .
+      - name: Start container with no secret keys
+        run: docker run -d --name shesh -p 3000:3000 shesh:ci
+      - name: Smoke test the running container
+        run: |
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
+          curl -fsS http://localhost:3000/ | grep -q "shesh"
+          curl -fsS http://localhost:3000/app.js >/dev/null
+          curl -fsS http://localhost:3000/meaninglock.js >/dev/null
+          curl -fsS http://localhost:3000/speech-text.js >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/speak -H 'Content-Type: application/json' -d '{"text":"नमस्ते"}')" = "503"
+          docker inspect --format '{{.State.Health.Status}}' shesh || true
+          echo "Container serves the app with no keys configured."
+      - name: Container logs
+        if: always()
+        run: docker logs shesh
+      - name: One-command start (docker compose)
+        run: |
+          docker rm -f shesh
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
+          docker compose down

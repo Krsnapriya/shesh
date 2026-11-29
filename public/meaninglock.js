@@ -3,6 +3,7 @@
  * All response statements are authored frames (not unconstrained model output).
  */
 import { DEMO_DATE, DEMO_EVIDENCE, rupees, spokenDate } from './fixture.js';
+import { HI_0_99 } from './speech-text.js';
 export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
 const has = (s, re)=>re.test(String(s||'').normalize('NFKC'));
 const norm = s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[।!?.,:;]+/g,' ').replace(/\s+/g,' ').trim();
@@ -25,12 +26,30 @@ const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|स�
 const copy=s=>has(norm(s),/copy|कॉपी/i);
 const readout=s=>has(norm(s),/sunao|सुनाओ|पढ़ो|padho|read/i);
 const amounts=s=>{
- const cleaned=String(s||'').replace(/,/g,'');
+ const cleaned=String(s||'').replace(/,/g,'').replace(/(\d)\s+(?=\d{3}(?!\d))/g,'$1');
  const devanagari='०१२३४५६७८९';
  const normalized=cleaned.replace(/[०-९]/g,ch=>String(devanagari.indexOf(ch)));
  const found=normalized.match(/(?:₹|rs\.?\s*)?\b(\d{4,7})\b/i)||normalized.match(/₹\s*(\d{1,7})/);
- return found?Number(found[1]):null;
+ return found?Number(found[1]):spokenAmount(normalized);
 };
+// Spoken amounts: "das hazaar", "दस हज़ार", "10 हज़ार", "sadhe das hazaar", "ek lakh bees hazaar".
+const ROMAN_NUM={ek:1,do:2,teen:3,tin:3,char:4,chaar:4,paanch:5,panch:5,chhe:6,chhah:6,che:6,saat:7,sat:7,aath:8,ath:8,nau:9,das:10,dus:10,gyarah:11,barah:12,terah:13,chaudah:14,pandrah:15,solah:16,satrah:17,atharah:18,unnis:19,bees:20,bis:20,pachchis:25,pachis:25,tees:30,tis:30,chalis:40,chaalis:40,pachas:50,pachaas:50,saath:60,sath:60,sattar:70,assi:80,nabbe:90};
+const DEV_NUM=Object.fromEntries(HI_0_99.map((w,i)=>[w.normalize('NFKC'),i]));
+const MULT={sau:100,'सौ':100,hundred:100,hazaar:1000,hazar:1000,hajar:1000,thousand:1000,'हज़ार':1000,'हजार':1000,k:1000,lakh:100000,lac:100000,'लाख':100000};
+function spokenAmount(text){
+ const words=String(text).normalize('NFKC').toLowerCase().replace(/[₹,.।]/g,' ').replace(/(\d)(k)\b/g,'$1 $2').split(/\s+/).filter(Boolean);
+ let total=0,current=0,seen=false,half=false;
+ for(const raw of words){
+  const w=raw.normalize('NFKC');
+  if(/^(sadhe|saadhe|साढ़े|साढे)$/.test(w)){half=true;continue;}
+  let n=/^\d+$/.test(w)?Number(w):(ROMAN_NUM[w]??DEV_NUM[w]);
+  if(n!==undefined){current+=n;seen=true;continue;}
+  const m=MULT[w];
+  if(m&&seen){const base=(current||1)+(half?0.5:0);half=false;if(m===100)current=base*100;else{total+=base*m;current=0;}continue;}
+ }
+ const value=Math.round(total+current);
+ return seen&&value>=100?value:null;
+}
 export function classifyUtterance(input,phase){
  const s=norm(input);
  // Distinguish a bare no from a statement that the deposit was salary.
@@ -49,7 +68,7 @@ export function classifyUtterance(input,phase){
    if(yes(s)&&!no(s))return {kind:'yes'};
    if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
  }
- if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(s,/poora|पूरा|full|entire|sab|सारा/))return {kind:'amount',amount:-1};}
+ if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|sab|सारा|सारे/))return {kind:'amount',amount:-1};}
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
  if(correction(s)&&observed(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};
@@ -256,7 +275,7 @@ export function stepSession(state,raw){
    }
    if(intent.kind==='unknown'){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('राशि स्पष्ट नहीं है। मामला खुला रहेगा। क्या रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','UNKNOWN_AMOUNT_ISSUE_OPEN');}
    if(attempts(s,'amount')>=2){s.phase=PHASES.CONSENT;return reply('राशि UNKNOWN रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
-   return reply('कितनी रकम मिली? जैसे “दस हज़ार”, “₹10000”, या “पता नहीं।”','ASK_AMOUNT','AMOUNT_NEEDED');
+   return reply('कितनी रकम मिली? जैसे “दस हज़ार”, “पूरे पैसे”, या “पता नहीं”।','ASK_AMOUNT','AMOUNT_NEEDED');
  }
  if(s.phase===PHASES.CONSENT){
    if(intent.kind==='yes'||intent.kind==='draft_request'){

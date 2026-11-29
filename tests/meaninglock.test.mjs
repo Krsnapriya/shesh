@@ -33,3 +33,15 @@ test('no claim of autonomous submission in drafted text',()=>{const s=input(read
 test('spontaneous salary correction after draft reopens consent and discards stale draft',()=>{let s=input(ready(),'haan PF ka tha','10000','haan');assert.equal(s.phase,PHASES.REVIEW);s=j(s,'ruko salary thi');assert.equal(s.worker.origin,'salary');assert.equal(s.phase,PHASES.CONSENT);assert.equal(s.draft,null);assert.equal(s.events.at(-1).supersedes!==null,true);});
 test('spontaneous PF correction after salary reopens amount confirmation',()=>{let s=input(ready(),'salary thi','haan');s=j(s,'ruko PF ka tha');assert.equal(s.phase,PHASES.AMOUNT);assert.equal(s.worker.origin,'pf');assert.equal(s.draft,null);});
 test('voice-only draft never fabricates a supplied document or settlement date',()=>{let s=startVoiceOnly(newSession()).state;s=input(s,'paise nahi aaye','haan','pata nahi','haan');assert.equal(s.phase,PHASES.REVIEW);assert.doesNotMatch(s.draft,/मेरे उपलब्ध क्लेम रिकॉर्ड/);assert.doesNotMatch(s.draft,/10 नवंबर/);});
+
+test('spoken and formatted amounts are understood', async () => {
+  const m = await import('../public/meaninglock.js');
+  const path = ['haan','Complaint close ho gayi, par mere paise nahi aaye','haan','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi','haan PF ka tha'];
+  const cases = {'das hazaar':10000,'दस हज़ार':10000,'10 हज़ार':10000,'₹10,000':10000,'10k':10000,'sadhe das hazaar':10500,'अड़तालीस हज़ार पाँच सौ':48500,'pure paise aaye':48500,'पूरे पैसे':48500};
+  for (const [said, want] of Object.entries(cases)) {
+    let r = m.startDemo(m.newSession());
+    for (const t of path) r = m.stepSession(r.state, t);
+    r = m.stepSession(r.state, said);
+    assert.equal(r.state.worker.amountReceived, want, said);
+  }
+});

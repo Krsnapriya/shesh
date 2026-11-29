@@ -1,4 +1,8 @@
 # shesh.
+
+[![CI](https://github.com/Krsnapriya/shesh/actions/workflows/ci.yml/badge.svg)](https://github.com/Krsnapriya/shesh/actions/workflows/ci.yml) [![Live site](https://github.com/Krsnapriya/shesh/actions/workflows/pages.yml/badge.svg)](https://krsnapriya.github.io/shesh/)
+
+**Live:** https://krsnapriya.github.io/shesh/
 ### When the system says “Settled,” but the person isn't.
 
 **Round 2 / Civic Services — India Runs on Voice · Scaler × Wispr Flow**
@@ -14,7 +18,7 @@ docker compose up --build
 # open http://localhost:3000
 ```
 
-No secret keys are needed to start. Optional natural Hindi voice: `SARVAM_API_KEY=your_key docker compose up --build`.
+No secret keys are needed to start. CI builds this image, starts it with no keys and smoke-tests it on every push ([CI workflow](.github/workflows/ci.yml)). Optional natural Hindi voice: `SARVAM_API_KEY=your_key docker compose up --build`.
 
 ## Run in 20 seconds — no package installation needed
 
@@ -55,7 +59,7 @@ The intentional fictional demo is dated **13 November 2026**; “kal” is inter
 
 ## Voice providers
 
-**Natural speech output.** Every reply is rewritten for the ear before it is spoken ([`public/speech-text.js`](public/speech-text.js)): `₹48,500` is said as “अड़तालीस हज़ार पाँच सौ रुपये”, `10 नवंबर 2026` as “दस नवंबर”, `PF`/`EPFO`/`UTR` letter by letter, and quotes/slashes are removed. Speech is split at sentence boundaries so it does not stall or clip. In the browser, Shesh prefers neural/network Hindi voices (Edge “Swara Online (Natural)”, Chrome “Google हिन्दी”) over compact device voices. With a Sarvam key it uses Bulbul v4 Flash (`simran_hi_conversation`, conversational style), with responses cached so replays are instant.
+**Natural speech output.** Every reply is rewritten for the ear before it is spoken ([`public/speech-text.js`](public/speech-text.js)): `₹48,500` is said as “अड़तालीस हज़ार पाँच सौ रुपये”, `10 नवंबर 2026` as “दस नवंबर”, `PF`/`EPFO`/`UTR` letter by letter, and quotes/slashes are removed. Speech is split at sentence boundaries so it does not stall or clip. In the browser, Shesh prefers neural/network Hindi voices (Edge “Swara Online (Natural)”, Chrome “Google हिन्दी”) over compact device voices. On the live site, every line Shesh can say (all conversation branches, found by walking the MeaningLock state machine) is pre-rendered with Sarvam Bulbul in CI ([`tools/prerender-voice.mjs`](tools/prerender-voice.mjs)); the API key is a GitHub Actions secret and never reaches the browser. Lines that depend on unusual user input fall back to the browser voice. When self-hosting with a Sarvam key, it uses Bulbul v4 Flash live (`simran_hi_conversation`, conversational style), with responses cached so replays are instant.
 
 The audio and speech UI are real, not pre-recorded simulation.
 
