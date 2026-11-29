@@ -143,9 +143,9 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
    <li><b>Speech out:</b> Sarvam Bulbul v4 Flash, a conversational Hindi voice, or the best neural voice the browser has. Replies are rewritten for the ear first: “₹48,500” is spoken as अड़तालीस हज़ार पाँच सौ रुपये.</li>
   </ul>
   <ul>
-   <li><b>40 automated tests:</b> every branch, false-commitment guards, consent, corrections, server privacy boundaries and speech normalisation.</li>
-   <li>A zero-dependency Node server. <span class="mono">docker compose up</span> starts it with one command.</li>
-   <li>Live link plus source on GitHub. Fictional data only.</li>
+   <li><b>41 automated tests</b> run on every push: every branch, false-commitment guards, consent, corrections, spoken amounts (“das hazaar”), server privacy boundaries and speech normalisation.</li>
+   <li>A zero-dependency Node server. <span class="mono">docker compose up</span> starts it with one command; CI builds the image, runs it with no keys and smoke-tests it.</li>
+   <li>Live link voiced by Sarvam: CI walks every conversation branch and pre-renders each line, so the key never reaches the browser. Fictional data only.</li>
   </ul>
  </div>
  <p style="margin-top:20px;font-size:18px;color:#6a6680">Not yet established: speech accuracy on real field recordings, Android device coverage, outcomes with real workers. Those are the pilot’s job (slide 10).</p>
