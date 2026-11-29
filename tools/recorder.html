@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shesh demo recorder</title>
+<style>
+body{font-family:-apple-system,Arial,sans-serif;max-width:640px;margin:40px auto;padding:0 20px;color:#15131f}
+h1{font-size:26px}button{font-size:18px;padding:12px 22px;border-radius:10px;border:0;background:#6b4fd8;color:#fff;cursor:pointer;margin-right:10px}
+button:disabled{background:#bbb;cursor:default}#stop{background:#c0392b}
+ol li{margin:6px 0;line-height:1.45}.meter{height:10px;background:#eee;border-radius:5px;overflow:hidden;margin:6px 0 14px}
+.meter i{display:block;height:100%;width:0;background:#2ecc71;transition:width .08s}#t{font-variant-numeric:tabular-nums;font-size:22px;margin-left:8px}
+</style></head><body>
+<h1>Shesh demo recorder</h1>
+<ol>
+ <li>Put on <b>headphones with a mic</b>.</li>
+ <li>Open the Shesh tab (<code>http://localhost:3000</code>) in this same Chrome window.</li>
+ <li>Click <b>Start</b>, choose <b>Chrome Tab → the Shesh tab</b>, and keep <b>“Also share tab audio”</b> turned ON.</li>
+ <li>Do the demo in the Shesh tab. Come back here and click <b>Stop &amp; save</b>. The file downloads as <code>shesh-demo.webm</code>.</li>
+</ol>
+<p><button id="start">Start</button><button id="stop" disabled>Stop &amp; save</button><span id="t">0:00</span></p>
+<div>Your mic</div><div class="meter"><i id="mic"></i></div>
+<div>Shesh tab audio</div><div class="meter"><i id="tab"></i></div>
+<p id="msg"></p>
+<script>
+let rec, chunks=[], streams=[], ctx, timer, t0;
+const $=id=>document.getElementById(id), msg=s=>$('msg').textContent=s;
+function meter(stream,el){const a=ctx.createAnalyser();a.fftSize=512;ctx.createMediaStreamSource(stream).connect(a);const d=new Uint8Array(a.fftSize);
+ (function loop(){if(!ctx||ctx.state==='closed')return;a.getByteTimeDomainData(d);let m=0;for(const v of d)m=Math.max(m,Math.abs(v-128));el.style.width=Math.min(100,m/1.28*1.6)+'%';requestAnimationFrame(loop);})();}
+$('start').onclick=async()=>{
+ try{
+  const display=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30,width:{ideal:1920},height:{ideal:1080}},audio:{suppressLocalAudioPlayback:false},preferCurrentTab:false,selfBrowserSurface:'exclude',surfaceSwitching:'include'});
+  const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  streams=[display,mic];ctx=new AudioContext();const dest=ctx.createMediaStreamDestination();
+  const micGain=ctx.createGain();micGain.gain.value=1.0;ctx.createMediaStreamSource(mic).connect(micGain).connect(dest);meter(mic,$('mic'));
+  if(display.getAudioTracks().length){const tabGain=ctx.createGain();tabGain.gain.value=0.9;ctx.createMediaStreamSource(display).connect(tabGain).connect(dest);meter(display,$('tab'));}
+  else msg('⚠ No tab audio: stop and start again, and keep “Also share tab audio” ON.');
+  const out=new MediaStream([...display.getVideoTracks(),...dest.stream.getAudioTracks()]);
+  const type=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  rec=new MediaRecorder(out,{mimeType:type,videoBitsPerSecond:6e6,audioBitsPerSecond:192000});chunks=[];
+  rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  rec.onstop=()=>{const blob=new Blob(chunks,{type:'video/webm'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='shesh-demo.webm';a.click();
+   streams.forEach(s=>s.getTracks().forEach(t=>t.stop()));ctx.close();clearInterval(timer);msg(`Saved shesh-demo.webm (${(blob.size/1e6).toFixed(1)} MB) to Downloads.`);$('start').disabled=false;$('stop').disabled=true;};
+  display.getVideoTracks()[0].onended=()=>rec.state==='recording'&&rec.stop();
+  rec.start(1000);t0=Date.now();timer=setInterval(()=>{const s=Math.round((Date.now()-t0)/1000);$('t').textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;$('t').style.color=s>170?'#c0392b':'';},500);
+  $('start').disabled=true;$('stop').disabled=false;if(display.getAudioTracks().length)msg('Recording… keep it under 3:00.');
+ }catch(e){msg('Could not start: '+e.message);}
+};
+$('stop').onclick=()=>rec&&rec.state==='recording'&&rec.stop();
+</script>
+</body></html>

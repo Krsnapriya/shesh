@@ -11,8 +11,8 @@ const els={chat:$('#conversation'),quick:$('#quickChips'),facts:$('#factsList'),
 function sanitize(raw){
  let s=String(raw||''); let wasSensitive=false;
  // These are heuristic filters, not a promise to catch every secret.
- s=s.replace(/\b(?:otp|one\s*time\s*password|password|pin|पासवर्ड|ओटीपी)\s*(?:is|है|:)?\s*[A-Za-z0-9@#$!]{4,}\b/gi,()=>{wasSensitive=true;return '[REDACTED]';});
- s=s.replace(/\b(?:\d[ -]?){9,18}\d\b/g,()=>{wasSensitive=true;return '[REDACTED]';});
+ s=s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi,()=>{wasSensitive=true;return '[REDACTED]';});s=s.replace(/(?<![A-Za-z])(?:password|पासवर्ड)\s*(?:is|hai|है|:)?\s*[A-Za-z0-9@#$!]{4,}/gi,()=>{wasSensitive=true;return '[REDACTED]';});
+ s=s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g,()=>{wasSensitive=true;return '[REDACTED]';});
  if(wasSensitive)toast('Sensitive numbers were hidden. Never share OTPs or passwords.');
  return s;
 }
