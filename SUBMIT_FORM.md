@@ -1,0 +1,20 @@
+# Round 2 form: what to enter
+
+| Field | Value |
+|---|---|
+| This build is | **An extension of my Round 1 idea** |
+| Project name | **Shesh** |
+| Theme | **Civic Services** |
+| State | **Telangana** (change if you're based elsewhere) |
+| 1 · Code on GitHub | https://github.com/Krsnapriya/shesh |
+| 2 · YouTube demo | *(your unlisted link after upload)* |
+| 3 · Pitch deck (PDF) | `~/shesh-round2/deck/Shesh_Pitch_Deck.pdf` |
+| 4 · Live link | https://krsnapriya.github.io/shesh/ |
+
+## Checklist (all true once the video is up)
+- [x] GitHub repo is public; `docker compose up --build` starts the app with **no secret keys** (Sarvam key is optional).
+- [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00.
+- [x] Pitch deck is a PDF (11 pages, 0.3 MB).
+- [ ] Read the build requirements page to the end (click "View build requirements" on the dashboard).
+
+Keep the repo, video and live link untouched until **2 Dec**. You can submit only once, so open all four links in a private window right before you press Submit.
