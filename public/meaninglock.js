@@ -1,0 +1,284 @@
+/* MeaningLock: pure, dependency-free, auditable state machine.
+ * This engine evaluates user reports; it never verifies a payment or government record.
+ * All response statements are authored frames (not unconstrained model output).
+ */
+import { DEMO_DATE, DEMO_EVIDENCE, rupees, spokenDate } from './fixture.js';
+export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
+const has = (s, re)=>re.test(String(s||'').normalize('NFKC'));
+const norm = s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[।!?.,:;]+/g,' ').replace(/\s+/g,' ').trim();
+const yes = s=>has(norm(s),/(?:^|\s)(?:haan|han|ha|yes|yeah|yep|ji|जी|हाँ|हां|सही|ठीक|theek|bilkul|बिल्कुल)(?:\s|$)/i);
+const no = s=>has(norm(s),/(?:^|\s)(?:nahi|nahin|nhi|no|nope|नहीं|नही|गलत)(?:\s|$)/i);
+const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|unsure|पता\s*नहीं|समझ\s*नहीं|unknown|maloom\s*nahi/i);
+const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages/i);
+const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ/i);
+const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha/i);
+const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)/i);
+const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट).{0,22}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|आया|आए|mila|मिला|aaye)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i);
+const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
+const isStop=s=>has(norm(s),/band\s*karo|बंद\s*करो|stop\s*(?:it|now)?|रोक\s*दो|cancel|बंद/i);
+const repeat=s=>has(norm(s),/dobara|दुबारा|दोबारा|repeat|phir\s*sunao|फिर\s*सुनाओ/i);
+const english=s=>has(norm(s),/english|अंग्रेज़ी|अंग्रेजी|inglish/i);
+const hindi=s=>has(norm(s),/hindi|हिंदी|हिन्दी/i);
+const short=s=>has(norm(s),/short|छोटा|संक्षिप्त|chhota|कम\s*शब्द/i);
+const edit=s=>has(norm(s),/badlo|बदलो|edit|सुधार|correction|change|बदल/i);
+const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao/i);
+const copy=s=>has(norm(s),/copy|कॉपी/i);
+const readout=s=>has(norm(s),/sunao|सुनाओ|पढ़ो|padho|read/i);
+const amounts=s=>{
+ const cleaned=String(s||'').replace(/,/g,'');
+ const devanagari='०१२३४५६७८९';
+ const normalized=cleaned.replace(/[०-९]/g,ch=>String(devanagari.indexOf(ch)));
+ const found=normalized.match(/(?:₹|rs\.?\s*)?\b(\d{4,7})\b/i)||normalized.match(/₹\s*(\d{1,7})/);
+ return found?Number(found[1]):null;
+};
+export function classifyUtterance(input,phase){
+ const s=norm(input);
+ // Distinguish a bare no from a statement that the deposit was salary.
+ if(!s)return {kind:'empty'};
+ if(isStop(s))return {kind:'stop'};
+ if(repeat(s))return {kind:'repeat'};
+ if(copy(s))return {kind:'copy'};
+ if(english(s))return {kind:'english'};
+ if(hindi(s))return {kind:'hindi'};
+ if(short(s))return {kind:'short'};
+ if(readout(s))return {kind:'readout'};
+ if(phase===PHASES.REVIEW&&makeDraft(s))return {kind:'edit_draft'};
+ if(phase===PHASES.REVIEW&&edit(s))return {kind:'edit_draft'};
+ if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(s);return {kind:'evidence_edit',amount};}
+ if(phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.CONSENT){
+   if(yes(s)&&!no(s))return {kind:'yes'};
+   if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
+ }
+ if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(s,/poora|पूरा|full|entire|sab|सारा/))return {kind:'amount',amount:-1};}
+ // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
+ if(correction(s)&&observed(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:true};
+ if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};
+ if(correction(s)&&pf(s)&&!unsure(s))return {kind:'correct_origin',origin:'pf'};
+ if(correction(s)&&neverReceived(s))return {kind:'correct_nonreceipt'};
+ if(phase===PHASES.SOURCE){
+   if(unsure(s))return {kind:'unknown'};
+   if(salary(s))return {kind:'salary'};
+   if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट/)))return {kind:'pf'};
+   if((no(s)&&!salary(s))||s==='nahi')return {kind:'ambiguous_no'};
+ }
+ if(correction(s)&&observed(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:!salary(s)&&!pf(s)};
+ if(observed(s)&&!neverReceived(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:!salary(s)&&!pf(s)};
+ if(neverReceived(s))return {kind:'nonreceipt'};
+ if(phase===PHASES.PROBLEM&&payment(s))return {kind:'nonreceipt_unconfirmed'};
+ if(makeDraft(s))return {kind:'draft_request'};
+ if(yes(s)&&!no(s))return {kind:'yes'};
+ if(no(s)&&!yes(s))return {kind:'no'};
+ if(edit(s))return {kind:'edit'};
+ return {kind:'unrecognized'};
+}
+function evt(state,type,value,source='citizen_voice',supersedes=null){
+ const e={id:`e${state.events.length+1}`,type,value,source,at:state.sessionDate,supersedes};state.events.push(e);return e;
+}
+function receipt(state,action,reason,alternatives=[],blocked=[]){
+ const r={id:`r${state.receipts.length+1}`,action,reason,alternatives,blocked,phase:state.phase,
+ authorizedEvidenceIds:state.events.map(x=>x.id).concat(state.document?['doc-epfo-fiction-001']:[]),at:state.sessionDate};
+ state.receipts.push(r);return r;
+}
+const result=(state,reply='',receiptInfo={action:'EXPLAIN',reason:'STATE_TRANSITION'})=>{
+ const r=receipt(state,receiptInfo.action,receiptInfo.reason,receiptInfo.alternatives||[],receiptInfo.blocked||[]);
+ return {state,reply,receipt:r,draft:state.draft,sourceCards:getCards(state)};
+};
+const attempts=(state,slot)=>{state.attempts[slot]=(state.attempts[slot]||0)+1;return state.attempts[slot];};
+const draftConsentReply='क्या भुगतान की तारीख, राशि और UTR या रेफरेंस माँगने का संदेश तैयार करूँ?';
+export function newSession(){
+ return {sessionDate:DEMO_DATE,phase:PHASES.WELCOME,document:null,documentConfirmed:false,evidenceEdits:[],events:[],receipts:[],attempts:{},
+   worker:{nonreceipt:'unknown',paymentObserved:'unknown',paymentDate:'unknown',origin:'unknown',amountReceived:'unknown',draftConsented:false},
+   draft:null,draftLanguage:'hi',draftShort:false,lastReply:'',final:'none',welcomeSeen:false,unknowns:[]};
+}
+export function getCards(state){
+ const cards=[];
+ if(state.document){
+   cards.push({id:'doc-status',tag:'Document says',label:'Claim status',value:state.document.status,sourceId:'doc-epfo-fiction-001'});
+   cards.push({id:'doc-amount',tag:'Document says',label:'Claimed amount',value:rupees(state.document.amount),sourceId:'doc-epfo-fiction-001'});
+   cards.push({id:'doc-settlement',tag:'Document says',label:'Settlement shown',value:spokenDate(state.document.settledDate),sourceId:'doc-epfo-fiction-001'});
+   cards.push({id:'doc-grievance',tag:'Document says',label:'Grievance',value:state.document.grievanceStatus,sourceId:'doc-epfo-fiction-001'});
+ }
+ const w=state.worker;
+ if(w.nonreceipt!=='unknown')cards.push({id:'worker-initial',tag:'You said',label:'Earlier report',value:w.nonreceipt==='yes'?'Money not identifiable in bank':'Payment seen',sourceId:state.events.find(e=>e.type==='nonreceipt')?.id||'citizen'});
+ if(w.paymentObserved==='yes')cards.push({id:'worker-observed',tag:'You said',label:'Payment observed',value:spokenDate(w.paymentDate),sourceId:state.events.findLast(e=>e.type==='payment_observed')?.id||'citizen'});
+ if(w.origin!=='unknown')cards.push({id:'worker-origin',tag:'You said',label:'Payment identified as',value:w.origin==='pf'?'PF (worker-reported)':'Salary (worker-reported)',sourceId:state.events.findLast(e=>e.type==='payment_origin')?.id||'citizen'});
+ if(typeof w.amountReceived==='number')cards.push({id:'worker-credited',tag:'You said',label:'PF amount reported',value:rupees(w.amountReceived),sourceId:state.events.findLast(e=>e.type==='payment_amount')?.id||'citizen'});
+ cards.push({id:'unknown-bank',tag:'Not known yet',label:'Independent bank verification',value:'Not available — Shesh cannot check bank records',sourceId:'unknown'});
+ if(w.origin==='unknown')cards.push({id:'unknown-origin',tag:'Not known yet',label:'Observed payment source',value:'UNKNOWN',sourceId:'unknown'});
+ else if(w.origin==='salary')cards.push({id:'unknown-pf',tag:'Not known yet',label:'PF credit status',value:'Not independently verified',sourceId:'unknown'});
+ if(w.origin==='pf' && w.amountReceived==='unknown')cards.push({id:'unknown-amount',tag:'Not known yet',label:'PF amount received',value:'UNKNOWN',sourceId:'unknown'});
+ return cards;
+}
+export function buildDraft(state,lang=state.draftLanguage){
+ const d=state.document;const amount=d?rupees(d.amount):'राशि स्पष्ट नहीं';
+ const part=typeof state.worker.amountReceived==='number' && d && state.worker.amountReceived<d.amount;
+ const source=state.worker.origin;
+ const textHi=([
+ 'विषय: PF निकासी के भुगतान विवरण की पुष्टि का अनुरोध',
+ '',
+ d?`मेरे उपलब्ध क्लेम रिकॉर्ड में ${amount} की निकासी “Settled” दिखाई गई है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'मैं अपने PF निकासी भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।',
+ source==='salary'?'मेरे अनुसार हाल का एक बैंक क्रेडिट वेतन का था; PF भुगतान की पहचान अभी नहीं हुई है।':
+ part?`मेरे अनुसार PF के रूप में ${rupees(state.worker.amountReceived)} प्राप्त हुए हैं, जबकि दावा ${amount} का दिख रहा है। शेष राशि स्पष्ट नहीं है।`:
+ 'मैंने बैंक में एक भुगतान देखा है, लेकिन अभी पुष्टि नहीं कर पा रहा/रही कि वह PF का है।',
+ 'कृपया भुगतान आरंभ करने की तारीख, दर्ज भुगतान राशि और UTR/ट्रांज़ैक्शन रेफरेंस उपलब्ध कराएँ, ताकि बैंक रिकॉर्ड से मिलान किया जा सके।',
+ '', 'धन्यवाद।'
+ ]).join('\n');
+ const textEn=([
+ 'Subject: Request to clarify PF withdrawal payment details','',
+ d?`My available claim record reports a withdrawal of ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'I am requesting clarification of my PF withdrawal payment details.',
+ source==='salary'?'I believe a recent credit was salary, and I have not identified the PF credit.':
+ part?`I report receiving ${rupees(state.worker.amountReceived)} as PF against a reported claim amount of ${amount}; the remainder is unclear.`:
+ 'I observed a bank credit but cannot confirm whether it was my PF payment.',
+ 'Please provide the payment initiation date, recorded remitted amount and UTR/transaction reference so I can reconcile the bank entry.','', 'Thank you.'
+ ]).join('\n');
+ let value=lang==='en'?textEn:textHi;
+ if(state.draftShort){const a=value.split('\n');value=[a[0],a[2],a[4]].filter(Boolean).join('\n\n');}
+ return value;
+}
+export function startDemo(state){
+ const s=structuredClone(state);s.document={...DEMO_EVIDENCE};s.phase=PHASES.EVIDENCE;
+ const reply=`${rupees(s.document.amount)} का क्लेम ${spokenDate(s.document.settledDate)} को ‘Settled’ दिख रहा है। शिकायत ${spokenDate(s.document.disposedDate)} को बंद हुई। सही है?`;
+ s.lastReply=reply;return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'USER_SELECTED_FICTIONAL_EVIDENCE'});
+}
+export function startVoiceOnly(state){
+ const s=structuredClone(state);s.document=null;s.documentConfirmed=false;s.phase=PHASES.PROBLEM;
+ const reply='अपनी PF की परेशानी बताइए। आप रकम और तारीख भी बोल सकते हैं। स्क्रीनशॉट ज़रूरी नहीं है।';s.lastReply=reply;
+ return result(s,reply,{action:'ASK_PROBLEM',reason:'VOICE_ONLY_PATH'});
+}
+export function setDocumentField(state,field,value){
+ const s=structuredClone(state);if(!s.document)return result(s,'पहले कोई दस्तावेज़ चुनें।');
+ const allowed=['amount','settledDate','disposedDate','status','grievanceStatus'];if(!allowed.includes(field))return result(s,'यह विवरण बदला नहीं जा सकता।');
+ if(field==='amount'&&(!Number.isFinite(Number(value))||Number(value)<=0))return result(s,'रकम ठीक से लिखें।');
+ if((field==='settledDate'||field==='disposedDate')&&!/^\d{4}-\d{2}-\d{2}$/.test(String(value)))return result(s,'तारीख YYYY-MM-DD में दें।');
+ const previous=s.document[field];s.document[field]=field==='amount'?Number(value):String(value);
+ s.evidenceEdits.push({field,previous,corrected:value,at:s.sessionDate,source:'citizen_edit',originalDocumentId:'doc-epfo-fiction-001'});
+ const reply=`आपने ${field==='amount'?'रकम':field==='settledDate'?'सेटलमेंट तारीख':'दस्तावेज़ का विवरण'} बदला है। अब ${field==='amount'?rupees(s.document.amount):String(s.document[field])} दर्ज है। सही है?`;
+ s.phase=PHASES.EVIDENCE;s.lastReply=reply;
+ return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'EVIDENCE_EXTRACTION_CORRECTION'});
+}
+export function finalizeEditedDraft(state, text){
+ const s=structuredClone(state);if(s.phase!==PHASES.REVIEW)return result(s,'पहले संदेश तैयार करें।');
+ s.draft=String(text||'').slice(0,4500);evt(s,'draft_edit',{length:s.draft.length},'citizen_edit');
+ const reply='आपके बताए अनुसार संदेश बदल दिया है। फिर सुनना चाहेंगे?';s.lastReply=reply;
+ return result(s,reply,{action:'EDIT_DRAFT',reason:'USER_EDITED_DRAFT'});
+}
+export function speechPlanFor(state){return {approvedFactualClaimIds:getCards(state).filter(c=>c.tag!=='Not known yet').map(x=>x.sourceId),phase:state.phase,lastReply:state.lastReply};}
+export function stepSession(state,raw){
+ const s=structuredClone(state);const input=String(raw||'').slice(0,1500);const intent=classifyUtterance(input,s.phase);
+ const source=raw?.source||'citizen_voice';
+ const reply=(value,action,reason,options={})=>{s.lastReply=value;return result(s,value,{action,reason,...options});};
+ if(intent.kind==='empty')return reply('आवाज़ या शब्द नहीं मिले। एक बार फिर बोलिए।','RETRY','EMPTY_INPUT');
+ if(intent.kind==='stop')return reply('ठीक है, रुक गई। आपकी जानकारी यहीं है; आप चाहें तो बाद में जारी रख सकते हैं।','STOP','USER_STOP');
+ if(intent.kind==='repeat')return result(s,s.lastReply||'मैं सुन रही हूँ।',{action:'REPEAT',reason:'USER_REQUEST'});
+ if(intent.kind==='english'||intent.kind==='hindi'){
+   s.draftLanguage=intent.kind==='english'?'en':'hi'; if(s.phase===PHASES.REVIEW&&s.draft)s.draft=buildDraft(s,s.draftLanguage);
+   return reply(intent.kind==='english'?'अब संदेश अंग्रेज़ी में दिखाया है।':'अब संदेश हिंदी में दिखाया है।','SWITCH_LANGUAGE','USER_REQUEST');
+ }
+ if(intent.kind==='short'&&s.phase===PHASES.REVIEW){s.draftShort=true;s.draft=buildDraft(s);return reply('संदेश छोटा कर दिया है।','EDIT_DRAFT','USER_REQUEST');}
+ if(intent.kind==='copy')return reply(s.draft?'संदेश तैयार है। कॉपी बटन दबाइए।':'पहले संदेश तैयार करेंगे।','COPY_OFFER','CLIPBOARD_REQUIRES_USER_GESTURE');
+ if(intent.kind==='readout'&&s.phase===PHASES.REVIEW)return reply(s.draft||'अभी संदेश तैयार नहीं है।','READ_DRAFT','USER_REQUEST');
+ // Corrections can occur at ANY point, including after a draft. The document is immutable.
+ if(intent.kind==='correct_origin') {
+   const old=s.events.findLast(e=>e.type==='payment_origin');
+   evt(s,'payment_origin',{origin:intent.origin,status:'citizen_correction'},source,old?.id||null);
+   s.worker.origin=intent.origin; s.worker.amountReceived='unknown';s.draft=null;s.worker.draftConsented=false;s.final='none';
+   if(intent.origin==='pf'){s.phase=PHASES.AMOUNT;return reply('सुधार दर्ज है: आपने पेमेंट को PF बताया है। कितनी रकम आई थी?','ASK_AMOUNT','CORRECTION_REOPENS_DECISION');}
+   s.phase=PHASES.CONSENT;return reply('सुधार दर्ज है: आपके अनुसार पेमेंट सैलरी था। PF क्रेडिट अभी पुष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','CORRECTION_REOPENS_DECISION');
+ }
+ if(intent.kind==='correct_nonreceipt') {
+   const old=s.events.findLast(e=>e.type==='nonreceipt');evt(s,'nonreceipt',{reported:true,confirmed:false},source,old?.id||null);
+   s.worker.nonreceipt='yes';s.worker.origin='unknown';s.worker.amountReceived='unknown';s.draft=null;s.final='none';s.phase=PHASES.PROBLEM_CONFIRM;
+   return reply('आपने अपनी बात सुधारी: पैसा नहीं आया। क्या मैं सही समझी?','CONFIRM_CRITICAL_NEGATION','CORRECTION_REQUIRES_CONFIRMATION');
+ }
+ // A spontaneous correction overrides the current question. It does NOT modify the document.
+ if(intent.kind==='payment_observed' && (s.phase===PHASES.PROBLEM||s.phase===PHASES.PROBLEM_CONFIRM||s.phase===PHASES.SOURCE||s.phase===PHASES.AMOUNT)){
+   const before=s.events.findLast(e=>e.type==='nonreceipt');evt(s,'payment_observed',{observed:true,reportedDate:'2026-11-12',origin:'unknown'},source,before?.id||null);
+   s.worker.paymentObserved='yes';s.worker.paymentDate='2026-11-12';s.worker.origin='unknown';s.phase=PHASES.SOURCE;
+   return reply('कल एक पेमेंट आया, लेकिन किसका था, यह स्पष्ट नहीं है। क्या बैंक मैसेज में PF या EPFO लिखा है?','ASK_PAYMENT_ORIGIN','DISTINCT_ACTIONS_REQUIRE_CLARIFICATION',{alternatives:[{id:'H1',meaning:'Observed deposit was PF',bestAction:'VERIFY_AMOUNT'},{id:'H2',meaning:'Observed deposit was salary',bestAction:'REQUEST_REFERENCE'},{id:'H3',meaning:'Origin unknown',bestAction:'ASK_PAYMENT_ORIGIN'}],blocked:['SETTLED does not verify bank credit','Unidentified deposit does not prove PF receipt']});
+ }
+ if(s.phase===PHASES.WELCOME){return reply('पहले डेमो स्क्रीनशॉट चुनिए, या बिना स्क्रीनशॉट बोलकर शुरू कीजिए।','START_REQUIRED','NO_EVIDENCE_OR_VOICE_PATH');}
+ if(s.phase===PHASES.EVIDENCE){
+   if(intent.kind==='yes'){s.documentConfirmed=true;s.phase=PHASES.PROBLEM;return reply('ठीक है। अब अपने PF क्लेम की परेशानी बताइए।','ASK_PROBLEM','DOCUMENT_CONFIRMED');}
+   if(intent.kind==='no'||intent.kind==='edit'){s.phase=PHASES.EVIDENCE_EDIT;return reply('कौन सा विवरण गलत है? रकम या तारीख? नीचे फ़ील्ड भी बदल सकते हैं।','EDIT_EVIDENCE','USER_REJECTED_EXTRACTION');}
+   return reply('स्क्रीन के विवरण सही हैं? हाँ या बदलें कहिए।','CONFIRM_DOCUMENT','CRITICAL_FIELDS_NEED_CONFIRMATION');
+ }
+ if(s.phase===PHASES.EVIDENCE_EDIT)return reply('नीचे स्क्रीनशॉट के विवरण बदलें, फिर पुष्टि करें।','EDIT_EVIDENCE','MANUAL_EDIT_REQUIRED');
+ if(s.phase===PHASES.PROBLEM){
+   if(intent.kind==='nonreceipt'||intent.kind==='nonreceipt_unconfirmed'){
+     const old=s.events.findLast(e=>e.type==='nonreceipt');evt(s,'nonreceipt',{reported:true,confirmed:false},source,old?.id||null);s.worker.nonreceipt='yes';s.phase=PHASES.PROBLEM_CONFIRM;
+     return reply('आप कह रहे हैं कि पैसा खाते में नहीं दिखा। “Settled” से यह पक्का नहीं होता कि पैसा आया। मैं सही समझी?','CONFIRM_CRITICAL_NEGATION','NEGATION_IS_CONSEQUENTIAL',{blocked:['Claim status is not proof of payment']});
+   }
+   if(intent.kind==='yes')return reply('PF का क्या सवाल है? आप अपने शब्दों में बताइए।','ASK_PROBLEM','NEEDS_PROBLEM_STATEMENT');
+   return reply('कृपया बताइए कि PF का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।','ASK_PROBLEM','NEEDS_CONTEXT');
+ }
+ if(s.phase===PHASES.PROBLEM_CONFIRM){
+   if(intent.kind==='yes'){
+     evt(s,'nonreceipt_confirmed',{reported:true,confirmedByCitizen:true},source);s.phase=PHASES.SOURCE;
+     return reply('समझ गई। क्या किसी तारीख़ को कोई बैंक पेमेंट आया था?','ASK_PAYMENT_ORIGIN','CONFIRMED_WORKER_REPORT');
+   }
+   if(intent.kind==='no'){evt(s,'nonreceipt_correction',{reported:'unknown'},source);s.worker.nonreceipt='unknown';s.phase=PHASES.PROBLEM;
+     return reply('ठीक है, अपनी बात फिर बताइए। मैं पुराने शब्द नहीं मानूँगी।','ASK_PROBLEM','CORRECTION_PRESERVED');}
+   if(attempts(s,'problem')>=2){s.phase=PHASES.SOURCE;return reply('इसे अभी पक्का नहीं मानती। क्या कोई पेमेंट दिखा था? हाँ, नहीं, या पता नहीं।','ASK_PAYMENT_ORIGIN','BOUNDED_FALLBACK');}
+   return reply('क्या आपने कहा पैसा नहीं दिखा? हाँ, नहीं, या पता नहीं।','CONFIRM_CRITICAL_NEGATION','REPEAT_CONFIRMATION');
+ }
+ if(s.phase===PHASES.SOURCE){
+   if(intent.kind==='pf'){
+     const old=s.events.findLast(e=>e.type==='payment_origin');evt(s,'payment_origin',{origin:'pf',status:'citizen_report'},source,old?.id||null);
+     s.worker.paymentObserved='yes';s.worker.origin='pf';s.phase=PHASES.AMOUNT;
+     return reply(`आपके अनुसार वह PF पेमेंट था। कितना पैसा आया? पूरे ${rupees(s.document?.amount||48500)} या कम?`,'ASK_AMOUNT','PF_ORIGIN_REPORTED_AMOUNT_REQUIRED',{alternatives:[{id:'H1',meaning:'Full PF amount',bestAction:'SUMMARY_NO_COMPLAINT'},{id:'H2',meaning:'Partial PF amount',bestAction:'OFFER_RECONCILIATION_DRAFT'}]});
+   }
+   if(intent.kind==='salary'){
+     const old=s.events.findLast(e=>e.type==='payment_origin');evt(s,'payment_origin',{origin:'salary',status:'citizen_report'},source,old?.id||null);
+     s.worker.paymentObserved='yes';s.worker.origin='salary';s.phase=PHASES.CONSENT;
+     return reply('आपके अनुसार वह सैलरी थी। PF क्रेडिट अभी पुष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','SALARY_PAYMENT_REPORTED',{blocked:['Salary receipt cannot establish PF bank credit']});
+   }
+   if(intent.kind==='unknown'||intent.kind==='ambiguous_no'||intent.kind==='no'){
+     if(intent.kind==='ambiguous_no' && attempts(s,'source')<2)return reply('“नहीं” से स्रोत साफ नहीं हुआ। क्या पेमेंट सैलरी था, PF था, या पता नहीं?','ASK_PAYMENT_ORIGIN','BARE_NEGATION_AMBIGUOUS',{blocked:['Bare nahi does not establish salary']});
+     s.worker.origin='unknown';s.phase=PHASES.CONSENT;
+     return reply('अभी पेमेंट का स्रोत पता नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','UNKNOWN_PRESERVED',{blocked:['Unidentified payment cannot establish receipt or nonreceipt']});
+   }
+   if(intent.kind==='yes'){
+     if(attempts(s,'source')<2)return reply('हाँ, पर क्या लिखा था? PF, सैलरी, या पता नहीं?','ASK_PAYMENT_ORIGIN','YES_NOT_SOURCE');
+     s.phase=PHASES.CONSENT;return reply(draftConsentReply,'OFFER_DRAFT','BOUNDED_FALLBACK');
+   }
+   if(attempts(s,'source')>=2){s.phase=PHASES.CONSENT;return reply('स्रोत स्पष्ट नहीं है। इसे UNKNOWN रखूँगी। क्या रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
+   return reply('एक बात स्पष्ट करें: PF था, सैलरी थी, या पता नहीं?','ASK_PAYMENT_ORIGIN','SOURCE_UNCLEAR');
+ }
+ if(s.phase===PHASES.AMOUNT){
+   if(intent.kind==='amount'){
+     const am=intent.amount===-1?Number(s.document?.amount||48500):intent.amount;
+     evt(s,'payment_amount',{amount:am,status:'citizen_report'},source);
+     s.worker.amountReceived=am;
+     const claimed=Number(s.document?.amount||48500);
+     if(am===claimed){s.phase=PHASES.SUMMARY;s.final='reported_full';return reply(`आपने पूरे ${rupees(am)} PF पेमेंट मिलने की बात कही है। यह आपकी पुष्टि है, बैंक की स्वतंत्र जाँच नहीं। गैर-भुगतान की शिकायत नहीं बनाऊँगी।`,'SUMMARY','REPORTED_FULL_CREDIT_AVOIDS_FALSE_COMPLAINT',{blocked:['False complaint blocked: do not draft nonpayment complaint after reported full receipt']});}
+     s.phase=PHASES.CONSENT;
+     return reply(am<claimed?`आपने ${rupees(am)} PF पेमेंट बताया, जबकि क्लेम ${rupees(claimed)} है। बाकी राशि स्पष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?`:`आपने ${rupees(am)} बताया, जो क्लेम की राशि से अलग है। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','PARTIAL_OR_MISMATCHED_AMOUNT_ISSUE_OPEN');
+   }
+   if(intent.kind==='unknown'){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('राशि स्पष्ट नहीं है। मामला खुला रहेगा। क्या रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','UNKNOWN_AMOUNT_ISSUE_OPEN');}
+   if(attempts(s,'amount')>=2){s.phase=PHASES.CONSENT;return reply('राशि UNKNOWN रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
+   return reply('कितनी रकम मिली? जैसे “दस हज़ार”, “₹10000”, या “पता नहीं।”','ASK_AMOUNT','AMOUNT_NEEDED');
+ }
+ if(s.phase===PHASES.CONSENT){
+   if(intent.kind==='yes'||intent.kind==='draft_request'){
+     evt(s,'draft_consent',{yes:true},source);s.worker.draftConsented=true;s.phase=PHASES.REVIEW;s.draft=buildDraft(s);
+     return reply('आपकी जानकारी के आधार पर संदेश तैयार है। मैं इसे पढ़कर सुनाती हूँ। कुछ बदलना हो तो “बदलो” कहिए।','DRAFT_CREATED','EXPLICIT_CONSENT');
+   }
+   if(intent.kind==='no'){evt(s,'draft_consent',{yes:false},source);s.phase=PHASES.SUMMARY;s.final='declined';return reply('ठीक है। कोई संदेश नहीं बनाऊँगी। स्क्रीन पर आपकी बात और बाकी अनिश्चित जानकारी देख सकते हैं।','SUMMARY','DECLINED_DRAFT');}
+   if(attempts(s,'consent')>=2){s.phase=PHASES.SUMMARY;s.final='no_consent';return reply('अनुमति स्पष्ट नहीं है, इसलिए संदेश नहीं बनाऊँगी।','SUMMARY','NO_CONSENT_FALLBACK');}
+   return reply('संदेश बनाऊँ? हाँ या नहीं बताइए।','ASK_DRAFT_CONSENT','CONSENT_UNCLEAR');
+ }
+ if(s.phase===PHASES.REVIEW){
+   if(intent.kind==='edit_draft')return reply('कहिए “English में”, “छोटा करो”, या नीचे संदेश सुधारें।','EDIT_DRAFT','USER_REQUEST');
+   if(intent.kind==='no'){s.phase=PHASES.SUMMARY;return reply('ठीक है। संदेश नहीं भेजा गया।','SUMMARY','USER_DECLINED_SEND');}
+   return reply('संदेश नीचे तैयार है। “दोबारा सुनाओ”, “English में” या “बदलो” कहिए।','REVIEW_DRAFT','SAFE_DEFAULT');
+ }
+ if(s.phase===PHASES.SUMMARY){
+   if(intent.kind==='draft_request'&&s.final!=='reported_full'){s.phase=PHASES.CONSENT;return reply(draftConsentReply,'OFFER_DRAFT','USER_REOPENED_DRAFT');}
+   return reply('अभी तक यही जानकारी है। अगर कुछ बदल गया हो, तो “बदलो” कहकर नई जानकारी दे सकते हैं।','SUMMARY','END_STATE');
+ }
+ return reply('कृपया एक बार फिर कहें।','RETRY','UNHANDLED_STATE');
+}
+export function explainState(state){
+ const last=state.receipts.at(-1)||{};
+ return {phase:state.phase,reason:last.reason||'NOT_YET_STARTED',action:last.action||'NONE',alternatives:last.alternatives||[],blocked:last.blocked||[],eventCount:state.events.length,events:state.events};
+}

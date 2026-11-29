@@ -1,0 +1,8 @@
+services:
+  shesh:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional: natural Hindi voice via Sarvam. The app runs without it.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}

@@ -1,0 +1,14 @@
+{
+  "name": "shesh-round2",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Shesh: voice-first EPFO grievance follow-up with MeaningLock",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check public/app.js && node --check public/meaninglock.js && node --check server.mjs && npm test"
+  },
+  "engines": {"node": ">=20"}
+}

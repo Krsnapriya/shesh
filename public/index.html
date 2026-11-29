@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#10142a"/><meta name="description" content="Shesh — Speak your PF problem. MeaningLock preserves what matters. Fictional hackathon prototype."/>
+<title>shesh. — The next step, in your own voice</title>
+<link rel="stylesheet" href="./styles.css"/>
+</head>
+<body>
+<div class="app-shell">
+ <header class="topbar">
+  <div class="brand"><span class="brand-symbol" aria-hidden="true"><span></span><span></span><span></span><span></span></span><span>shesh<span class="brand-dot">.</span></span></div>
+  <div class="topbar-middle"><span class="top-track">CIVIC SERVICES / ROUND 2</span></div>
+  <div class="head-actions"><span id="modeBadge" class="mode-badge">CHECKING SPEECH…</span><button type="button" class="icon-btn" id="resetBtn" title="Clear session" aria-label="Clear session"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 3v6h6"/></svg></button></div>
+ </header>
+ <div class="disclaimer" role="note"><span class="sparkle">✳</span><strong>Fictional demonstration · Not an official government app</strong><span class="disclaimer-right">No EPFO or bank account access</span></div>
+ <main class="dashboard">
+  <section class="main-area">
+   <div class="hero"><div class="eyebrow"><span class="status-orb"></span> SPEAK FIRST. UNDERSTAND BETTER.</div><h1>The system says <em>settled.</em><br/>What happens <span class="italic-underline">next?</span></h1><p>Talk through your PF concern in Hindi or Hinglish. Shesh listens for what changes, asks what matters, and helps you prepare a clear follow-up.</p></div>
+   <div class="conversation-card">
+    <div class="conv-header"><div><div class="subheading">YOUR CONVERSATION</div><div class="conversation-sub">A safe space to correct yourself.</div></div><div class="head-right"><span id="phaseChip" class="phase-chip">Start</span><button id="toggleTranscript" class="subtle-btn" type="button">Show steps</button></div></div>
+    <div id="conversation" class="chat-log" aria-label="Conversation transcript" aria-live="polite"></div>
+    <div class="step-reference hidden" id="stepsBox"><strong>Speak to complete the task</strong><p>Choose the fictional screenshot or start voice-only. Confirm the facts, describe the problem, correct yourself, and approve or decline a follow-up. You can say “dobara sunao”, “English mein”, “badlo”, or “band karo”.</p></div>
+    <div id="quickChips" class="quick-chips" aria-label="Suggested actions"></div>
+    <div class="voice-panel">
+     <div class="listen-status"><div id="waveIcon" class="wave"><i></i><i></i><i></i><i></i><i></i></div><div><strong id="statusTitle">Ready when you are</strong><p id="statusHint">Microphone works with supported browsers or a configured Sarvam key.</p></div><div id="recordCount" class="record-count"></div></div>
+     <div id="interimTranscript" class="interim hidden"></div>
+     <div class="input-row"><button type="button" id="micBtn" class="mic-button" aria-label="Start speaking"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg></button><div class="text-input-wrap"><label for="textInput" class="visually-hidden">Type speech fallback</label><input id="textInput" autocomplete="off" placeholder="या यहाँ बोलकर लिखवाएँ / type here…" maxlength="1500"/><button id="sendBtn" type="button" aria-label="Send message"><svg viewBox="0 0 24 24"><path d="m5 12 14-7-4 14-3-6-7-1Z"/></svg></button></div></div>
+     <div class="voice-foot"><div class="voice-foot-left"><select id="speechMode" aria-label="Speech input mode"><option value="browser">Browser voice</option><option value="sarvam">Sarvam voice</option><option value="text">Text demo</option></select><span id="voiceModeHint" class="tiny-hint">Real speech on compatible browsers</span></div><button type="button" id="repeatBtn" class="quiet-btn" title="Repeat last Shesh response"><svg viewBox="0 0 24 24"><path d="M3 11v-3h3M3.5 8a8 8 0 1 1-.4 7M11 9v5l4 2"/></svg> Repeat</button></div>
+    </div>
+   </div>
+   <div class="bottom-note"><span aria-hidden="true">◈</span><span><strong>MeaningLock</strong> preserves uncertain meanings instead of turning guesses into facts.</span><button type="button" id="demoGuideBtn">See the 3 branches <span aria-hidden="true">↗</span></button></div>
+  </section>
+  <aside class="sidebar">
+   <div class="side-card evidence-card">
+    <div class="card-head"><span class="side-index">01 / EVIDENCE</span><span class="side-symbol">↗</span></div>
+    <h2>The document says.</h2><p>Give Shesh the facts it can actually see.</p>
+    <div id="fixtureCard" class="mini-document"><div class="mini-doc-top"><span class="doc-mark">FICTITIOUS</span><span class="doc-number">DEMO / PF 01</span></div><div class="mini-doc-label">Provident fund withdrawal</div><div class="mini-doc-status"><span class="settled-dot"></span> Settled</div><div class="mini-doc-amount">₹48,500</div><div class="mini-doc-footer"><div><span>Claim status</span><strong>10 Nov 2026</strong></div><div><span>Grievance</span><strong>Disposed · 12 Nov</strong></div></div></div>
+    <div class="doc-buttons"><button type="button" class="primary-btn" id="useDemoBtn">Use fictional response <span aria-hidden="true">↗</span></button><button type="button" class="outline-btn" id="voiceOnlyBtn">Start with voice only</button></div>
+    <label class="upload-link" for="uploadInput"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 17v3h16v-3"/></svg> Have a screenshot? Review it manually</label><input type="file" id="uploadInput" accept="image/*" hidden/><div id="uploadMessage" class="small-message hidden"></div>
+    <details id="editDocumentDetails" class="edit-evidence hidden"><summary>Review or correct extracted details</summary><div class="field"><label for="amountField">Claimed amount (₹)</label><input type="number" id="amountField" min="1" value="48500"/></div><div class="field"><label for="settleField">Settlement shown</label><input type="date" id="settleField" value="2026-11-10"/></div><div class="field"><label for="disposeField">Grievance disposed</label><input type="date" id="disposeField" value="2026-11-12"/></div><button id="saveEvidence" class="outline-btn" type="button">Save corrections separately</button></details>
+   </div>
+   <div class="side-card fact-card" id="factsCard"><div class="card-head"><span class="side-index">02 / WHAT WE KNOW</span><button class="icon-btn tiny" id="toggleFacts" title="Toggle facts" aria-label="Toggle fact cards">⌄</button></div><h2>Facts, not assumptions.</h2><div id="factsList" class="fact-list"><p class="empty-fact">Start a conversation to see source-linked facts here.</p></div></div>
+   <div class="side-card output-card" id="outputCard"><div class="card-head"><span class="side-index">03 / READY TO USE</span><span class="side-symbol">↗</span></div><h2>A clearer follow-up.</h2><p id="outputDescription">When you're ready, Shesh writes a follow-up you can review and use yourself.</p><div id="draftArea" class="hidden"><div class="draft-tools"><button id="hindiBtn" type="button" class="mini-tab active">हिंदी</button><button id="englishBtn" type="button" class="mini-tab">English</button><button id="shortBtn" type="button" class="mini-tab">Shorten</button></div><textarea id="draftText" aria-label="Editable grievance draft" rows="9"></textarea><div class="draft-actions"><button id="listenDraftBtn" class="outline-btn" type="button">◉ Listen</button><button id="copyDraftBtn" class="primary-btn" type="button">Copy text ↗</button></div></div><div id="draftPlaceholder" class="draft-placeholder"><span>✦</span><p>Your reviewed message<br/>appears here.</p></div><a class="portal-link" href="https://epfigms.gov.in/" target="_blank" rel="noopener noreferrer">Open official EPFiGMS <span aria-hidden="true">↗</span></a></div>
+   <details id="auditDetails" class="audit-card"><summary><span>MEANINGLOCK / DECISION TRACE</span><span aria-hidden="true">+</span></summary><div id="auditDetailsContent"><p class="audit-muted">Action decisions appear after your first response.</p></div></details>
+  </aside>
+ </main>
+ <footer><span>shesh. / An independent voice-first prototype for India</span><span>Fictional evidence only · Nothing is submitted to EPFO</span></footer>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<dialog id="guideDialog" class="guide-dialog"><div class="guide-header"><span>EXPLORE / THREE OUTCOMES</span><button id="closeGuide" type="button" aria-label="Close guide">×</button></div><h2>One changing statement.<br/>Three different outcomes.</h2><p>Start with the fictional screenshot, then use these example phrases in the voice flow. These chips are typed demo inputs, not fake speech recognition.</p><div class="guide-scenarios"><div><strong>01 / Full PF received</strong><p>“Haan, PF ka tha” → “48500”</p><span>No false complaint</span></div><div><strong>02 / Salary, not PF</strong><p>“Nahi, salary thi” → “haan”</p><span>Reference request</span></div><div><strong>03 / Payment unknown</strong><p>“Pata nahi” → “haan”</p><span>Preserve UNKNOWN</span></div><div><strong>04 / Partial credit</strong><p>“Haan, PF ka tha” → “10000”</p><span>Open reconciliation</span></div></div><button type="button" id="guideStart" class="primary-btn">Start the demo ↗</button></dialog>
+<script type="module" src="./app.js"></script>
+</body></html>
