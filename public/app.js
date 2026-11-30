@@ -22,6 +22,7 @@ let mode = 'idle'; // idle | listening | thinking | speaking
 let speechToken = 0, currentAudio = null, turns = 0;
 let lensMem = null, seenFacts = new Set(), lockFlash = 0;
 let docSource = null;
+let docReading = null;
 let activeCase = null, helperMode = false;
 let diag = {step:null, bank:null, bankText:'', nameA:'', nameB:''};
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -190,6 +191,7 @@ function autoListen(){if(handsFree&&!consent&&!consentAsked&&state.phase!==PHASE
 
 /* ---------- understanding: two readers + MeaningLock gate ---------- */
 async function handleUtterance(raw,meta={}){
+  if(docReading){status('One moment','Reading your screenshot first…');await docReading;}
   const {text,hit}=sanitize(raw);els.interim.classList.add('hidden');
   if(!text.trim()){setMode('idle');return;}
   logMsg('user',text,meta.via||'');
@@ -215,7 +217,8 @@ function apply(r){
   const before=state;state=r.state;render();
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
-  if(action==='DRAFT_CREATED'&&state.draft)return say(r.reply,{followUp:()=>speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:startDiag})});
+  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
+    return say(r.reply,{followUp:()=>speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:startDiag})});}
   say(r.reply);
 }
 
@@ -275,8 +278,8 @@ const CHIPS={welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just 
   source:[['PF ka tha','haan EPFO likha tha'],['Salary thi','nahi, salary thi'],['Pata nahi','pata nahi']],amount:[['पूरे आए','poore aa gaye'],['दस हज़ार','das hazaar'],['पता नहीं','pata nahi']],
   consent:[['हाँ, बनाओ','haan bana do'],['नहीं','nahi']],review:[['English में','English mein'],['छोटा करो','short karo'],['दोबारा सुनाओ','dobara sunao']],summary:[]};
 const DIAG_CHIPS={bank:[['SBI','SBI'],['Andhra Bank','Andhra Bank'],['छोड़ें','skip']],name_bank:[['Ramesh Kumar Yadav','Ramesh Kumar Yadav'],['छोड़ें','skip']],name_epfo:[['R. K. Yadav','R. K. Yadav'],['पता नहीं','pata nahi']]};
-const CASE_CHIPS=[['आगे क्या करूँ?','aage kya karun'],['File kar diya…','file kar diya, number EPFIGMS/E/2026/0012345'],['UTR mila…','UTR mila N326261234567890']];
-function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__talk'){reset(false);return apply(startVoiceOnly(newSession()));}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
+const CASE_CHIPS=[['आगे क्या करूँ?','aage kya karun'],['बैंक और नाम जाँचें','__diag'],['File kar diya…','file kar diya, number EPFIGMS/E/2026/0012345'],['UTR mila…','UTR mila N326261234567890']];
+function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__diag')return startDiag();if(val==='__talk'){reset(false);return apply(startVoiceOnly(newSession()));}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
 function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('hidden',!d&&!docSource);if(d){$('#amountField').value=d.amount||'';$('#settleField').value=d.settledDate||'';$('#disposeField').value=d.disposedDate||'';}}
 
 /* ---------- after the draft: two root-cause checks by voice ---------- */
@@ -290,33 +293,33 @@ function handleDiag(text){
     diag.bankText=skip?'':text;const merged=skip?null:detectMergedBank(text);diag.bank=merged;
     const m=text.toUpperCase().match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/);const ifsc=m?checkIfsc(m[0]):null;
     renderDiag({bankText:diag.bankText,merged,ifsc});
-    diag.step='name_bank';renderChips();
+    diag.step='name_bank';updateCaseDiagnosis();renderChips();
     const lead=merged?`ध्यान दीजिए: ${merged.names[0].replace(/\b\w/g,c=>c.toUpperCase())} अब ${merged.into} का हिस्सा है। अगर UAN में पुराना IFSC है, तो पैसा वापस लौट सकता है। इसे सबसे पहले ठीक करना होगा।`:skip?'ठीक है।':'ठीक है, यह बैंक किसी विलय से नहीं बदला है।';
     return say(`${lead} अब बताइए, बैंक पासबुक पर आपका नाम ठीक कैसे लिखा है?`);
   }
   if(diag.step==='name_bank'){
     diag.nameA=skip?'':cleanName(text);diag.step='name_epfo';renderChips();
-    if(skip){diag.step=null;return openCase();}
+    if(skip){diag.step=null;return finishDiag('');}
     return say('और EPFO या UAN में आपका नाम कैसे लिखा है? पता न हो तो “पता नहीं” कहिए।');
   }
   if(diag.step==='name_epfo'){
     diag.step=null;
-    if(skip||!diag.nameA)return openCase();
+    if(skip||!diag.nameA)return finishDiag('');
     diag.nameB=cleanName(text);const r=matchNames(diag.nameA,diag.nameB);
     renderDiag({bankText:diag.bankText,merged:diag.bank,name:r,a:diag.nameA,b:diag.nameB});
     const line=r.verdict==='same'?'दोनों नाम एक ही हैं, बस लिखावट या लिपि अलग है। यह रुकावट की वजह नहीं लगती।'
       :r.verdict==='variant'?'नाम लगभग एक जैसे हैं, पर पूरी तरह नहीं, जैसे छोटा अक्षर या अधूरा नाम। EPFO इसे mismatch मान सकता है, इसलिए HR से ठीक करवाना अच्छा रहेगा।'
       :'बैंक और EPFO में नाम अलग हैं। यह पैसा अटकने की असली वजह हो सकती है। इसे केस में पहले कदम में रखा है।';
-    return say(line,{followUp:openCase});
+    return finishDiag(line);
   }
 }
 function currentDiagnosis(){const d={};if(diag.bank)d.bankName={into:diag.bank.into,name:diag.bank.names[0]};
   if(diag.nameA&&diag.nameB){const r=matchNames(diag.nameA,diag.nameB);d.name={verdict:r.verdict,score:r.score,a:diag.nameA,b:diag.nameB};}return d;}
-function openCase(){
-  activeCase=store.save(newCase(state,{diagnosis:currentDiagnosis(),now:todayISO()}));renderCase();renderChips();
-  const first=nextStep(activeCase);
-  const who=first.id==='file'?' इसे आपके EPFO क्षेत्रीय कार्यालय की शिकायत शाखा पढ़ेगी।':'';
-  say(`आपका केस ${activeCase.id.replaceAll('-',' ')} खुल गया है। पहला कदम: ${first.hi}${who} नीचे पूरा रास्ता है: कहाँ जाएगा, कौन देखेगा, और कब आगे बढ़ना है।`);
+function updateCaseDiagnosis(){if(!activeCase)return;activeCase=store.save(withDiagnosis(activeCase,currentDiagnosis()));renderCase();}
+function finishDiag(line){
+  diag.step=null;if(!activeCase)activeCase=store.save(newCase(state,{diagnosis:currentDiagnosis(),now:todayISO()}));else updateCaseDiagnosis();renderChips();
+  const first=nextStep(activeCase);const who=first.id==='file'?' इसे आपके EPFO क्षेत्रीय कार्यालय की शिकायत शाखा पढ़ेगी।':'';
+  say(`${line?line+' ':''}आपका केस ${activeCase.id.replaceAll('-',' ')} तैयार है। पहला कदम: ${first.hi}${who} नीचे पूरा रास्ता है: कहाँ जाएगा, कौन देखेगा, और कब आगे बढ़ना है।`);
 }
 function caseCommand(text){
   const t=text.toLowerCase();
@@ -376,7 +379,8 @@ function showDoc(thumb,doc,note,scanning=false){
   card.append(wrap,dl);els.docView.appendChild(card);
   const again=document.createElement('div');again.className='doc-actions';const b=document.createElement('button');b.className='ghost-btn';b.textContent='Start over';b.onclick=()=>reset();again.appendChild(b);els.docView.appendChild(again);
 }
-async function readScreenshot(blob,{sample=false}={}){
+async function readScreenshot(blob,opts){let done;docReading=new Promise(r=>done=r);try{await readScreenshotInner(blob,opts);}finally{docReading=null;done();}}
+async function readScreenshotInner(blob,{sample=false}={}){
   reset(false);docSource=sample?'sample':'upload';
   const thumb=URL.createObjectURL(blob);showDoc(thumb,null,'Reading with Sarvam Vision…',true);setMode('thinking');status('Reading the screenshot','Sarvam Vision');
   try{
