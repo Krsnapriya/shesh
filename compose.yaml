@@ -6,3 +6,5 @@ services:
     environment:
       # Optional: natural Hindi voice via Sarvam. The app runs without it.
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      DAILY_LIMIT: ${DAILY_LIMIT:-2500}
+      IP_DAILY_LIMIT: ${IP_DAILY_LIMIT:-400}

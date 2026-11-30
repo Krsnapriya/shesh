@@ -166,14 +166,16 @@ async function speak(text,lang,{onDone}={}){
   const finish=()=>{if(token!==speechToken)return;setMode('idle');status('Your turn',handsFree&&consent?'Listening starts automatically':'Tap the mic');highlight(display.length);onDone?.();};
   if(caps.sarvamConfigured){
     const jobs=spoken.map(s=>api('/api/speak',{text:s,lang},{timeout:20000}).catch(()=>null));
+    let played=0;
     for(let i=0;i<jobs.length;i++){
-      const j=await jobs[i];if(token!==speechToken)return;if(!j)continue;highlight(i);
+      const j=await jobs[i];if(token!==speechToken)return;if(!j)continue;highlight(i);played++;
       await new Promise(res=>{const a=new Audio(`data:audio/mpeg;base64,${j.audio}`);currentAudio=a;
         try{const c=ctx();const src=c.createMediaElementSource(a);src.connect(outAn);}catch{}
         a.onended=res;a.onerror=res;a.play().catch(res);});
       if(token!==speechToken)return;
     }
-    return finish();
+    if(played)return finish();
+    // Sarvam refused (limit or outage): never go silent, fall back to the browser's voice.
   }
   if(!('speechSynthesis' in window))return finish();
   const voices=speechSynthesis.getVoices();const base=lang.split('-')[0];
@@ -568,7 +570,7 @@ async function init(){
   attach();render();setMode('idle');requestAnimationFrame(drawOrb);
   try{caps=await (await fetch('/api/capabilities')).json();}catch{caps={sarvamConfigured:false};}
   if(caps.sarvamConfigured){els.badge.textContent='Sarvam live';els.badge.classList.add('live');els.badge.title=`Saaras v4 · Bulbul · ${caps.llmModel} · Vision ${caps.visionModel}`;}
-  else{els.badge.textContent=SpeechRecognition?'Browser voice':'Text mode';els.badge.title='Sarvam not configured: browser speech fallback';}
+  else{els.badge.textContent='Sarvam key not set';els.badge.title=SpeechRecognition?'Using browser speech and the rules reader until SARVAM_API_KEY is set':'Text mode until SARVAM_API_KEY is set';}
   const shared=readShared(location.hash);
   if(shared){helperMode=true;activeCase=shared;renderCase();renderChips();const n=nextStep(shared);
     const bn=$('#helperBanner');bn.textContent=`Helper view · case ${shared.id} was shared with you. It lives only in this link: nothing is stored on a server.`;bn.classList.remove('hidden');

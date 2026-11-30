@@ -63,6 +63,11 @@ async function sarvamFetch(endpoint, init, timeoutMs=20000) {
 function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=m.get(k);m.delete(k);m.set(k,v);return v;},set:(k,v)=>{m.set(k,v);if(m.size>max)m.delete(m.keys().next().value);}};}
 const ttsCache=lru(500), translateCache=lru(500);
 const buckets=new Map();
+// Daily budget so a public demo link can't drain the Sarvam credits (per server instance; resets at midnight UTC).
+const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||400);
+let dayKey='',dayCount=0;const ipDay=new Map();
+function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
+  const used=ipDay.get(ip)||0;if(dayCount+cost>DAILY_LIMIT||used+cost>IP_DAILY_LIMIT)return false;dayCount+=cost;ipDay.set(ip,used+cost);return true;}
 function allow(ip,cost=1){const now=Date.now();const b=buckets.get(ip)||{tokens:90,at:now};b.tokens=Math.min(90,b.tokens+(now-b.at)/1000*1.5);b.at=now;if(b.tokens<cost){buckets.set(ip,b);return false;}b.tokens-=cost;buckets.set(ip,b);if(buckets.size>5000)buckets.clear();return true;}
 
 const INTENT_SCHEMA={type:'object',additionalProperties:false,required:['kind','confidence','amount','origin','date','readings','gloss','language'],properties:{
@@ -175,7 +180,9 @@ export async function handler(req,res){
         const what=url.pathname==='/api/speak'?'Sarvam TTS not configured':url.pathname==='/api/transcribe'?'Sarvam is not configured. Use browser speech if available or the labelled typed demo.':'Sarvam is not configured';
         return json(res,503,{error:what});
       }
-      if(!allow(ip,url.pathname.startsWith('/api/read-')?10:1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const cost=url.pathname.startsWith('/api/read-')?10:1;
+      if(!allow(ip,cost))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!withinDailyBudget(ip,cost))return json(res,429,{error:'Daily demo limit reached. Shesh falls back to browser voice and the rules reader.'});
     }
     if(url.pathname==='/api/transcribe' && req.method==='POST') {
       const contentType = String(req.headers['content-type']||'');
