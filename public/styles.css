@@ -216,3 +216,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .case.ready{border-color:rgba(255,43,214,.5);box-shadow:var(--glow-pink)}
 .helper-banner{background:linear-gradient(90deg,rgba(255,43,214,.25),rgba(34,240,255,.2));border-bottom:1px solid var(--pink);padding:10px 22px;font-size:14px;text-align:center}
 @media (max-width:980px){.diag-form{grid-template-columns:1fr}}
+/* Long replies: never squeeze or overlap the controls under the caption */
+.stage>*{flex-shrink:0}
+.caption.long{font-size:clamp(18px,1.7vw,23px);line-height:1.45}
+.caption.xlong{font-size:clamp(16px,1.4vw,19px)}

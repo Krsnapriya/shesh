@@ -28,6 +28,7 @@ let diag = {step:null, bank:null, bankText:'', nameA:'', nameB:''};
 const todayISO = () => new Date().toISOString().slice(0,10);
 
 /* ---------- small utilities ---------- */
+new MutationObserver(()=>{const n=els.caption.textContent.length;els.caption.classList.toggle('long',n>110&&n<=220);els.caption.classList.toggle('xlong',n>220);}).observe(els.caption,{childList:true,characterData:true,subtree:true});
 let toastTimer;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),3400);}
 function status(title,hint=''){els.status.textContent=title;els.hint.textContent=hint;}
