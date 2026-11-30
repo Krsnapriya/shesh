@@ -7,7 +7,7 @@
 | Theme | **Civic Services** |
 | State | **Telangana** (change if you're based elsewhere) |
 | 1 · Code on GitHub | https://github.com/Krsnapriya/shesh |
-| 2 · YouTube demo | *(your unlisted link after upload)* |
+| 2 · YouTube demo | https://youtu.be/apvYoFRVIoA (unlisted, 2:38) |
 | 3 · Pitch deck (PDF) | `~/shesh-round2/deck/Shesh_Pitch_Deck.pdf` |
 | 4 · Live link | https://shesh-alpha.vercel.app/ |
 
