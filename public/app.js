@@ -177,15 +177,20 @@ async function speak(text,lang,{onDone}={}){
   const voice=voices.filter(v=>v.lang.toLowerCase().startsWith(base)).sort((a,b)=>(/natural|google|online/i.test(b.name)?1:0)-(/natural|google|online/i.test(a.name)?1:0))[0];
   spoken.forEach((s,i)=>{const u=new SpeechSynthesisUtterance(s);u.lang=lang;if(voice)u.voice=voice;u.onstart=()=>highlight(i);if(i===spoken.length-1)u.onend=u.onerror=finish;speechSynthesis.speak(u);});
 }
-async function say(hindiText,{followUp}={}){
-  let shown=hindiText,sub='';
-  const target=replyLang;
-  if(caps.sarvamConfigured&&target!=='hi-IN'){try{shown=(await api('/api/translate',{text:hindiText,target},{timeout:9000})).text||hindiText;sub=hindiText;}catch{shown=hindiText;}}
-  els.caption.textContent=shown;els.captionSub.textContent=sub;
-  if(caps.sarvamConfigured&&target==='hi-IN')api('/api/translate',{text:hindiText,target:'en-IN'},{timeout:9000}).then(j=>{if(els.caption.textContent.startsWith(shown.slice(0,12)))els.captionSub.textContent=j.text;}).catch(()=>{});
-  logMsg('shesh',shown,sub);
-  const voiceLang=shown===hindiText?'hi-IN':target;
-  await speak(shown,voiceLang,{onDone:()=>{if(followUp)return followUp();autoListen();}});
+// say() decides and returns immediately; translation + speech run on their own, and a newer say() supersedes it.
+let sayToken=0;
+function say(hindiText,{followUp}={}){
+  const my=++sayToken;
+  (async()=>{
+    let shown=hindiText,sub='';const target=replyLang;
+    if(caps.sarvamConfigured&&target!=='hi-IN'){try{shown=(await api('/api/translate',{text:hindiText,target},{timeout:9000})).text||hindiText;sub=hindiText;}catch{shown=hindiText;}}
+    logMsg('shesh',shown,sub);
+    if(my!==sayToken)return;
+    els.caption.textContent=shown;els.captionSub.textContent=sub;
+    if(caps.sarvamConfigured&&target==='hi-IN')api('/api/translate',{text:hindiText,target:'en-IN'},{timeout:9000}).then(j=>{if(my===sayToken)els.captionSub.textContent=j.text;}).catch(()=>{});
+    const voiceLang=shown===hindiText?'hi-IN':target;
+    await speak(shown,voiceLang,{onDone:()=>{if(my!==sayToken)return;if(followUp)return followUp();autoListen();}});
+  })();
 }
 function autoListen(){if(handsFree&&!consent&&!consentAsked&&state.phase!==PHASES.WELCOME){askConsent();return;}if(handsFree&&consent&&![PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase))setTimeout(()=>{if(mode==='idle')listen();},350);}
 
