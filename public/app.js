@@ -315,7 +315,7 @@ function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHI
 function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('hidden',!d&&!docSource);if(d){$('#amountField').value=d.amount||'';$('#settleField').value=d.settledDate||'';$('#disposeField').value=d.disposedDate||'';}}
 
 /* ---------- after the draft: two root-cause checks by voice ---------- */
-const SKIP=/^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know/i;
+const SKIP=/^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
 const cleanName=t=>String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i,'').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i,'').replace(/[।.]$/,'').trim();
 function startDiag(){diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
   say('भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके। आपका खाता किस बैंक में है?');}
