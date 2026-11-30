@@ -95,3 +95,9 @@ test('a bare keyword does not override a confident specific reading', async () =
   const weak = m.reconcileIntent({ kind:'yes' }, { kind:'pf', confidence:0.7, readings:[] });
   assert.equal(weak.intent.kind, 'unrecognized');
 });
+
+test('a model that cannot tell abstains instead of vetoing a clear rules reading', async () => {
+  const m = await import('../public/meaninglock.js');
+  const r = m.reconcileIntent({ kind:'yes' }, { kind:'unrecognized', confidence:0.8, readings:[] });
+  assert.equal(r.intent.kind, 'yes');
+});

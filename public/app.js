@@ -190,7 +190,10 @@ async function say(hindiText,{followUp}={}){
 function autoListen(){if(handsFree&&!consent&&!consentAsked&&state.phase!==PHASES.WELCOME){askConsent();return;}if(handsFree&&consent&&![PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase))setTimeout(()=>{if(mode==='idle')listen();},350);}
 
 /* ---------- understanding: two readers + MeaningLock gate ---------- */
-async function handleUtterance(raw,meta={}){
+// Turns are processed strictly one at a time, in the order they were spoken or typed.
+let turnQueue=Promise.resolve();
+function handleUtterance(raw,meta={}){const run=turnQueue.then(()=>handleUtteranceNow(raw,meta)).catch(()=>{});turnQueue=run;return run;}
+async function handleUtteranceNow(raw,meta={}){
   if(docReading){status('One moment','Reading your screenshot first…');await docReading;}
   const {text,hit}=sanitize(raw);els.interim.classList.add('hidden');
   if(!text.trim()){setMode('idle');return;}

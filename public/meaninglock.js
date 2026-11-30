@@ -319,6 +319,7 @@ const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','c
      return 'unrecognized' so the current question is asked again (bounded by the two-attempt limit). */
 export function reconcileIntent(rules,llm){
   if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (Sarvam offline)'}};
+  if(llm.kind==='unrecognized'&&rules.kind!=='unrecognized')return {intent:rules,reader:{mode:'dual',model:llm.model||'sarvam-105b',llmKind:'unrecognized',rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings:[],gloss:llm.gloss||'',agreed:true,why:'model abstained; rules reading used'}};
   const conf=Number(llm.confidence??0);
   const readings=Array.isArray(llm.readings)?llm.readings.filter(r=>r&&INTENT_KINDS.includes(r.kind)):[];
   const rival=readings.find(r=>r.kind!==llm.kind&&CONSEQUENTIAL.has(r.kind)&&Number(r.likelihood??0)>=0.25);
