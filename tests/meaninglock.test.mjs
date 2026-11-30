@@ -112,3 +112,21 @@ test('Indian numeral idioms (dedh, dhai, sava, paune, saadhe) are understood', a
     assert.equal(m.stepSession(r.state, said).state.worker.amountReceived, want, said);
   }
 });
+
+test('"complaint बंद हो गई" (closed) is a complaint, not a stop command', async () => {
+  const m = await import('../public/meaninglock.js');
+  for (const said of ['Complaint बंद हो गई पर मेरे पैसे नहीं आए।', 'complaint band ho gayi par paise nahi aaye', 'शिकायत बंद कर दी गई, पैसा नहीं आया'])
+    assert.equal(m.classifyUtterance(said, m.PHASES.PROBLEM).kind, 'nonreceipt', said);
+  for (const said of ['बंद करो', 'band karo', 'stop'])
+    assert.equal(m.classifyUtterance(said, m.PHASES.PROBLEM).kind, 'stop', said);
+});
+
+test('a command keyword never overrides a confident reading of the whole sentence', async () => {
+  const m = await import('../public/meaninglock.js');
+  const r = m.reconcileIntent({ kind:'stop' }, { kind:'nonreceipt', confidence:0.95, readings:[{ kind:'nonreceipt', likelihood:0.95 }] });
+  assert.equal(r.intent.kind, 'nonreceipt');
+  const real = m.reconcileIntent({ kind:'stop' }, { kind:'stop', confidence:0.9, readings:[] });
+  assert.equal(real.intent.kind, 'stop');
+  const cmd = m.reconcileIntent({ kind:'english' }, { kind:'yes', confidence:0.9, readings:[] });
+  assert.equal(cmd.intent.kind, 'english');
+});

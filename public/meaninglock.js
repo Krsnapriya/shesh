@@ -16,7 +16,8 @@ const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भु�
 const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)/i);
 const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i);
 const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
-const isStop=s=>has(norm(s),/band\s*karo|बंद\s*करो|stop\s*(?:it|now)?|रोक\s*दो|cancel|बंद/i);
+// Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
+const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b/i);
 const repeat=s=>has(norm(s),/dobara|दुबारा|दोबारा|repeat|phir\s*sunao|फिर\s*सुनाओ/i);
 const english=s=>has(norm(s),/english|अंग्रेज़ी|अंग्रेजी|inglish/i);
 const hindi=s=>has(norm(s),/hindi|हिंदी|हिन्दी/i);
@@ -337,7 +338,13 @@ export function reconcileIntent(rules,llm){
   const readings=Array.isArray(llm.readings)?llm.readings.filter(r=>r&&INTENT_KINDS.includes(r.kind)):[];
   const rival=readings.find(r=>r.kind!==llm.kind&&CONSEQUENTIAL.has(r.kind)&&Number(r.likelihood??0)>=0.25);
   const base={mode:'dual',model:llm.model||'sarvam-105b',llmKind:llm.kind,rulesKind:rules.kind,confidence:conf,readings,gloss:llm.gloss||''};
-  if(COMMANDS.has(rules.kind))return {intent:rules,reader:{...base,agreed:true,why:'explicit command'}};
+  if(COMMANDS.has(rules.kind)){
+    // A keyword command (e.g. 'बंद') must not override a confident, specific reading of the whole sentence.
+    const specificContent=['nonreceipt','payment_observed','pf','salary','amount','correct_origin','correct_nonreceipt'].includes(llm.kind);
+    const commandRival=readings.some(r=>r.kind===rules.kind&&Number(r.likelihood??0)>=0.25);
+    if(specificContent&&conf>=0.85&&!commandRival)return {intent:llm,reader:{...base,agreed:true,why:'sentence meaning outranks a command keyword'}};
+    return {intent:rules,reader:{...base,agreed:true,why:'explicit command'}};
+  }
   const same=llm.kind===rules.kind||(llm.kind==='no'&&rules.kind==='ambiguous_no');
   if(same){
     if(llm.kind==='amount'&&typeof rules.amount==='number'&&typeof llm.amount==='number'&&rules.amount!==llm.amount&&!(rules.amount===-1||llm.amount===-1))
