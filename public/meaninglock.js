@@ -318,7 +318,7 @@ const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','c
    - The model itself sees competing readings, or the readers disagree on something consequential → do not commit;
      return 'unrecognized' so the current question is asked again (bounded by the two-attempt limit). */
 export function reconcileIntent(rules,llm){
-  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true}};
+  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (Sarvam offline)'}};
   const conf=Number(llm.confidence??0);
   const readings=Array.isArray(llm.readings)?llm.readings.filter(r=>r&&INTENT_KINDS.includes(r.kind)):[];
   const rival=readings.find(r=>r.kind!==llm.kind&&CONSEQUENTIAL.has(r.kind)&&Number(r.likelihood??0)>=0.25);

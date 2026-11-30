@@ -98,8 +98,3 @@ export function speechChunks(text, max = 220){
   return out.length ? out : [String(text)];
 }
 
-// Stable key for a spoken sentence: lets pre-rendered voice files be found by text (FNV-1a, two seeds).
-export function speechKey(spoken){
-  const h = seed => { let x = seed >>> 0; for(const ch of String(spoken)){ x ^= ch.codePointAt(0); x = Math.imul(x, 16777619) >>> 0; } return x.toString(16).padStart(8, '0'); };
-  return h(2166136261) + h(3735928559);
-}

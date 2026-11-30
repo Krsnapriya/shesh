@@ -100,6 +100,7 @@ phase=source "woh company wala tha, mahine ka" → kind salary, origin salary.
 phase=source "pata nahi, sirf amount dikha" → kind unknown.
 phase=consent "haan bana do" → kind yes.
 phase=amount "bas saat hazaar" → kind amount, amount 7000.
+phase=review "isko angrezi mein kar do" → kind english. "chhota karo" → kind short.
 Return only JSON matching the schema.`;
 const COMMAND_KINDS=['english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','draft_request'];
 const PHASE_KINDS={
