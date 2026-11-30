@@ -238,6 +238,7 @@ async function handleUtteranceNow(raw,meta={}){
 }
 function apply(r){
   const before=state;state=r.state;render();
+  if(r.reply&&state.reader?.mode==='evidence')r={...r,reply:r.reply.replace('आपके अनुसार','पासबुक और आपकी पुष्टि के अनुसार')};
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
   if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(passbookResult?withPassbook(newCase(state,{now:todayISO()}),passbookResult):newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();

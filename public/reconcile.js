@@ -17,6 +17,8 @@ const DAY = 86400000;
 const toDay = iso => Math.round(new Date(`${iso}T00:00:00Z`).getTime() / DAY);
 const daysBetween = (a, b) => toDay(b) - toDay(a);
 const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
+const HI_MONTHS = ['जनवरी','फ़रवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर'];
+const hiDate = isoDate => { const [, m, d] = String(isoDate).split('-'); return m ? `${Number(d)} ${HI_MONTHS[Number(m) - 1]}` : isoDate; };
 
 export const PF_NARR = /\b(e\.?p\.?f\.?o?|epfo|epfindia|provident|pf[\s-]*(settl|claim|withdr|final|adv|pay)|pfsettl|emp(loyees)?\.?\s*prov)/i;
 export const SAL_NARR = /\b(sal(ary)?|wages?|payroll|stipend|bonus|incentive|pay\s*for|monthly\s*pay)\b/i;
@@ -135,7 +137,7 @@ export function reconcile({ claim, transactions, observedDate = null }) {
   } else if (best && best.fit === 'full') {
     verdict = 'MATCH_FULL'; confidence = best.pPF;
     explainEn = `${inr(best.credit)} on ${best.date} is very likely your PF: ${best.reasons.join(', ')}.`;
-    explainHi = `${best.date} को आए ${inr(best.credit)} आपका PF लगता है: रकम और तारीख दोनों मेल खाते हैं।`;
+    explainHi = `${hiDate(best.date)} को आए ${inr(best.credit)} आपका PF लगता है: रकम और तारीख दोनों मेल खाते हैं।`;
   } else if (best && best.fit && best.fit.startsWith('tds')) {
     verdict = 'MATCH_TDS'; confidence = best.pPF * 0.9;
     explainEn = `${inr(best.credit)} on ${best.date} matches the claim after TDS. Ask EPFO for the TDS certificate (Form 16A).`;
@@ -157,7 +159,7 @@ export function reconcile({ claim, transactions, observedDate = null }) {
   } else {
     verdict = 'NOT_FOUND'; confidence = 0.85;
     explainEn = `From ${coverage.from} to ${coverage.to}, no credit matches ${inr(A)} (in full, after TDS, or in parts) after the ${S} settlement. That is evidence the payment did not reach this account.`;
-    explainHi = `${S} के सेटलमेंट के बाद इस खाते में ${inr(A)} से मेल खाती कोई रकम नहीं आई। यह आपकी शिकायत का सबूत है।`;
+    explainHi = `${hiDate(S)} के सेटलमेंट के बाद इस खाते में ${inr(A)} से मेल खाती कोई रकम नहीं आई। यह आपकी शिकायत का सबूत है।`;
   }
 
   // Answer the worker's own question about the payment they noticed, if they gave a date.
