@@ -595,7 +595,7 @@ init().then(()=>{
     phase:()=>state.phase,
     async worker(text,speaker){
       const j=await api('/api/speak',{text,speaker},{timeout:20000});
-      const src=`data:audio/mpeg;base64,${j.audio}`;const blob=await (await fetch(src)).blob();
+      const src=`data:audio/mpeg;base64,${j.audio}`;const bin=atob(j.audio);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blob=new Blob([bytes],{type:'audio/mpeg'});
       stopSpeaking();setMode('listening');els.interim.textContent='● '+text;els.interim.classList.remove('hidden');
       await new Promise(res=>{const a=new Audio(src);a.onended=res;a.onerror=res;a.play().catch(res);});
       setMode('thinking');status('Transcribing','Sarvam Saaras v4');

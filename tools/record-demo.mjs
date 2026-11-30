@@ -47,8 +47,7 @@ const worker = (t, v = 'aayan_hi_conversational') => run(`return (await ${S}.wor
 const step = async (label, fn) => { const s = Date.now(); try { const r = await fn(); console.log(`${((s - t0) / 1000).toFixed(1).padStart(6)}s  ${label}${r && typeof r === 'string' ? '  → ' + r : ''}`); } catch (e) { console.log(`  !! ${label}: ${e.message}`); } };
 
 // ---------------- the script ----------------
-await step('title', async () => { await cap('shesh. · when “Settled” isn’t settled'); await narrate('A worker’s PF withdrawal says Settled. The bank shows nothing. The grievance reply just says settled, again. Shesh is for that moment.'); });
-await step('voices note', async () => { await cap('Worker voices: Sarvam Bulbul (synthetic). Everything else is live: Saaras speech recognition → two readers → Bulbul.'); await sleep(3800); await cap(''); });
+await step('title', async () => { await cap('shesh. · Worker voices are synthetic (Sarvam Bulbul). Everything else is live: Saaras STT → two readers → Bulbul.'); await narrate('PF says Settled. The bank shows nothing. Shesh is for that moment.'); await cap(''); });
 await step('screenshot', async () => { await cap('Show the reply: Sarvam Vision reads the screenshot'); await run(`${S}.click('#sampleBtn')`); await waitShesh(20000); await cap(''); });
 await step('confirm doc', () => worker('हाँ, सही है।'));
 await waitShesh();
@@ -56,10 +55,9 @@ await step('complaint', () => worker('कंप्लेंट बंद हो 
 await waitShesh();
 await step('yes', () => worker('हाँ।'));
 await step('barge-in', async () => { await run(`const t=Date.now();while(!${S}.speaking()&&Date.now()-t<15000)await new Promise(r=>setTimeout(r,100));`); await sleep(1300);
-  await cap('Talking over Shesh: it stops at once and listens'); return worker('रुको… कल एक पेमेंट आया था। पीएफ़ था या सैलरी, पता नहीं।'); });
+  await cap('Talking over Shesh: it stops and listens'); return worker('रुको… कल एक पेमेंट आया था। पीएफ़ था या सैलरी, पता नहीं।'); });
 await waitShesh();
-await step('lens', async () => { await run(`${S}.scroll('#lensPanel')`); await cap('Meaning Lens: three readings, two blocked conclusions. Two readers agree. Shesh won’t guess.'); await sleep(4200); });
-await step('passbook narr', async () => { await cap(''); await narrate('Most workers can’t tell PF from salary. So Shesh reads the passbook.'); });
+await step('lens', async () => { await run(`${S}.scroll('#lensPanel')`); await cap('Meaning Lens: three readings, two blocked. Shesh won’t guess.'); await narrate('Most workers can’t tell PF from salary. So Shesh reads the passbook.'); });
 await step('passbook', async () => { await cap('PassbookMatch: amount, date, description, monthly pattern, split payments, TDS'); await run(`${S}.click('#samplePassbookBtn')`); await sleep(1200); await run(`${S}.scroll('#passbookPanel')`); await waitShesh(30000, 70000); await cap(''); });
 await step('confirm passbook', () => worker('हाँ, सही है।'));
 await waitShesh();
@@ -71,14 +69,10 @@ await step('name bank', () => worker('रमेश कुमार यादव�
 await waitShesh();
 await step('name epfo', () => worker('आर. के. यादव।'));
 await waitShesh();
-await step('case', async () => { await run(`${S}.scroll('#casePanel')`); await cap('A case: where it goes, who reads it, when to move up. Reminders, RTI, HR message, helper link.'); await sleep(3500); });
-await step('diary', () => worker('हेल्पलाइन ने बोला कि पेमेंट बैंक से वापस आ गया है।'));
-await waitShesh();
+await step('case', async () => { await run(`${S}.scroll('#casePanel')`); await cap('The case: where it goes, who reads it, when to move up. RTI, reminders, HR message, helper link.'); await sleep(4000); });
 await step('telugu', async () => { await cap('Any Indian language: Telugu in, Telugu out'); await run(`${S}.voiceOnly(); window.scrollTo(0,0);`); await waitShesh(8000, 20000); return worker('నా పీఎఫ్ డబ్బులు ఇంకా బ్యాంకులో రాలేదు.', 'tarun_te_narration'); });
 await waitShesh();
-await step('bengali', async () => { await cap('Bengali in, Bengali out'); return worker('না, আমার টাকা এখনও আসেনি।', 'arnab_bn_conversation'); });
-await waitShesh();
-await step('close', async () => { await cap('shesh-alpha.vercel.app · github.com/Krsnapriya/shesh'); await narrate('Most voice apps capture what people say. Shesh preserves what they mean, in their language, all the way to resolution.'); await sleep(1500); });
+await step('close', async () => { await cap('shesh-alpha.vercel.app · github.com/Krsnapriya/shesh'); await narrate('Shesh preserves what workers mean, in their language, all the way to resolution.'); await sleep(1000); });
 // ---------------------------------------------
 
 clearInterval(ticker);
