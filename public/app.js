@@ -205,9 +205,11 @@ async function handleUtterance(raw,meta={}){
   if(activeCase&&caseCommand(text))return;
   if(state.phase===PHASES.WELCOME){state=startVoiceOnly(state).state;}
   setMode('thinking');status('Understanding','Rules + Sarvam-105B read it independently');
-  const rules=classifyUtterance(text,state.phase);
+  const baseState=state;
+  let rules=classifyUtterance(text,state.phase);
   let llm=null;
   if(caps.sarvamConfigured){try{llm=await api('/api/understand',{utterance:text,phase:state.phase,question:state.lastReply||'',sessionDate:state.sessionDate,claimAmount:state.document?.amount||null,language:meta.lang||null},{timeout:9000});}catch{llm=null;}}
+  if(state!==baseState){llm=null;rules=classifyUtterance(text,state.phase);}
   const {intent,reader}=reconcileIntent(rules,llm);
   if(llm?.gloss){const last=els.log.lastElementChild;if(last&&!last.querySelector('.gloss')){const gl=document.createElement('div');gl.className='gloss';gl.textContent=`“${llm.gloss}”`;last.appendChild(gl);}}
   const r=stepSession(state,text,{intent,reader});
@@ -379,7 +381,7 @@ function showDoc(thumb,doc,note,scanning=false){
   card.append(wrap,dl);els.docView.appendChild(card);
   const again=document.createElement('div');again.className='doc-actions';const b=document.createElement('button');b.className='ghost-btn';b.textContent='Start over';b.onclick=()=>reset();again.appendChild(b);els.docView.appendChild(again);
 }
-async function readScreenshot(blob,opts){let done;docReading=new Promise(r=>done=r);try{await readScreenshotInner(blob,opts);}finally{docReading=null;done();}}
+async function readScreenshot(blobOrPromise,opts){let done;docReading=new Promise(r=>done=r);try{await readScreenshotInner(await blobOrPromise,opts);}catch{toast('Could not load the image.');}finally{docReading=null;done();}}
 async function readScreenshotInner(blob,{sample=false}={}){
   reset(false);docSource=sample?'sample':'upload';
   const thumb=URL.createObjectURL(blob);showDoc(thumb,null,'Reading with Sarvam Vision…',true);setMode('thinking');status('Reading the screenshot','Sarvam Vision');
@@ -406,7 +408,7 @@ function reset(full=true){
 function askConsent(){if(consentAsked&&!consent){toast('Mic is off. Type below, or reload to allow it.');return;}els.consent.showModal();}
 let initialDoc=[];
 function wireDocButtons(){
-  $('#sampleBtn').onclick=async()=>{const b=await (await fetch('./sample-screenshot.png')).blob();readScreenshot(b,{sample:true});};
+  $('#sampleBtn').onclick=()=>readScreenshot(fetch('./sample-screenshot.png').then(r=>r.blob()),{sample:true});
   $('#voiceOnlyBtn').onclick=()=>{reset(false);apply(startVoiceOnly(newSession()));};
   $('#uploadInput').onchange=e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>8*1024*1024){toast('Pick an image under 8 MB.');return;}toast('Use only fictional or your own test screenshots.');readScreenshot(f);};
 }
