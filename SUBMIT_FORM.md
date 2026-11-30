@@ -9,11 +9,11 @@
 | 1 · Code on GitHub | https://github.com/Krsnapriya/shesh |
 | 2 · YouTube demo | *(your unlisted link after upload)* |
 | 3 · Pitch deck (PDF) | `~/shesh-round2/deck/Shesh_Pitch_Deck.pdf` |
-| 4 · Live link | https://krsnapriya.github.io/shesh/ |
+| 4 · Live link | https://shesh-alpha.vercel.app/ |
 
 ## Checklist (all true once the video is up)
 - [x] GitHub repo is public; `docker compose up --build` starts the app with **no secret keys** (Sarvam key is optional).
-- [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00. Record with https://krsnapriya.github.io/shesh/recorder.html
+- [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00. Record with https://shesh-alpha.vercel.app/recorder.html
 - [x] Pitch deck is a PDF (11 pages, 0.3 MB).
 - [ ] Read the build requirements page to the end (click "View build requirements" on the dashboard).
 

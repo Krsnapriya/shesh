@@ -1,41 +1,25 @@
-name: Deploy (Vercel)
+name: Live check (after Vercel deploys)
+# Vercel's GitHub integration deploys every push to main. When the production deployment succeeds,
+# this runs the full Sarvam integration check against the public URL.
 on:
-  push:
-    branches: [main]
+  deployment_status:
   workflow_dispatch:
-concurrency:
-  group: deploy
-  cancel-in-progress: true
 jobs:
-  deploy:
+  live:
+    if: github.event_name == 'workflow_dispatch' || (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
     runs-on: ubuntu-latest
+    env:
+      BASE: https://shesh-alpha.vercel.app
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Deploy to Vercel (the Sarvam key goes straight from GitHub secrets to Vercel)
-        id: deploy
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY || secrets.API_KEY }}
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::Add a VERCEL_TOKEN repository secret (vercel.com/account/tokens)"; exit 1; fi
-          npm i -g vercel@latest >/dev/null 2>&1
-          url=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN" --env SARVAM_API_KEY="$SARVAM_API_KEY" 2>deploy.err | tail -1)
-          cat deploy.err | grep -v -i "token" | tail -20
-          echo "deployment=$url" >> "$GITHUB_OUTPUT"
-          vercel inspect "$url" --token "$VERCEL_TOKEN" > inspect.txt 2>&1 || true
-          alias=$(grep -oE 'https://[a-z0-9.-]+\.vercel\.app' inspect.txt | grep -v "$(echo $url | sed 's#https://##')" | head -1)
-          [ -z "$alias" ] && alias=$url
-          echo "live=$alias" >> "$GITHUB_OUTPUT"
-          echo "### Live: $alias" >> "$GITHUB_STEP_SUMMARY"
-          echo "LIVE URL: $alias"
-      - name: Live check against the public URL
-        env:
-          BASE: ${{ steps.deploy.outputs.live }}
+      - name: Public URL is up
         run: |
           for i in $(seq 1 20); do curl -fsS "$BASE/healthz" && break; sleep 3; done
           curl -fsS "$BASE/api/capabilities"; echo
           curl -fsS "$BASE/" | grep -q "Not an official government app"
-          node tools/sarvam-smoke.mjs
+      - name: Sarvam end to end on the public URL
+        run: |
+          if curl -fsS "$BASE/api/capabilities" | grep -q '"sarvamConfigured":true'; then node tools/sarvam-smoke.mjs; else echo "::warning::SARVAM_API_KEY is not set on Vercel yet: running in browser-voice fallback"; fi

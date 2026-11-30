@@ -5,7 +5,7 @@
 **When the system says “Settled,” but the person isn’t.**
 India Runs on Voice · Scaler × Wispr Flow · Round 2 · Civic Services
 
-**Live:** _see the Railway link in the repo description_ · **Not an official government app.** Fictional data only.
+**Live:** https://shesh-alpha.vercel.app · **Not an official government app.** Fictional data only.
 
 An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing they can identify. The grievance reply just repeats “settled.” Shesh is a voice-first companion for that moment: the worker talks in their own language, Shesh works out what they *mean*, asks only the question that changes the next step, and hands them a follow-up they control.
 
@@ -47,7 +47,7 @@ SARVAM_API_KEY=sk_... docker compose up --build   # full Sarvam experience
 # or: npm start  (Node 20+, zero npm dependencies)
 ```
 
-Deploy: `railway.json` (Dockerfile build, `/healthz` health check). Set `SARVAM_API_KEY` as a service variable.
+Deploy: Vercel (`vercel.json` + `api/index.js`, auto-deploys from `main`) or any Docker host (`railway.json` included). Set `SARVAM_API_KEY` as an environment variable.
 
 ## Verified
 

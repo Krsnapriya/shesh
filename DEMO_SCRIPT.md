@@ -1,6 +1,6 @@
 # Shesh — 3-minute demo (shot list)
 
-Record in Chrome on the **live Railway link** with `/recorder.html` (open it from the same site, headphones with mic on). Real voice only. Target 2:45.
+Record in Chrome on https://shesh-alpha.vercel.app with https://shesh-alpha.vercel.app/recorder.html (open it from the same site, headphones with mic on). Real voice only. Target 2:45.
 
 | Time | Do / say | Must be visible |
 |---|---|---|
