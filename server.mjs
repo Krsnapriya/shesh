@@ -10,6 +10,7 @@ const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
 const key = process.env.SARVAM_API_KEY || process.env.API_KEY || '';
 const LLM_MODEL = process.env.SARVAM_LLM_MODEL || 'sarvam-105b';
+const REASONING = process.env.SARVAM_REASONING || 'off';
 const VISION_MODEL = process.env.SARVAM_VISION_MODEL || 'gemma4';
 const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 
@@ -69,40 +70,65 @@ const INTENT_SCHEMA={type:'object',additionalProperties:false,required:['kind','
   gloss:{type:'string'},
   language:{type:'string'}
 }};
-const SYSTEM_PROMPT=`You are the listening layer of Shesh, a voice assistant for Indian EPFO members whose PF withdrawal shows "Settled" but who cannot find the money. You do NOT decide what Shesh does. You only report what the worker most plausibly MEANT, and every other plausible meaning.
+const SYSTEM_PROMPT=`You are the listening layer of Shesh, a voice assistant for Indian EPFO members whose PF withdrawal shows "Settled" but who cannot find the money. You do NOT decide what Shesh does. You report what the worker most plausibly MEANT, plus every other plausible meaning, so a separate rule engine can decide.
 
-The worker may speak any Indian language, Hinglish, or mixed script, with speech-recognition errors. Read meaning, not keywords.
+The worker may speak any Indian language, Hinglish, or mixed script, with speech-recognition errors. Read meaning, not keywords. Pay close attention to negation and to self-corrections ("ruko", "wait", "actually").
 
 Intent kinds:
-- yes / no: an answer to the yes/no question Shesh just asked (any language: haan, ji, అవును, ஆமாம், হ্যাঁ, नाही ...).
-- nonreceipt: says the PF money did not arrive / is not visible in the bank.
-- payment_observed: mentions that SOME payment/deposit did arrive (its origin may be unclear). Put the date in "date" if a day is mentioned (resolve "kal"/yesterday etc. against the session date).
-- pf / salary: says the observed payment was PF/EPFO, or was salary/wages. Use these when answering Shesh's question about the payment's origin.
-- correct_origin: spontaneously corrects an earlier statement about origin (set origin).
+- yes / no: a direct answer to Shesh's yes/no question.
+- nonreceipt: the PF money has NOT arrived / is not visible.
+- payment_observed: the worker says SOME payment/deposit DID arrive, even if they are unsure whose it was. This includes self-corrections like "ruko, kal ek payment aaya tha". Put the day in "date" (resolve kal/yesterday/parson against the session date).
+- pf: the observed payment was PF/EPFO (e.g. the bank SMS said EPFO). salary: it was salary, wages, the company's monthly pay, bonus, or anything that is not PF.
+- correct_origin: an UNPROMPTED correction of the payment's origin made outside the origin question (set origin).
 - correct_nonreceipt: corrects back to "no money came".
-- amount: says how much PF money arrived. amount = number in rupees; amount = -1 if they say the full/entire amount came.
+- amount: how much PF money arrived; amount in rupees, or -1 for "the full amount".
 - unknown: does not know / not sure.
-- draft_request: asks Shesh to prepare the message/complaint.
-- english / hindi: wants the message in that language. short: wants it shorter. repeat: say again. readout: read the message. copy: copy it. stop: stop. edit_draft / edit: wants to change something.
+- draft_request: asks Shesh to prepare the message. english / hindi / short / repeat / readout / copy / stop / edit_draft / edit: commands about the message or conversation.
 - unrecognized: none of these.
 
 Rules:
-- If two or more meanings are plausible and they would lead to different actions (e.g. "nahi" could mean "no, it was not PF" or "no, I don't know"), list each in readings with honest likelihoods and lower confidence. Never resolve ambiguity by guessing.
-- Negation matters: "paise nahi aaye" is nonreceipt; "paise aa gaye" is payment_observed.
-- confidence is 0..1 for the top kind. gloss is a short English translation of what the worker said. language is the BCP-47 code of the language they spoke (e.g. hi-IN, te-IN, en-IN).
-Return only JSON matching the schema.`;
+- Choose kind ONLY from the list allowed for the current phase (given below). If nothing fits, use unrecognized.
+- A sentence that mentions a payment arriving AND uncertainty about its source is payment_observed, never nonreceipt.
+- When answering the origin question, a bare "nahi"/"no" is ambiguous: it may mean "not PF (so salary)" or "no / I can't tell". Return kind "no" with both readings (salary and unknown) at similar likelihood.
+- If two meanings are plausible and would lead to different actions, list both in readings with honest likelihoods and lower confidence. Never resolve real ambiguity by guessing.
+- confidence: 0..1 for the top kind. gloss: short English translation. language: BCP-47 code of what they spoke.
 
+Examples:
+phase=problem_confirm "Ruko… kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi" → kind payment_observed, date = day before session date.
+phase=source "haan EPFO likha tha" → kind pf, origin pf.
+phase=source "woh company wala tha, mahine ka" → kind salary, origin salary.
+phase=source "pata nahi, sirf amount dikha" → kind unknown.
+phase=consent "haan bana do" → kind yes.
+phase=amount "bas saat hazaar" → kind amount, amount 7000.
+Return only JSON matching the schema.`;
+const COMMAND_KINDS=['english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','draft_request'];
+const PHASE_KINDS={
+  welcome:['nonreceipt','payment_observed','unrecognized'],
+  evidence:['yes','no','edit','unrecognized'],
+  evidence_edit:['amount','yes','no','unrecognized'],
+  problem:['nonreceipt','payment_observed','yes','no','unrecognized'],
+  problem_confirm:['yes','no','payment_observed','correct_nonreceipt','correct_origin','unknown','unrecognized'],
+  source:['pf','salary','unknown','no','payment_observed','correct_nonreceipt','unrecognized'],
+  amount:['amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
+  consent:['yes','no','correct_origin','correct_nonreceipt','unrecognized'],
+  review:['no','correct_origin','correct_nonreceipt','unrecognized'],
+  summary:['correct_origin','correct_nonreceipt','unrecognized'],
+};
 async function understand(body){
   const utter=String(body.utterance||'').slice(0,800);
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
-  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${String(body.phase||'').slice(0,30)}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
-  const payload={model:LLM_MODEL,temperature:0.1,max_tokens:700,reasoning_effort:null,messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:ctx}],response_format:{type:'json_schema',json_schema:{name:'intent',schema:INTENT_SCHEMA,strict:true}}};
+  const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
+  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
+  const payload={model:LLM_MODEL,temperature:0.1,max_tokens:REASONING==='off'?700:2500,...(REASONING==='off'?{reasoning_effort:null}:{reasoning_effort:REASONING}),messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:ctx}],response_format:{type:'json_schema',json_schema:{name:'intent',schema:INTENT_SCHEMA,strict:true}}};
   const reply=await sarvamFetch('/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},12000);
   const text=reply?.choices?.[0]?.message?.content||'';
   const match=text.match(/\{[\s\S]*\}/);
   if(!match)throw Object.assign(new Error('Model returned no JSON'),{status:502});
   const out=JSON.parse(match[0]);
-  return {...out,model:LLM_MODEL};
+  if(phase==='source'&&(out.kind==='yes'||out.kind==='correct_origin')&&(out.origin==='pf'||out.origin==='salary'))out.kind=out.origin;
+  if(phase==='consent'&&out.kind==='draft_request')out.kind='yes';
+  if(!allowed.includes(out.kind))out.kind='unrecognized';
+  return {...out,model:LLM_MODEL,reasoning:REASONING};
 }
 
 async function readDocument(dataUrl){

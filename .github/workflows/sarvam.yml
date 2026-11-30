@@ -5,6 +5,9 @@ on:
       llm_model:
         description: Sarvam chat model for understanding
         default: sarvam-105b
+      reasoning:
+        description: reasoning effort for understanding (off, low, medium)
+        default: 'off'
       vision_model:
         description: Sarvam vision model (v2 chat)
         default: gemma4
@@ -24,6 +27,7 @@ jobs:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY || secrets.API_KEY }}
           SARVAM_LLM_MODEL: ${{ inputs.llm_model || 'sarvam-105b' }}
           SARVAM_VISION_MODEL: ${{ inputs.vision_model || 'gemma4' }}
+          SARVAM_REASONING: ${{ inputs.reasoning || 'off' }}
         run: |
           nohup node server.mjs > server.log 2>&1 &
           for i in $(seq 1 20); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
