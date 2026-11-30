@@ -14,7 +14,7 @@
 ## Checklist (all true once the video is up)
 - [x] GitHub repo is public; `docker compose up --build` starts the app with **no secret keys** (Sarvam key is optional).
 - [ ] YouTube demo is **Unlisted** (or Public), ≤ 3:00. Record with https://shesh-alpha.vercel.app/recorder.html
-- [x] Pitch deck is a PDF (11 pages, 0.3 MB).
+- [x] Pitch deck is a PDF (13 pages, 0.3 MB): `deck/Shesh_Pitch_Deck.pdf`.
 - [ ] Read the build requirements page to the end (click "View build requirements" on the dashboard).
 
 Keep the repo, video and live link untouched until **2 Dec**. You can submit only once, so open all four links in a private window right before you press Submit.

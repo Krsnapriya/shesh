@@ -55,7 +55,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
    <li>The result: repeated bank visits, portal logins, and follow-ups that ask for the wrong thing.</li>
   </ul>
  </div>
- <div class="foot"><span>Shesh · Problem</span><span>2</span></div>
+ <div class="foot"><span>Shesh · Problem</span><span>1</span></div>
 </section>
 
 <section class="s">
@@ -68,7 +68,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
  </div>
  <p class="q dev" style="margin-top:34px">“Complaint close ho gayi, par mere paise nahi aaye… ruko, kal ek payment aaya tha. PF ka tha ya salary ka, pata nahi.”</p>
  <p>That one sentence holds a complaint, a correction and an uncertainty. A form cannot capture it. A naive voice bot either assumes the money arrived or assumes it didn’t. Both are wrong.</p>
- <div class="foot"><span>Shesh · Users</span><span>3</span></div>
+ <div class="foot"><span>Shesh · Users</span><span>2</span></div>
 </section>
 
 <section class="s dark">
@@ -76,7 +76,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
  <h2>The worst voice failure isn’t mishearing a word. It is silently committing to the wrong meaning.</h2>
  <p class="big" style="max-width:1050px">If a worker says “kal ek payment aaya, pata nahi kiska” and the assistant decides it was PF, the worker loses their case. If it decides PF was never paid, it drafts a false accusation.</p>
  <p class="big" style="margin-top:26px;max-width:1050px;color:#fff"><b>MeaningLock:</b> never commit to a meaning when another plausible meaning would change what the worker should do next. Ask one question, or say clearly what is still unknown.</p>
- <div class="foot"><span>Shesh · Insight</span><span>4</span></div>
+ <div class="foot"><span>Shesh · Insight</span><span>3</span></div>
 </section>
 
 <section class="s">
@@ -95,7 +95,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
   <tr><td>“Haan, PF ka tha” → “10000”</td><td>Keeps the ₹38,500 gap open and offers a reconciliation request.</td></tr>
   <tr><td>“Nahi, salary thi” / “Pata nahi”</td><td>Requests date and UTR. The source stays <span class="mono">UNKNOWN</span>, never guessed.</td></tr>
  </table>
- <div class="foot"><span>Shesh · Voice flow</span><span>5</span></div>
+ <div class="foot"><span>Shesh · Voice flow</span><span>4</span></div>
 </section>
 
 <section class="s">
@@ -114,7 +114,42 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
    <li><b>Visible:</b> the Meaning Lens shows branches pulsing, locking or striking out live, so judges and workers can see why Shesh asked.</li>
   </ul>
  </div>
- <div class="foot"><span>Shesh · Mechanism</span><span>6</span></div>
+ <div class="foot"><span>Shesh · Mechanism</span><span>5</span></div>
+</section>
+
+
+<section class="s">
+ <div class="k">05b · Where the complaint goes</div>
+ <h2>It doesn’t stop at a draft: the full ladder.</h2>
+ <table style="font-size:17px">
+  <tr><th>Step</th><th>Where</th><th>Who reads it</th><th>When to move on</th></tr>
+  <tr><td>Fix records first (if a check fails)</td><td>UAN portal KYC / joint declaration</td><td>Employer approves, then EPFO</td><td>Before re-claiming</td></tr>
+  <tr><td>Send the follow-up</td><td>EPFiGMS</td><td>Grievance cell, EPFO regional office</td><td>Today</td></tr>
+  <tr><td>Remind + call</td><td>EPFiGMS reminder · helpline 14470</td><td>Same cell + helpline</td><td>After 15 days</td></tr>
+  <tr><td>Ask for the facts</td><td>RTI (₹10): payment date, IFSC used, UTR, bounced?</td><td>EPFO’s Public Information Officer (30-day legal deadline)</td><td>Day 21</td></tr>
+  <tr><td>Escalate</td><td>CPGRAMS · district EPFO camp</td><td>Officers above the cell</td><td>Day 30</td></tr>
+  <tr><td>Trace the money (once a UTR is known)</td><td>Bank branch, then RBI’s complaint portal</td><td>Bank, then RBI Ombudsman</td><td>When the UTR arrives</td></tr>
+ </table>
+ <p style="margin-top:16px;font-size:18px">By voice: “file kar diya, number …”, “UTR mila …”, “aage kya karun?”. Calendar reminders, an RTI draft, and a <b>helper link</b> for a union desk, NGO or family member. The case lives in the link’s #fragment, never on a server.</p>
+ <div class="foot"><span>Shesh · Resolution</span><span>6</span></div>
+</section>
+
+<section class="s dark">
+ <div class="k">05c · Built for India’s diversity</div>
+ <h2>Why “Settled” money bounces, and the two checks Shesh runs by voice.</h2>
+ <div class="cols">
+  <ul>
+   <li><b>One name, many scripts.</b> The same worker is “Ramesh Kumar Yadav” at the bank, “रमेश कुमार यादव” in Aadhaar, “R. K. Yadav” at the employer. Exact-match systems reject that.</li>
+   <li>Shesh’s matcher transliterates <b>all nine major Indic scripts</b> with one algorithm (Unicode lays them out in parallel), then folds Indian spelling variants (Lakshmi/Laxmi, Mohd/Mohammad, Shaikh/Sheikh, Bikash/Vikas) and handles initials and Kumar/Devi.</li>
+   <li>It never merges different people: Priya ≠ Riya, Anil ≠ Sunil, Ravi Kumar ≠ Ravi Shankar (tested).</li>
+  </ul>
+  <ul>
+   <li><b>Banks that no longer exist.</b> 15 banks merged in 2017–2020 (Andhra, Syndicate, Vijaya, Dena, Allahabad, OBC, United…). A UAN still holding their IFSC can make the NEFT bounce back to EPFO.</li>
+   <li>Shesh recognises the bank by name in any script, or the retired IFSC prefix, and puts “fix your bank KYC” as step one.</li>
+   <li>Partial amounts come with the right questions: the separate pension (EPS) claim and the payment break-up, plus TDS only where the rules apply.</li>
+  </ul>
+ </div>
+ <div class="foot"><span>Shesh · India-specific</span><span>7</span></div>
 </section>
 
 <section class="s">
@@ -130,12 +165,12 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
   <tr><td>OTP / account number spoken</td><td>Redacts it from the transcript and tells the user not to share it.</td></tr>
   <tr><td>Speech API down</td><td>Falls back to browser speech, then to typed input. The transcript is always kept.</td></tr>
  </table>
- <div class="foot"><span>Shesh · Robustness</span><span>7</span></div>
+ <div class="foot"><span>Shesh · Robustness</span><span>8</span></div>
 </section>
 
 <section class="s">
  <div class="k">07 · What is built — and verified</div>
- <h2>A working product, not a mockup.</h2>
+ <h2>A working product, live, not a mockup.</h2>
  <div class="cols">
   <ul>
    <li><b>Reads the screenshot:</b> Sarvam Vision extracts amount, status and dates; the worker confirms by voice.</li>
@@ -143,13 +178,13 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
    <li><b>Speech out, in your language:</b> Mayura translates, Bulbul speaks with a native voice per language (Hindi, Telugu, Bengali, Marathi, Tamil…); “₹48,500” is spoken as अड़तालीस हज़ार पाँच सौ रुपये.</li>
   </ul>
   <ul>
-   <li><b>44 automated tests</b> plus a <b>live Sarvam check</b> in CI: TTS in 6 languages, STT round-trips, 10 understanding cases, translation, Vision on a sample screenshot.</li>
+   <li><b>59 automated tests</b> plus a <b>live Sarvam check</b> against the public URL: TTS in 6 languages, STT round-trips, 10 understanding cases, translation, Vision on a sample screenshot.</li>
    <li>A zero-dependency Node server. <span class="mono">docker compose up</span> starts it with one command; CI builds the image, runs it with no keys and smoke-tests it.</li>
-   <li>Live on Railway; the Sarvam key stays server-side. Without it the app degrades to browser speech and the rules reader, never to a dead end.</li>
+   <li>Live at shesh-alpha.vercel.app (Mumbai region, next to Sarvam); the key stays server-side. Without it the app degrades to browser speech and the rules reader, never to a dead end.</li>
   </ul>
  </div>
  <p style="margin-top:20px;font-size:18px;color:#6a6680">Not yet established: speech accuracy on real field recordings, Android device coverage, outcomes with real workers. Those are the pilot’s job (slide 10).</p>
- <div class="foot"><span>Shesh · Build</span><span>8</span></div>
+ <div class="foot"><span>Shesh · Build</span><span>9</span></div>
 </section>
 
 <section class="s">
@@ -165,7 +200,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
   <tr><td>Official portal (EPFiGMS)</td><td>Where the worker sends the message</td><td>Copy text; Shesh never files anything itself</td></tr>
  </table>
  <p style="margin-top:14px;font-size:19px">No dependency on bank access, OTPs, EPFO integration or a government partnership.</p>
- <div class="foot"><span>Shesh · Dependencies</span><span>9</span></div>
+ <div class="foot"><span>Shesh · Dependencies</span><span>10</span></div>
 </section>
 
 <section class="s">
@@ -182,7 +217,7 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
   <tr><td>Unsupported commitments (asserting paid or unpaid without evidence)</td><td>Zero tolerance; every case reviewed</td></tr>
   <tr><td>Time from first word to ready message · repeat-question rate</td><td>Down</td></tr>
  </table>
- <div class="foot"><span>Shesh · Launch</span><span>10</span></div>
+ <div class="foot"><span>Shesh · Launch</span><span>11</span></div>
 </section>
 
 <section class="s dark">
@@ -201,6 +236,6 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
   </ul>
  </div>
  <p class="big" style="margin-top:44px;color:#fff">Most voice interfaces capture what people say.<br>Shesh preserves what they mean.</p>
- <div class="foot"><span>shesh. · shesh-alpha.vercel.app · github.com/Krsnapriya/shesh</span><span>11</span></div>
+ <div class="foot"><span>shesh. · shesh-alpha.vercel.app · github.com/Krsnapriya/shesh</span><span>12</span></div>
 </section>
 </body></html>

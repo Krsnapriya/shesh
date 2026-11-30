@@ -19,6 +19,8 @@ An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing the
 | **Reads the screenshot** | Upload the reply screenshot: **Sarvam Vision** extracts amount, status and dates, and Shesh reads them back for spoken confirmation before using them. |
 | **Hands-free, interruptible** | Voice-activity detection ends a turn when you pause; Shesh listens again after it speaks; talk over it (headphones) or tap to interrupt. |
 | **Leaves with the right message** | With consent, an editable Hindi/English request for settlement date, amount and UTR. It's read aloud, can be explained in the worker's language, and can be copied or shared on WhatsApp. Nothing is filed automatically. |
+| **Where it goes next** | Once the message exists, Shesh opens a **case** with a ladder: fix records (if needed) → EPFiGMS (read by the EPFO regional office's grievance cell) → day 15 reminder + helpline 14470 → day 21 RTI (Shesh drafts it: payment date, IFSC used, UTR, bounced?) → day 30 CPGRAMS / district camp; with a UTR, bank branch → RBI complaint portal. Voice commands: “file kar diya, number …”, “UTR mila …”, “aage kya karun?”. Calendar reminders (.ics) and a **helper link** for a union desk/NGO/family. The case lives in the link's #fragment and on the worker's phone, never on a server. |
+| **Built for India's diversity** | Two root-cause checks by voice: **merged banks** (15 banks merged 2017–2020; a UAN with their old IFSC can make NEFT bounce) and **names across scripts**: one transliterator for all nine major Brahmic scripts (Unicode's parallel blocks), Indian spelling folding (Lakshmi/Laxmi, Mohd/Mohammad, Bikash/Vikas), initials, Kumar/Devi, and guards that never merge different people (Priya ≠ Riya). [`public/diagnose.js`](public/diagnose.js) |
 | **Safe by design** | OTPs, passwords and account numbers are redacted from transcripts; nothing is stored server-side; per-IP rate limits protect the demo key. |
 
 ## Architecture
@@ -51,7 +53,7 @@ Deploy: Vercel (`vercel.json` + `api/index.js`, auto-deploys from `main`) or any
 
 ## Verified
 
-- `npm test`: 44 tests: every conversation branch, false-commitment guards, the dual-reader gate, screenshot documents, spoken amounts (“das hazaar”), redaction and server boundaries.
+- `npm test`: 59 tests: the case ladder, RTI/ICS/helper link, the cross-script name matcher, merged banks, every conversation branch, false-commitment guards, the dual-reader gate, screenshot documents, spoken amounts (“das hazaar”), redaction and server boundaries.
 - **CI** builds the Docker image, runs it with no keys and smoke-tests it ([ci.yml](.github/workflows/ci.yml)).
 - **Sarvam live check** ([sarvam.yml](.github/workflows/sarvam.yml), [tools/sarvam-smoke.mjs](tools/sarvam-smoke.mjs)) runs the real server against Sarvam with the repo secret: TTS in 6 languages, STT round-trips with language detection, 10 understanding cases, translation in 4 languages, and Vision reading the [fictional sample screenshot](public/sample-screenshot.png).
 
@@ -61,6 +63,8 @@ Not established: accuracy on real field recordings, Android device coverage, out
 
 ```text
 public/meaninglock.js   decision state machine + dual-reader gate (pure JS, tested)
+public/diagnose.js      merged-bank IFSC + cross-script Indic name matching
+public/casefile.js      case ladder, RTI draft, reminders, helper hand-off
 public/app.js           voice loop, orb, Meaning Lens, facts, draft
 public/speech-text.js   text → natural spoken Hindi (amounts, dates, acronyms)
 server.mjs              zero-dependency server + Sarvam proxy (STT, TTS, LLM, translate, vision)
