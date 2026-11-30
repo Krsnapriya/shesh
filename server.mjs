@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // Optional .env loader (no dependency). Real environment variables win.
 try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8')).split(/\r?\n/)){const m=line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'');}}catch{}
@@ -35,6 +35,11 @@ const json = (res, status, body) => {
   res.end(JSON.stringify(body));
 };
 function readBody(req, maxBytes) {
+  if(req.body!==undefined&&req.body!==null){
+    const b=Buffer.isBuffer(req.body)?req.body:typeof req.body==='string'?Buffer.from(req.body):Buffer.from(JSON.stringify(req.body));
+    if(b.length>maxBytes)return Promise.reject(Object.assign(new Error('Request exceeds permitted size'),{status:413}));
+    return Promise.resolve(b);
+  }
   return new Promise((resolveBody,reject) => {
     const chunks=[]; let len=0;
     req.on('data', c=>{len+=c.length;if(len>maxBytes){reject(Object.assign(new Error('Request exceeds permitted size'),{status:413}));req.destroy();}else chunks.push(c);});
@@ -142,7 +147,7 @@ async function readDocument(dataUrl){
   return {...JSON.parse(match[0]),model:VISION_MODEL};
 }
 
-const server = createServer(async (req,res)=>{
+export async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
   try {
     const url = new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
@@ -211,5 +216,9 @@ const server = createServer(async (req,res)=>{
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'"});
     res.end(req.method==='HEAD'?undefined:bytes);
   }catch(e){json(res,e?.status||500,{error:e?.message||'Unexpected server error'});}
-});
-server.listen(port,'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · Sarvam: ${key?'configured':'not configured (browser voice / typed demo)'}`));
+}
+export default handler;
+// Run as a normal server (Docker, npm start); on Vercel the same handler runs as a function (api/index.js).
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  createServer(handler).listen(port,'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · Sarvam: ${key?'configured':'not configured (browser voice / typed demo)'}`));
+}

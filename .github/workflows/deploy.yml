@@ -1,0 +1,41 @@
+name: Deploy (Vercel)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Deploy to Vercel (the Sarvam key goes straight from GitHub secrets to Vercel)
+        id: deploy
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY || secrets.API_KEY }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::Add a VERCEL_TOKEN repository secret (vercel.com/account/tokens)"; exit 1; fi
+          npm i -g vercel@latest >/dev/null 2>&1
+          url=$(vercel deploy --prod --yes --token "$VERCEL_TOKEN" --env SARVAM_API_KEY="$SARVAM_API_KEY" 2>deploy.err | tail -1)
+          cat deploy.err | grep -v -i "token" | tail -20
+          echo "deployment=$url" >> "$GITHUB_OUTPUT"
+          vercel inspect "$url" --token "$VERCEL_TOKEN" > inspect.txt 2>&1 || true
+          alias=$(grep -oE 'https://[a-z0-9.-]+\.vercel\.app' inspect.txt | grep -v "$(echo $url | sed 's#https://##')" | head -1)
+          [ -z "$alias" ] && alias=$url
+          echo "live=$alias" >> "$GITHUB_OUTPUT"
+          echo "### Live: $alias" >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE URL: $alias"
+      - name: Live check against the public URL
+        env:
+          BASE: ${{ steps.deploy.outputs.live }}
+        run: |
+          for i in $(seq 1 20); do curl -fsS "$BASE/healthz" && break; sleep 3; done
+          curl -fsS "$BASE/api/capabilities"; echo
+          curl -fsS "$BASE/" | grep -q "Not an official government app"
+          node tools/sarvam-smoke.mjs
