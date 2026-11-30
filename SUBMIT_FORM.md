@@ -7,7 +7,7 @@
 | Theme | **Civic Services** |
 | State | **Telangana** (change if you're based elsewhere) |
 | 1 · Code on GitHub | https://github.com/Krsnapriya/shesh |
-| 2 · YouTube demo | https://youtu.be/apvYoFRVIoA (unlisted, 2:38) |
+| 2 · YouTube demo | https://youtu.be/apvYoFRVloA (unlisted, 2:38) |
 | 3 · Pitch deck (PDF) | `~/shesh-round2/deck/Shesh_Pitch_Deck.pdf` |
 | 4 · Live link | https://shesh-alpha.vercel.app/ |
 
@@ -18,3 +18,5 @@
 - [ ] Read the build requirements page to the end (click "View build requirements" on the dashboard).
 
 Keep the repo, video and live link untouched until **2 Dec**. You can submit only once, so open all four links in a private window right before you press Submit.
+
+**Submitted and VERIFIED on 30 Nov 2026.** Results 2 Dec. Keep the repo, video, Vercel project and Sarvam credits untouched until then.
