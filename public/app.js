@@ -582,4 +582,31 @@ async function init(){
   if(mine){activeCase=mine;renderCase();renderChips();const n=nextStep(mine);
     els.caption.textContent=`वापसी पर स्वागत है। आपका केस ${mine.id}: अगला कदम: ${n?.hi||'सारे कदम पूरे'}`;els.captionSub.textContent=n?`Welcome back. Case ${mine.id}, next: ${n.title}`:'';}
 }
-init();
+init().then(()=>{
+  // Demo-recording hooks (only with ?demo=1): lets a script play a worker's line and send that same audio
+  // through the real pipeline (Saaras STT → two readers → Bulbul). Nothing here runs for normal visitors.
+  if(!new URLSearchParams(location.search).has('demo'))return;
+  consentAsked=true;handsFree=false;els.handsFree.setAttribute('aria-pressed','false');
+  const bar=document.createElement('div');bar.id='demoCaption';document.body.appendChild(bar);
+  window.__shesh={
+    caption:(t)=>{bar.textContent=t||'';bar.classList.toggle('on',!!t);},
+    interrupt:()=>stopSpeaking(),
+    speaking:()=>mode==='speaking',
+    phase:()=>state.phase,
+    async worker(text,speaker){
+      const j=await api('/api/speak',{text,speaker},{timeout:20000});
+      const src=`data:audio/mpeg;base64,${j.audio}`;const blob=await (await fetch(src)).blob();
+      stopSpeaking();setMode('listening');els.interim.textContent='● '+text;els.interim.classList.remove('hidden');
+      await new Promise(res=>{const a=new Audio(src);a.onended=res;a.onerror=res;a.play().catch(res);});
+      setMode('thinking');status('Transcribing','Sarvam Saaras v4');
+      const t=await api('/api/transcribe?lang=auto',blob,{raw:true,headers:{'Content-Type':'audio/mpeg'},timeout:20000});
+      await handleUtterance(t.transcript,{lang:t.language_code,prob:t.language_probability,via:'Sarvam Saaras v4 (demo voice)'});
+      return t;
+    },
+    async narrate(text){const j=await api('/api/speak',{text,speaker:'simran_en_customer'},{timeout:20000});await new Promise(res=>{const a=new Audio(`data:audio/mpeg;base64,${j.audio}`);a.onended=res;a.onerror=res;a.play().catch(res);});},
+    click:(sel)=>document.querySelector(sel)?.click(),
+    scroll:(sel)=>document.querySelector(sel)?.scrollIntoView({behavior:'smooth',block:'start'}),
+    reset:()=>reset(),
+    voiceOnly:()=>{reset(false);apply(startVoiceOnly(newSession()));},
+  };
+});

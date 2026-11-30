@@ -250,3 +250,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 .desk table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
 .desk td{padding:6px;border-bottom:1px solid var(--line)}
 .desk h3{font-size:13px;font-family:var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--pink);margin:14px 0 4px}
+
+#demoCaption{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:80vw;background:rgba(5,5,11,.92);border:1px solid var(--pink);box-shadow:var(--glow-pink);border-radius:14px;padding:12px 20px;font-size:20px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;z-index:50;pointer-events:none}
+#demoCaption.on{opacity:1}

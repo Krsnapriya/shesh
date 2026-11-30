@@ -29,6 +29,8 @@ export const VOICES = {
   'od-IN':{model:'bulbul:v3',speaker:'kavya'},
 };
 const LANGS = Object.keys(VOICES);
+// Extra Bulbul voices allowed by name (used for the worker's lines in the demo video and for helper voice notes).
+const EXTRA_VOICES = { 'aayan_hi_conversational':'hi-IN', 'tarun_te_narration':'te-IN', 'arnab_bn_conversation':'bn-IN', 'nilesh_mr_conversation':'mr-IN', 'aravind_ta_ads':'ta-IN', 'simran_en_customer':'en-IN' };
 
 const json = (res, status, body) => {
   res.writeHead(status, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
@@ -64,7 +66,7 @@ function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=
 const ttsCache=lru(500), translateCache=lru(500);
 const buckets=new Map();
 // Daily budget so a public demo link can't drain the Sarvam credits (per server instance; resets at midnight UTC).
-const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||400);
+const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||800);
 let dayKey='',dayCount=0;const ipDay=new Map();
 function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
   const used=ipDay.get(ip)||0;if(dayCount+cost>DAILY_LIMIT||used+cost>IP_DAILY_LIMIT)return false;dayCount+=cost;ipDay.set(ip,used+cost);return true;}
@@ -201,8 +203,8 @@ export async function handler(req,res){
       const body=await readJSON(req,12000);
       const text=String(body.text||'').slice(0,2400);
       if(!text)return json(res,400,{error:'Missing speech text'});
-      const lang=LANGS.includes(body.lang)?body.lang:'hi-IN';const voice=VOICES[lang];
-      const ck=`${lang}|${text}`;const hit=ttsCache.get(ck);if(hit)return json(res,200,hit);
+      const extra=EXTRA_VOICES[body.speaker];const lang=extra||(LANGS.includes(body.lang)?body.lang:'hi-IN');const voice=extra?{model:'bulbul:v4-flash',speaker:body.speaker}:VOICES[lang];
+      const ck=`${lang}|${voice.speaker}|${text}`;const hit=ttsCache.get(ck);if(hit)return json(res,200,hit);
       const params={text,model:voice.model,speaker:process.env.SARVAM_SPEAKER&&lang==='hi-IN'?process.env.SARVAM_SPEAKER:voice.speaker,language_code:lang,pace:1.0,speech_sample_rate:24000,output_audio_codec:'mp3',enable_preprocessing:true};
       if(voice.model==='bulbul:v4-flash')params.temperature=0.5;
       const upstream=await sarvamFetch('/text-to-speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
