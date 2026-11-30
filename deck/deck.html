@@ -3,239 +3,254 @@
 <style>
 @page{size:1280px 720px;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,"Helvetica Neue",Arial,"Noto Sans Devanagari",sans-serif;color:#15131f;background:#fff}
-.s{width:1280px;height:720px;padding:64px 80px;page-break-after:always;position:relative;overflow:hidden;display:flex;flex-direction:column}
+:root{--bg:#07070f;--panel:#121022;--line:#2a2650;--text:#efeeff;--muted:#a3a0c8;--pink:#ff2bd6;--cyan:#22f0ff;--lime:#c6ff3d;--amber:#ffb020;--red:#ff4d6d}
+body{font-family:-apple-system,"Helvetica Neue",Arial,"Noto Sans Devanagari","Kohinoor Devanagari","Noto Sans Telugu","Kohinoor Telugu",sans-serif;background:var(--bg);color:var(--text)}
+.s{width:1280px;height:720px;padding:56px 72px;page-break-after:always;position:relative;overflow:hidden;display:flex;flex-direction:column;
+  background:radial-gradient(900px 500px at 0% 0%,rgba(255,43,214,.13),transparent 60%),radial-gradient(800px 500px at 100% 100%,rgba(34,240,255,.10),transparent 60%),var(--bg)}
 .s:last-child{page-break-after:auto}
-.k{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:#6b4fd8;font-weight:700;margin-bottom:18px}
-h1{font-size:64px;line-height:1.05;letter-spacing:-.02em;font-weight:800}
-h2{font-size:42px;line-height:1.12;letter-spacing:-.015em;font-weight:800;margin-bottom:26px;max-width:1080px}
-p,li{font-size:22px;line-height:1.45;color:#2b2838}
+.k{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--pink);font-weight:700;margin-bottom:14px}
+h1{font-size:88px;line-height:1;letter-spacing:-.03em;font-weight:800}
+h1 span{color:var(--cyan)}
+h2{font-size:40px;line-height:1.12;letter-spacing:-.015em;font-weight:800;margin-bottom:22px;max-width:1100px}
+p,li{font-size:21px;line-height:1.45;color:#d7d5f2}
+b{color:#fff}
 ul{list-style:none}
-li{padding-left:26px;position:relative;margin-bottom:12px}
-li:before{content:"";position:absolute;left:0;top:13px;width:10px;height:10px;border-radius:50%;background:#6b4fd8}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:48px}
-.c3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
-.card{border:1.5px solid #e4e0f3;border-radius:16px;padding:22px 24px;background:#faf9ff}
-.card b{display:block;font-size:20px;margin-bottom:8px;color:#15131f}
-.card p{font-size:18px}
-.q{font-size:26px;line-height:1.4;border-left:5px solid #6b4fd8;padding:6px 0 6px 22px;margin:8px 0 18px;color:#15131f}
-.dev{font-family:"Noto Sans Devanagari","Kohinoor Devanagari",sans-serif}
-.foot{position:absolute;bottom:28px;left:80px;right:80px;display:flex;justify-content:space-between;font-size:14px;color:#8a86a0}
-.dark{background:#14112a;color:#fff}.dark p,.dark li{color:#d9d5f0}.dark h1,.dark h2{color:#fff}.dark .k{color:#a996ff}.dark .foot{color:#8f89b8}
+li{padding-left:24px;position:relative;margin-bottom:10px}
+li:before{content:"";position:absolute;left:0;top:12px;width:9px;height:9px;border-radius:50%;background:var(--pink);box-shadow:0 0 8px var(--pink)}
+.row{display:flex;gap:36px;align-items:flex-start;flex:1;min-height:0}
+.col{flex:1;min-width:0}
+.shot{border:1px solid var(--line);border-radius:14px;box-shadow:0 0 0 1px rgba(255,43,214,.15),0 20px 60px rgba(0,0,0,.6);display:block}
+.foot{position:absolute;bottom:22px;left:72px;right:72px;display:flex;justify-content:space-between;font-size:13px;color:#6f6c96}
+.q{font-size:27px;line-height:1.45;border-left:4px solid var(--pink);padding:4px 0 4px 20px;margin:6px 0 18px}
+.q .a{color:var(--cyan)} .q .c{color:var(--pink)} .q .u{color:var(--amber)}
+table{border-collapse:collapse;width:100%;font-size:17px}
+td,th{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top;color:#d7d5f2}
+th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink)}
+.flow{display:flex;align-items:center;gap:12px;margin:8px 0 26px}
+.node{border:1.5px solid var(--line);background:var(--panel);border-radius:14px;padding:14px 16px;font-size:18px;line-height:1.35;flex:1;text-align:center;color:#d7d5f2}
+.node b{display:block;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:6px}
+.node.bad{border-color:rgba(255,77,109,.7)} .node.bad b{color:var(--red)}
+.node.ok{border-color:rgba(34,240,255,.6)} .node.ok b{color:var(--cyan)}
+.arrow{color:var(--muted);font-size:26px}
 .big{font-size:30px;line-height:1.35}
-table{border-collapse:collapse;width:100%;font-size:19px}
-td,th{text-align:left;padding:11px 14px;border-bottom:1px solid #e4e0f3;vertical-align:top}
-th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
-.mono{font-family:Menlo,monospace;font-size:17px}
-.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
-.flow .card{padding:16px}.flow .card b{font-size:17px}.flow .card p{font-size:16px}
+.name{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-radius:12px;padding:9px 14px;margin-bottom:8px;font-size:20px;background:var(--panel)}
+.name .v{font-family:Menlo,monospace;font-size:15px}
+.ok{color:var(--lime)} .warn{color:var(--amber)} .no{color:var(--red)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:6px 14px;margin:0 4px 6px 0;color:#efeeff;background:var(--panel)}
+.never{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;margin-bottom:34px}
+.never span{border:1px solid rgba(255,77,109,.55);border-radius:999px;padding:8px 16px;font-size:17px;color:#ffd0da;background:rgba(255,77,109,.08)}
+.stat{border:1px solid var(--line);border-radius:14px;padding:16px 18px;background:var(--panel)}
+.stat b{display:block;font-size:34px;color:var(--lime);margin-bottom:4px}
+.stat span{font-size:16px;color:var(--muted)}
 </style></head><body>
 
-<section class="s dark">
- <div class="k">India Runs on Voice · Round 2 · Civic Services</div>
- <h1 style="font-size:96px">shesh.</h1>
- <p class="big" style="margin-top:18px;max-width:950px">When the system says <b>“Settled,”</b> but the person isn’t.</p>
- <p style="margin-top:28px;max-width:980px">A Hindi/Hinglish voice-first companion for EPFO members. The worker speaks the problem in their own words. Shesh works out what the official reply actually confirms, asks only the one question that changes the next step, and gives back a clear, editable follow-up they control.</p>
- <p style="margin-top:28px;font-size:18px">Live: shesh-alpha.vercel.app &nbsp;·&nbsp; Code: github.com/Krsnapriya/shesh &nbsp;·&nbsp; Extension of our Round 1 idea</p>
- <div class="foot"><span>Shesh (शेष) means “what remains.”</span><span>Independent prototype · Not an official government app</span></div>
-</section>
-
+<!-- 1 -->
 <section class="s">
- <div class="k">01 · The problem</div>
- <h2>“Settled” is a status. It is not proof that the worker has their money.</h2>
- <div class="cols">
-  <ul>
-   <li>A PF withdrawal shows <b>Settled</b>. The worker checks their bank and cannot identify the credit.</li>
-   <li>They file a grievance. The reply repeats that the claim was settled, and the grievance is marked <b>Disposed</b>.</li>
-   <li>The system has recorded an outcome. The worker still cannot verify it.</li>
-  </ul>
-  <ul>
-   <li>The next step needs formal English, the right reference numbers, and knowing what they can honestly claim.</li>
-   <li>Most tools stop at the front door: filing a complaint. Nobody helps at the exit, when a closed case is still not resolved.</li>
-   <li>The result: repeated bank visits, portal logins, and follow-ups that ask for the wrong thing.</li>
-  </ul>
+ <div class="row" style="align-items:center">
+  <div class="col" style="flex:.9">
+   <div class="k">India Runs on Voice · Round 2 · Civic Services</div>
+   <h1>shesh<span>.</span></h1>
+   <p class="big" style="margin-top:18px">When the system says <b>“Settled,”</b> but the person isn’t.</p>
+   <p style="margin-top:18px">A voice companion for PF workers whose withdrawal shows “Settled” while their bank shows nothing. Speak in your own language. Shesh hears what you mean, asks only what matters, finds why the money is stuck, and walks you to the right desk.</p>
+   <p style="margin-top:22px;font-size:17px;color:var(--muted)">Live: <b>shesh-alpha.vercel.app</b><br>Code: <b>github.com/Krsnapriya/shesh</b></p>
+  </div>
+  <div class="col"><img class="shot" src="img/hero.jpg" style="width:100%"></div>
  </div>
- <div class="foot"><span>Shesh · Problem</span><span>1</span></div>
+ <div class="foot"><span>Shesh (शेष) means “what remains.” Independent prototype, not an official government app.</span><span>1</span></div>
 </section>
 
+<!-- 2 -->
 <section class="s">
- <div class="k">02 · Users</div>
- <h2>Workers who explain problems out loud, not in forms.</h2>
- <div class="c3">
-  <div class="card"><b>Who</b><p>Formal-sector EPFO members: factory, retail, security and logistics workers, aged roughly 20–55.</p></div>
-  <div class="card"><b>How they speak</b><p>Everyday Hindi and Hinglish with regional accents. They mix in English words like PF, claim and settled, hesitate, and correct themselves halfway through.</p></div>
-  <div class="card"><b>Where</b><p>Budget Android phones, in noisy places, often after a shift. Many are more comfortable speaking than reading official English.</p></div>
- </div>
- <p class="q dev" style="margin-top:34px">“Complaint close ho gayi, par mere paise nahi aaye… ruko, kal ek payment aaya tha. PF ka tha ya salary ka, pata nahi.”</p>
- <p>That one sentence holds a complaint, a correction and an uncertainty. A form cannot capture it. A naive voice bot either assumes the money arrived or assumes it didn’t. Both are wrong.</p>
- <div class="foot"><span>Shesh · Users</span><span>2</span></div>
-</section>
-
-<section class="s dark">
- <div class="k">03 · The insight</div>
- <h2>The worst voice failure isn’t mishearing a word. It is silently committing to the wrong meaning.</h2>
- <p class="big" style="max-width:1050px">If a worker says “kal ek payment aaya, pata nahi kiska” and the assistant decides it was PF, the worker loses their case. If it decides PF was never paid, it drafts a false accusation.</p>
- <p class="big" style="margin-top:26px;max-width:1050px;color:#fff"><b>MeaningLock:</b> never commit to a meaning when another plausible meaning would change what the worker should do next. Ask one question, or say clearly what is still unknown.</p>
- <div class="foot"><span>Shesh · Insight</span><span>3</span></div>
-</section>
-
-<section class="s">
- <div class="k">04 · The voice flow</div>
- <h2>Speak. Get corrected. Get clarified. Leave with the right message.</h2>
+ <div class="k">The problem</div>
+ <h2>“Settled” is a status, not money in the bank.</h2>
  <div class="flow">
-  <div class="card"><b>1 · Show</b><p>Optional screenshot. Sarvam Vision reads it; Shesh reads back only what it says: ₹48,500, Settled, 10 Nov. Worker says “haan”.</p></div>
-  <div class="card"><b>2 · Speak</b><p>“Paise nahi aaye.” Shesh: Settled doesn’t prove the money arrived. It read the complaint back to confirm the negation.</p></div>
-  <div class="card"><b>3 · Interrupt</b><p>Worker talks over Shesh: “Ruko, kal ek payment aaya…” Playback stops at once. Both readers agree it is a new payment; nothing is overwritten.</p></div>
-  <div class="card"><b>4 · One question</b><p>“क्या बैंक मैसेज में PF या EPFO लिखा है?” The only question whose answer changes the next step.</p></div>
-  <div class="card"><b>5 · Act</b><p>Consent, then an editable Hindi/English request for settlement date, amount and UTR. Read aloud. Edited by voice. Never auto-sent.</p></div>
+  <div class="node ok"><b>EPFO portal</b>Claim ₹48,500<br>“Settled”</div><div class="arrow">→</div>
+  <div class="node bad"><b>Bank</b>No credit the worker can identify</div><div class="arrow">→</div>
+  <div class="node"><b>Grievance</b>Reply: “claim settled.” Disposed.</div><div class="arrow">→</div>
+  <div class="node bad"><b>Worker</b>Stuck. No idea what to ask, or where.</div>
  </div>
- <table style="margin-top:28px">
-  <tr><th>Worker says</th><th>Shesh does</th></tr>
-  <tr><td>“Haan, PF ka tha” → “48500”</td><td>No false non-payment draft. The issue is shown as resolved by the worker’s own report.</td></tr>
-  <tr><td>“Haan, PF ka tha” → “10000”</td><td>Keeps the ₹38,500 gap open and offers a reconciliation request.</td></tr>
-  <tr><td>“Nahi, salary thi” / “Pata nahi”</td><td>Requests date and UTR. The source stays <span class="mono">UNKNOWN</span>, never guessed.</td></tr>
- </table>
- <div class="foot"><span>Shesh · Voice flow</span><span>4</span></div>
+ <div class="row">
+ <div class="col" style="flex:1.4">
+ <ul>
+  <li><b>Common hidden causes:</b> payment bounced to an old IFSC after a bank merger, a name spelled differently across bank and EPFO records, or a partial payout nobody explained.</li>
+  <li>The next step needs formal English, the right reference numbers, and knowing what you can honestly claim.</li>
+  <li>Tools stop at the front door, filing a complaint. <b>Nobody helps at the exit</b>, when a closed case is still unresolved.</li>
+ </ul>
+ </div>
+ <div class="col" style="flex:1;display:flex;gap:14px;align-items:flex-start">
+  <img class="shot" src="img/settled.png" style="width:52%;max-height:300px;object-fit:cover;object-position:top">
+  <div class="shot" style="width:48%;background:#f4f5f7;color:#222;padding:12px 14px;font-size:13px;line-height:1.5;border-radius:14px">
+   <div style="font-weight:700;margin-bottom:6px">Bank passbook</div>
+   <div style="display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:4px 0"><span>08 Nov · UPI</span><span>−450</span></div>
+   <div style="display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:4px 0"><span>10 Nov · ATM</span><span>−2,000</span></div>
+   <div style="display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:4px 0"><span>12 Nov · NEFT</span><span style="color:#11804b">+18,200</span></div>
+   <div style="display:flex;justify-content:space-between;padding:4px 0"><span>13 Nov · UPI</span><span>−120</span></div>
+   <div style="margin-top:8px;color:#c0392b;font-weight:700">No “EPFO ₹48,500”. Is the 12 Nov NEFT PF or salary?</div>
+   <div style="margin-top:6px;color:#888;font-size:11px">Fictional</div>
+  </div>
+ </div>
+ </div>
+ <div class="foot"><span>Shesh · Problem</span><span>2</span></div>
 </section>
 
+<!-- 3 -->
 <section class="s">
- <div class="k">05 · How MeaningLock works</div>
+ <div class="k">Users</div>
+ <h2>Workers who explain problems out loud, not in forms.</h2>
+ <div class="row">
+  <div class="col">
+   <p class="q"><span class="a">“Complaint close ho gayi, par paise nahi aaye…</span> <span class="c">ruko, kal ek payment aaya tha.</span> <span class="u">PF ka tha ya salary ka, pata nahi.”</span></p>
+   <p style="font-size:17px"><span style="color:var(--cyan)">■ complaint</span> &nbsp; <span style="color:var(--pink)">■ self-correction</span> &nbsp; <span style="color:var(--amber)">■ uncertainty</span>. One sentence, three things a form can’t hold. A naive bot guesses wrong either way.</p>
+  </div>
+  <div class="col">
+   <ul>
+    <li><b>Who:</b> factory, retail, security and logistics workers on budget Android phones.</li>
+    <li><b>How they speak:</b> Hindi, Hinglish, Telugu, Tamil, Bengali, Marathi… mixing in “PF”, “claim”, “settled”, and correcting themselves mid-sentence.</li>
+    <li><b>Where:</b> noisy places, after a shift. More at ease speaking than reading official English.</li>
+   </ul>
+  </div>
+ </div>
+ <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;margin-bottom:34px">
+  <span class="chip" style="font-size:22px;border-color:#22f0ff">नमस्ते</span><span class="chip" style="font-size:22px">నమస్తే</span><span class="chip" style="font-size:22px">வணக்கம்</span><span class="chip" style="font-size:22px">নমস্কার</span><span class="chip" style="font-size:22px">नमस्कार</span><span class="chip" style="font-size:22px">ನಮಸ್ಕಾರ</span><span class="chip" style="font-size:22px">નમસ્તે</span><span class="chip" style="font-size:22px">ਸਤ ਸ੍ਰੀ ਅਕਾਲ</span><span class="chip" style="font-size:22px">നമസ്കാരം</span><span class="chip" style="font-size:22px">ନମସ୍କାର</span><span class="chip" style="font-size:22px">Hello</span>
+  <span style="align-self:center;font-size:16px;color:var(--muted)">Shesh listens in all of these (Saaras v4 auto-detects) and replies via Mayura + Bulbul.</span>
+ </div>
+ <div class="foot"><span>Shesh · Users</span><span>3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="s">
+ <div class="k">The product</div>
+ <h2>Talk. Get understood. Leave with the right next step.</h2>
+ <div class="row">
+  <div class="col" style="flex:1.35"><img class="shot" src="img/lens.jpg" style="width:100%"></div>
+  <div class="col" style="flex:.8">
+   <ul>
+    <li><b>Show</b> the reply screenshot. Sarvam Vision reads it; you confirm by voice.</li>
+    <li><b>Speak</b> in any Indian language. Shesh answers in yours, with a native voice.</li>
+    <li><b>Interrupt</b> any time. “Ruko…” stops Shesh mid-sentence.</li>
+    <li><b>One question</b>, only when the answer changes the next step (left: three open branches).</li>
+    <li><b>Act:</b> an editable message, shared on WhatsApp or copied. Nothing is filed for you.</li>
+   </ul>
+  </div>
+ </div>
+ <div class="foot"><span>Shesh · Product (live screenshot)</span><span>4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="s">
+ <div class="k">How it works · MeaningLock</div>
  <h2>Two independent readers. One gate. No guessing.</h2>
- <div class="cols">
-  <ul>
-   <li><b>Two readers:</b> every utterance is read by deterministic rules and, independently, by Sarvam-105B (JSON output, phase-scoped intents, rival readings with likelihoods). Agreement → act. Consequential disagreement → ask.</li>
-   <li><b>Facts carry their source:</b> “Document says”, “You said”, “Not known yet.” Corrections are added on top; the original evidence is never deleted.</li>
-   <li><b>Evidence rules:</b> Settled ≠ credited. Disposed ≠ resolved. An unidentified payment ≠ PF received. A worker’s report ≠ bank verification.</li>
-  </ul>
-  <ul>
-   <li><b>Bounded:</b> at most two attempts per question, then a safe <span class="mono">UNKNOWN</span> fallback. No loops.</li>
-   <li><b>Inspectable:</b> each decision leaves a receipt listing the competing readings, the conclusions it blocked, the action taken and why.</li>
-   <li><b>Deterministic gate:</b> given the same readings, the same decision every time. Every branch and the reconciler are covered by tests.</li>
-   <li><b>Visible:</b> the Meaning Lens shows branches pulsing, locking or striking out live, so judges and workers can see why Shesh asked.</li>
-  </ul>
+ <div class="row">
+  <div class="col" style="flex:1.1">
+   <svg viewBox="0 0 700 330" width="620" height="292" font-family="-apple-system,Arial" font-size="15">
+    <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#a3a0c8"/></marker></defs>
+    <rect x="10" y="135" width="130" height="60" rx="12" fill="#121022" stroke="#22f0ff"/><text x="75" y="160" fill="#fff" text-anchor="middle" font-weight="700">Worker speaks</text><text x="75" y="180" fill="#a3a0c8" text-anchor="middle" font-size="13">Saaras v4</text>
+    <rect x="200" y="50" width="150" height="60" rx="12" fill="#121022" stroke="#2a2650"/><text x="275" y="76" fill="#fff" text-anchor="middle" font-weight="700">Rules reader</text><text x="275" y="96" fill="#a3a0c8" text-anchor="middle" font-size="13">deterministic</text>
+    <rect x="200" y="220" width="150" height="60" rx="12" fill="#121022" stroke="#2a2650"/><text x="275" y="246" fill="#fff" text-anchor="middle" font-weight="700">Sarvam-105B</text><text x="275" y="266" fill="#a3a0c8" text-anchor="middle" font-size="13">meaning + rival readings</text>
+    <rect x="400" y="135" width="80" height="60" rx="12" fill="#1a0f22" stroke="#ff2bd6"/><text x="440" y="170" fill="#ff2bd6" text-anchor="middle" font-weight="700">Gate</text>
+    <path d="M140 155 L198 85" stroke="#a3a0c8" fill="none" marker-end="url(#ar)"/><path d="M140 175 L198 245" stroke="#a3a0c8" fill="none" marker-end="url(#ar)"/>
+    <path d="M350 80 L398 150" stroke="#a3a0c8" fill="none" marker-end="url(#ar)"/><path d="M350 250 L398 180" stroke="#a3a0c8" fill="none" marker-end="url(#ar)"/>
+    <path d="M480 150 L520 70" stroke="#c6ff3d" fill="none" marker-end="url(#ar)"/><text x="525" y="66" fill="#c6ff3d" font-weight="700">agree → act</text>
+    <path d="M480 165 L520 165" stroke="#ffb020" fill="none" marker-end="url(#ar)"/><text x="525" y="160" fill="#ffb020" font-weight="700">disagree →</text><text x="525" y="178" fill="#ffb020" font-weight="700">ask one question</text>
+    <path d="M480 180 L520 260" stroke="#ff4d6d" fill="none" marker-end="url(#ar)"/><text x="525" y="268" fill="#ff4d6d" font-weight="700">2 tries →</text><text x="525" y="286" fill="#ff4d6d" font-weight="700">keep UNKNOWN</text>
+   </svg>
+   <ul style="margin-top:4px">
+    <li>Facts keep their source: <b>document says / you said / not known yet</b>.</li>
+    <li>Settled ≠ credited. Unidentified deposit ≠ PF received. Never asserted.</li>
+   </ul>
+  </div>
+  <div class="col" style="flex:.85"><img class="shot" src="img/lens-panel.jpg" style="width:100%"><p style="font-size:15px;color:var(--muted);margin-top:8px">Live: both readers agree, three branches open, two conclusions blocked.</p></div>
  </div>
  <div class="foot"><span>Shesh · Mechanism</span><span>5</span></div>
 </section>
 
-
+<!-- 6 -->
 <section class="s">
- <div class="k">05b · Where the complaint goes</div>
- <h2>It doesn’t stop at a draft: the full ladder.</h2>
- <table style="font-size:17px">
-  <tr><th>Step</th><th>Where</th><th>Who reads it</th><th>When to move on</th></tr>
-  <tr><td>Fix records first (if a check fails)</td><td>UAN portal KYC / joint declaration</td><td>Employer approves, then EPFO</td><td>Before re-claiming</td></tr>
-  <tr><td>Send the follow-up</td><td>EPFiGMS</td><td>Grievance cell, EPFO regional office</td><td>Today</td></tr>
-  <tr><td>Remind + call</td><td>EPFiGMS reminder · helpline 14470</td><td>Same cell + helpline</td><td>After 15 days</td></tr>
-  <tr><td>Ask for the facts</td><td>RTI (₹10): payment date, IFSC used, UTR, bounced?</td><td>EPFO’s Public Information Officer (30-day legal deadline)</td><td>Day 21</td></tr>
-  <tr><td>Escalate</td><td>CPGRAMS · district EPFO camp</td><td>Officers above the cell</td><td>Day 30</td></tr>
-  <tr><td>Trace the money (once a UTR is known)</td><td>Bank branch, then RBI’s complaint portal</td><td>Bank, then RBI Ombudsman</td><td>When the UTR arrives</td></tr>
- </table>
- <p style="margin-top:16px;font-size:18px">By voice: “file kar diya, number …”, “UTR mila …”, “aage kya karun?”. Calendar reminders, an RTI draft, and a <b>helper link</b> for a union desk, NGO or family member. The case lives in the link’s #fragment, never on a server.</p>
- <div class="foot"><span>Shesh · Resolution</span><span>6</span></div>
-</section>
-
-<section class="s dark">
- <div class="k">05c · Built for India’s diversity</div>
- <h2>Why “Settled” money bounces, and the two checks Shesh runs by voice.</h2>
- <div class="cols">
-  <ul>
-   <li><b>One name, many scripts.</b> The same worker is “Ramesh Kumar Yadav” at the bank, “रमेश कुमार यादव” in Aadhaar, “R. K. Yadav” at the employer. Exact-match systems reject that.</li>
-   <li>Shesh’s matcher transliterates <b>all nine major Indic scripts</b> with one algorithm (Unicode lays them out in parallel), then folds Indian spelling variants (Lakshmi/Laxmi, Mohd/Mohammad, Shaikh/Sheikh, Bikash/Vikas) and handles initials and Kumar/Devi.</li>
-   <li>It never merges different people: Priya ≠ Riya, Anil ≠ Sunil, Ravi Kumar ≠ Ravi Shankar (tested).</li>
-  </ul>
-  <ul>
-   <li><b>Banks that no longer exist.</b> 15 banks merged in 2017–2020 (Andhra, Syndicate, Vijaya, Dena, Allahabad, OBC, United…). A UAN still holding their IFSC can make the NEFT bounce back to EPFO.</li>
-   <li>Shesh recognises the bank by name in any script, or the retired IFSC prefix, and puts “fix your bank KYC” as step one.</li>
-   <li>Partial amounts come with the right questions: the separate pension (EPS) claim and the payment break-up, plus TDS only where the rules apply.</li>
-  </ul>
+ <div class="k">Built for India’s diversity</div>
+ <h2>Finds why the money is stuck: names across scripts, banks that no longer exist.</h2>
+ <div class="row">
+  <div class="col">
+   <div class="name"><span>Ramesh Kumar Yadav ⇄ रमेश कुमार यादव</span><span class="v ok">same</span></div>
+   <div class="name"><span>Ramesh Kumar Yadav ⇄ రమేష్ కుమార్ యాదవ్</span><span class="v ok">same</span></div>
+   <div class="name"><span>Lakshmi Narayana ⇄ Laxmi Narayan</span><span class="v ok">same</span></div>
+   <div class="name"><span>Ramesh Kumar Yadav ⇄ R. K. Yadav</span><span class="v warn">fix record</span></div>
+   <div class="name"><span>Priya Sharma ⇄ Riya Sharma</span><span class="v no">different</span></div>
+   <p style="font-size:17px;margin-top:10px">One transliterator for <b>all nine Brahmic scripts</b> (Unicode lays them out in parallel) + Indian spelling folding + initials. Different people are never merged.</p>
+  </div>
+  <div class="col">
+   <img class="shot" src="img/diag.jpg" style="width:100%">
+   <p style="font-size:17px;margin-top:12px"><b>15 merged banks</b> (Andhra, Syndicate, Vijaya, Dena…): an old IFSC in the UAN can bounce the payment. Shesh spots the bank by name or IFSC and puts “fix bank KYC” first.</p>
+  </div>
  </div>
- <div class="foot"><span>Shesh · India-specific</span><span>7</span></div>
+ <div class="foot"><span>Shesh · India-specific root causes (live screenshot)</span><span>6</span></div>
 </section>
 
+<!-- 7 -->
 <section class="s">
- <div class="k">06 · When things go wrong</div>
- <h2>Built for real speech: noise, accents, doubt.</h2>
- <table style="font-size:18px">
-  <tr><th>Situation</th><th>What Shesh does</th></tr>
-  <tr><td>Noise / unclear audio</td><td>The mic requests echo cancellation and noise suppression. Unclear answers get a rephrased question. Tap replies (हाँ / नहीं / पता नहीं) and a text box are always one tap away.</td></tr>
-  <tr><td>Accents</td><td>Never asks the user to speak “properly”. Uses code-mixed speech recognition. A question is asked at most twice, then the fact is recorded as <span class="mono">UNKNOWN</span>, never guessed.</td></tr>
-  <tr><td>Mixed languages</td><td>Accepts Hindi, English and Hinglish in Roman or Devanagari, and replies in simple Hindi.</td></tr>
-  <tr><td>Misheard critical words</td><td>Reads back the complaint, including the negation, and the document’s amount and dates before using them. Every fact can be corrected; corrections are logged.</td></tr>
-  <tr><td>Silence</td><td>One gentle prompt, then waits. A recording that is too quiet is flagged instead of being sent as noise.</td></tr>
-  <tr><td>OTP / account number spoken</td><td>Redacts it from the transcript and tells the user not to share it.</td></tr>
-  <tr><td>Speech API down</td><td>Falls back to browser speech, then to typed input. The transcript is always kept.</td></tr>
- </table>
- <div class="foot"><span>Shesh · Robustness</span><span>8</span></div>
-</section>
-
-<section class="s">
- <div class="k">07 · What is built — and verified</div>
- <h2>A working product, live, not a mockup.</h2>
- <div class="cols">
-  <ul>
-   <li><b>Reads the screenshot:</b> Sarvam Vision extracts amount, status and dates; the worker confirms by voice.</li>
-   <li><b>Speech in:</b> Sarvam Saaras v4 with language auto-detect; voice-activity detection ends each turn; hands-free with barge-in.</li>
-   <li><b>Speech out, in your language:</b> Mayura translates, Bulbul speaks with a native voice per language (Hindi, Telugu, Bengali, Marathi, Tamil…); “₹48,500” is spoken as अड़तालीस हज़ार पाँच सौ रुपये.</li>
-  </ul>
-  <ul>
-   <li><b>59 automated tests</b> plus a <b>live Sarvam check</b> against the public URL: TTS in 6 languages, STT round-trips, 10 understanding cases, translation, Vision on a sample screenshot.</li>
-   <li>A zero-dependency Node server. <span class="mono">docker compose up</span> starts it with one command; CI builds the image, runs it with no keys and smoke-tests it.</li>
-   <li>Live at shesh-alpha.vercel.app (Mumbai region, next to Sarvam); the key stays server-side. Without it the app degrades to browser speech and the rules reader, never to a dead end.</li>
-  </ul>
+ <div class="k">Where the complaint goes</div>
+ <h2>A case with a ladder: where it goes, who reads it, when to move up.</h2>
+ <div class="row">
+  <div class="col" style="flex:1.1">
+   <table>
+    <tr><th>When</th><th>Where</th><th>Who reads it</th></tr>
+    <tr><td>Today</td><td>EPFiGMS (Shesh’s message)</td><td>Grievance cell, EPFO regional office</td></tr>
+    <tr><td>Day 15</td><td>Reminder + helpline 14470</td><td>Same cell + helpline</td></tr>
+    <tr><td>Day 21</td><td>RTI (₹10), drafted by Shesh</td><td>EPFO Public Information Officer (30-day legal deadline)</td></tr>
+    <tr><td>Day 30</td><td>CPGRAMS / district EPFO camp</td><td>Senior officers</td></tr>
+    <tr><td>UTR known</td><td>Bank branch → RBI complaint portal</td><td>Bank → RBI Ombudsman</td></tr>
+   </table>
+   <p style="font-size:17px;margin-top:14px">By voice: <b>“file kar diya, number …”</b>, <b>“UTR mila …”</b>, <b>“aage kya karun?”</b> Calendar reminders. A <b>helper link</b> for a union desk, NGO or family: the case lives in the link, never on a server.</p>
+  </div>
+  <div class="col" style="flex:.75"><img class="shot" src="img/ladder.jpg" style="width:100%;max-height:440px;object-fit:cover;object-position:top"></div>
  </div>
- <p style="margin-top:20px;font-size:18px;color:#6a6680">Not yet established: speech accuracy on real field recordings, Android device coverage, outcomes with real workers. Those are the pilot’s job (slide 10).</p>
- <div class="foot"><span>Shesh · Build</span><span>9</span></div>
+ <div class="foot"><span>Shesh · Resolution (live screenshot)</span><span>7</span></div>
 </section>
 
+<!-- 8 -->
 <section class="s">
- <div class="k">08 · What it depends on</div>
- <h2>Few dependencies, each with a fallback.</h2>
- <table style="font-size:17px">
-  <tr><th>Dependency</th><th>Why</th><th>If it fails</th></tr>
-  <tr><td>Speech recognition: Sarvam Saaras v4</td><td>Built for Indian, code-mixed speech</td><td>Browser speech recognition, then typed input</td></tr>
-  <tr><td>Speech output: Sarvam Bulbul + Mayura</td><td>Natural voice in the worker’s own language</td><td>Browser voice in Hindi, then on-screen text</td></tr>
-  <tr><td>Understanding: Sarvam-105B</td><td>Free-form, any-language meaning with rival readings</td><td>Rules reader alone, with the same gate</td></tr>
-  <tr><td>The worker’s screenshot (Sarvam Vision)</td><td>The only evidence source; no EPFO API exists for this</td><td>Type the fields, or voice-only with facts marked “You said”</td></tr>
-  <tr><td>Browser with mic over HTTPS</td><td>Works from a WhatsApp link, no app install</td><td>Text mode on any browser</td></tr>
-  <tr><td>Official portal (EPFiGMS)</td><td>Where the worker sends the message</td><td>Copy text; Shesh never files anything itself</td></tr>
- </table>
- <p style="margin-top:14px;font-size:19px">No dependency on bank access, OTPs, EPFO integration or a government partnership.</p>
- <div class="foot"><span>Shesh · Dependencies</span><span>10</span></div>
+ <div class="k">What it depends on · and what’s proven</div>
+ <h2>Few dependencies, each with a fallback. Tested live.</h2>
+ <div class="row">
+  <div class="col" style="flex:1.2">
+   <table>
+    <tr><th>Depends on</th><th>If it fails</th></tr>
+    <tr><td>Sarvam Saaras v4 (speech, language auto-detect)</td><td>Browser speech, then typing</td></tr>
+    <tr><td>Sarvam-105B (meaning)</td><td>Rules reader alone, same gate</td></tr>
+    <tr><td>Sarvam Bulbul + Mayura (voice, translation)</td><td>Browser voice in Hindi</td></tr>
+    <tr><td>Sarvam Vision (screenshot)</td><td>Type the fields, or voice only</td></tr>
+    <tr><td>A browser with a mic (WhatsApp link, no install)</td><td>Text mode</td></tr>
+   </table>
+   <p style="font-size:16px;margin-top:12px">No bank access, EPFO integration or government partnership needed to be useful on day one.</p>
+  </div>
+  <div class="col" style="flex:.8;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
+   <div class="stat"><b>59</b><span>automated tests: every branch, the gate, names, banks, the case ladder</span></div>
+   <div class="stat"><b>25/25</b><span>live Sarvam checks on the public URL after every deploy</span></div>
+   <div class="stat"><b>11</b><span>languages in; native voices in 6 checked live</span></div>
+   <div class="stat"><b>~1 s</b><span>per reply step, served from Mumbai next to Sarvam</span></div>
+  </div>
+ </div>
+ <div class="never"><span>✕ never files for you</span><span>✕ never asks for OTPs or passwords</span><span>✕ never claims a payment it can’t see</span><span>✕ never pretends to be EPFO</span><span>✕ nothing stored on the server</span></div>
+ <div class="foot"><span>Shesh · Dependencies &amp; proof · Not yet proven: real field recordings, outcomes with real workers</span><span>8</span></div>
 </section>
 
+<!-- 9 -->
 <section class="s">
- <div class="k">09 · Launch plan</div>
- <h2>Go to the places where workers already ask for help.</h2>
- <div class="c3">
-  <div class="card"><b>Weeks 0–4 · Field pilot</b><p>Partner with 2–3 worker groups (a trade-union help desk, an NGO labour helpline, a Common Service Centre operator) in Hindi-speaking industrial clusters. 50–100 assisted sessions with consent. Record speech accuracy and every wrong commitment.</p></div>
-  <div class="card"><b>Weeks 5–10 · Self-serve</b><p>An installable web app shared as a WhatsApp link by those desks. Add a second domain pack (pension / KYC mismatch). Telugu and Marathi voice via the same speech stack.</p></div>
-  <div class="card"><b>Weeks 11+ · Scale</b><p>Offer Shesh as a white-label module for helplines and HR/payroll providers whose employees raise PF tickets. Release MeaningLock as an open-source module once the EPFO tables are split into a domain pack.</p></div>
+ <div class="k">Launch plan</div>
+ <h2>Go where workers already ask for help.</h2>
+ <div class="flow" style="margin-top:0">
+  <div class="node"><b style="color:var(--pink)">Weeks 0–4 · Pilot</b>2–3 union help desks, NGO helplines, CSC operators. 50–100 assisted sessions with consent.</div>
+  <div class="arrow">→</div>
+  <div class="node"><b style="color:var(--cyan)">Weeks 5–10 · Self-serve</b>A WhatsApp link shared by those desks; helper links close the loop.</div>
+  <div class="arrow">→</div>
+  <div class="node"><b style="color:var(--lime)">Weeks 11+ · Scale</b>White-label for helplines and payroll firms; more domain packs (pension, KYC).</div>
  </div>
- <table style="margin-top:26px">
-  <tr><th>We will measure</th><th>Target direction</th></tr>
-  <tr><td>Sessions that end with a correct, sendable follow-up</td><td>Up, and tracked by branch</td></tr>
-  <tr><td>Unsupported commitments (asserting paid or unpaid without evidence)</td><td>Zero tolerance; every case reviewed</td></tr>
-  <tr><td>Time from first word to ready message · repeat-question rate</td><td>Down</td></tr>
+ <table>
+  <tr><th>We measure</th><th>Goal</th></tr>
+  <tr><td>Cases that reach a correct, sendable next step</td><td>Up, tracked per branch</td></tr>
+  <tr><td>Unsupported commitments (asserting paid/unpaid without evidence)</td><td>Zero; every case reviewed</td></tr>
+  <tr><td>Root causes found (merged bank, name mismatch) before filing</td><td>Up</td></tr>
  </table>
- <div class="foot"><span>Shesh · Launch</span><span>11</span></div>
-</section>
-
-<section class="s dark">
- <div class="k">10 · Trust is the product</div>
- <h2>What Shesh refuses to do.</h2>
- <div class="cols">
-  <ul>
-   <li>Never asks for OTPs, passwords or bank logins.</li>
-   <li>Never claims a payment is verified when it can’t see it.</li>
-   <li>Never files or sends anything on the worker’s behalf.</li>
-  </ul>
-  <ul>
-   <li>Never pretends to be EPFO or a government service.</li>
-   <li>Never turns “pata nahi” into a guess.</li>
-   <li>Keeps nothing on the server: no recordings, no transcripts.</li>
-  </ul>
- </div>
- <p class="big" style="margin-top:44px;color:#fff">Most voice interfaces capture what people say.<br>Shesh preserves what they mean.</p>
- <div class="foot"><span>shesh. · shesh-alpha.vercel.app · github.com/Krsnapriya/shesh</span><span>12</span></div>
+ <p class="big" style="margin-top:22px">Most voice apps capture what people say. <b style="color:var(--pink)">Shesh preserves what they mean</b>, in their language, all the way to resolution.</p>
+ <div class="foot"><span>shesh. · shesh-alpha.vercel.app · github.com/Krsnapriya/shesh</span><span>9</span></div>
 </section>
 </body></html>
