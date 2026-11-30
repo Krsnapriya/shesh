@@ -72,3 +72,8 @@ Rs 299 debited from A/c XX1234 on 08-Nov-26 UPI recharge`;
   assert.deepEqual(t.map(x => [x.date, x.credit, x.debit]), [['2026-11-12', 18200, null], ['2026-11-14', 48500, null], ['2026-11-08', null, 299]]);
   assert.ok(!/1234/.test(t[0].desc), 'account digits are not kept');
 });
+
+test('accepts the server field name "description"', () => {
+  const tx = base.map(({ desc, ...t }) => ({ ...t, description: desc }));
+  assert.equal(reconcile({ claim, transactions: tx, observedDate: '2026-11-12' }).observed.proposal, 'salary');
+});

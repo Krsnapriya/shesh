@@ -87,7 +87,7 @@ const sigmoid = x => 1 / (1 + Math.exp(-x));
 
 export function reconcile({ claim, transactions, observedDate = null }) {
   const A = Number(claim?.amount), S = claim?.settledDate;
-  const txs = (transactions || []).filter(t => t && /^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t => ({ ...t, credit: Number(t.credit) || null, debit: Number(t.debit) || null }))
+  const txs = (transactions || []).filter(t => t && /^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t => ({ ...t, desc: t.desc ?? t.description ?? '', credit: Number(t.credit) || null, debit: Number(t.debit) || null }))
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!(A > 0) || !S) return { verdict: 'INSUFFICIENT', reason: 'claim', credits: [], explainEn: 'Need the claim amount and settlement date first.', explainHi: 'पहले क्लेम की रकम और सेटलमेंट की तारीख चाहिए।' };
   const dates = txs.map(t => t.date);
