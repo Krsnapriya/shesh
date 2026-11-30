@@ -186,7 +186,7 @@ async function say(hindiText,{followUp}={}){
   const voiceLang=shown===hindiText?'hi-IN':target;
   await speak(shown,voiceLang,{onDone:()=>{if(followUp)return followUp();autoListen();}});
 }
-function autoListen(){if(handsFree&&consent&&![PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase))setTimeout(()=>{if(mode==='idle')listen();},350);}
+function autoListen(){if(handsFree&&!consent&&!consentAsked&&state.phase!==PHASES.WELCOME){askConsent();return;}if(handsFree&&consent&&![PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase))setTimeout(()=>{if(mode==='idle')listen();},350);}
 
 /* ---------- understanding: two readers + MeaningLock gate ---------- */
 async function handleUtterance(raw,meta={}){
@@ -276,7 +276,7 @@ const CHIPS={welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just 
   consent:[['हाँ, बनाओ','haan bana do'],['नहीं','nahi']],review:[['English में','English mein'],['छोटा करो','short karo'],['दोबारा सुनाओ','dobara sunao']],summary:[]};
 const DIAG_CHIPS={bank:[['SBI','SBI'],['Andhra Bank','Andhra Bank'],['छोड़ें','skip']],name_bank:[['Ramesh Kumar Yadav','Ramesh Kumar Yadav'],['छोड़ें','skip']],name_epfo:[['R. K. Yadav','R. K. Yadav'],['पता नहीं','pata nahi']]};
 const CASE_CHIPS=[['आगे क्या करूँ?','aage kya karun'],['File kar diya…','file kar diya, number EPFIGMS/E/2026/0012345'],['UTR mila…','UTR mila N326261234567890']];
-function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__talk'){reset(false);apply(startVoiceOnly(newSession()));return listen();}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
+function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__talk'){reset(false);return apply(startVoiceOnly(newSession()));}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
 function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('hidden',!d&&!docSource);if(d){$('#amountField').value=d.amount||'';$('#settleField').value=d.settledDate||'';$('#disposeField').value=d.disposedDate||'';}}
 
 /* ---------- after the draft: two root-cause checks by voice ---------- */
