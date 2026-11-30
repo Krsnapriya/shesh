@@ -56,3 +56,35 @@ test('cases persist locally, newest first', () => {
   store.save(a, ls); store.save(b, ls);
   assert.equal(store.all(ls)[0].id, b.id); store.remove(b.id, ls); assert.equal(store.all(ls).length, 1);
 });
+
+import { withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv } from '../public/casefile.js';
+import { reconcile } from '../public/reconcile.js';
+
+test('passbook evidence and the diary flow into the filing step and the RTI', () => {
+  const r = reconcile({ claim:{ amount:48500, settledDate:'2026-11-10' }, transactions:[{ date:'2026-11-05', desc:'UPI', debit:10 },{ date:'2026-11-12', desc:'NEFT-SAL-ACME', credit:18200 },{ date:'2026-11-20', desc:'UPI', debit:5 }] });
+  let c = withPassbook(newCase(draftedState()), r);
+  assert.match(c.ladder.find(x => x.id === 'file').what, /Attach the passbook/);
+  c = addDiary(c, { who:'Helpline 14470', said:'Payment was returned, update your bank', date:'2026-11-18' });
+  const rti = rtiDraft(c);
+  assert.match(rti, /no credit matching ₹48,500/); assert.match(rti, /Helpline 14470: “Payment was returned/);
+});
+
+test('HR message asks for exactly the fixes the checks found, in English or Hindi', () => {
+  const c = withDiagnosis(newCase(draftedState()), { bank: checkIfsc('SYNB0001234'), name: { verdict:'variant', a:'Ramesh Kumar Yadav', b:'R. K. Yadav' } });
+  const en = hrMessage(c, 'en'), hi = hrMessage(c, 'hi');
+  assert.match(en, /Canara Bank/); assert.match(en, /R\. K\. Yadav/); assert.match(hi, /जॉइंट डिक्लेरेशन/);
+});
+
+test('basic-phone summary fits an SMS and names the next step', () => {
+  const s = smsSummary(markFiled(newCase(draftedState()), 'REG-1', '2026-11-14'));
+  assert.ok(s.length <= 300); assert.match(s, /REG-1/); assert.match(s, /Agla kadam/);
+});
+
+test('help desk sees patterns and overdue steps, and the CSV carries no names', () => {
+  const a = markFiled(withDiagnosis(newCase(draftedState()), { bankName:{ into:'Canara Bank' }, name:{ verdict:'mismatch', a:'Secret Name', b:'Other' } }), 'R1', '2026-11-01');
+  const b = newCase(draftedState());
+  const d = deskSummary([a, b], '2026-11-30');
+  assert.equal(d.total, 2); assert.equal(d.causes['Merged bank → Canara Bank'], 1); assert.equal(d.names, 1);
+  assert.ok(d.overdue.some(o => o.id === a.id && /Remind/.test(o.step)));
+  assert.ok(!/Secret Name/.test(deskCsv([a, b])));
+});

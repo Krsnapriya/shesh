@@ -2,7 +2,8 @@ import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, c
 import {rupees, spokenDate} from './fixture.js';
 import {toSpoken} from './speech-text.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons} from './diagnose.js';
-import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store} from './casefile.js';
+import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
+import {reconcile, parseStatementText} from './reconcile.js';
 
 const $ = s => document.querySelector(s);
 const els = {
@@ -23,6 +24,7 @@ let speechToken = 0, currentAudio = null, turns = 0;
 let lensMem = null, seenFacts = new Set(), lockFlash = 0;
 let docSource = null;
 let docReading = null;
+let passbookResult = null, pendingEvidence = null;
 let activeCase = null, helperMode = false;
 let diag = {step:null, bank:null, bankText:'', nameA:'', nameB:''};
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -210,6 +212,16 @@ async function handleUtteranceNow(raw,meta={}){
     if(l==='hi-IN')replyLang='hi-IN';else if(LANG_NAMES[l]&&l!=='en-IN'&&p>=0.6)replyLang=l;else if(l==='en-IN'&&p>=0.9&&!/[ऀ-ॿ]/.test(text))replyLang='en-IN';
     if(replyLang!=='hi-IN')els.badge.title=`Replying in ${LANG_NAMES[replyLang]}`;
   }
+  if(pendingEvidence){
+    const pe=pendingEvidence;pendingEvidence=null;const k=classifyUtterance(text,PHASES.CONSENT).kind;
+    if(k==='yes'){
+      const reader={mode:'evidence',agreed:true,rulesKind:pe.kind,llmKind:'passbook',confidence:pe.confidence,why:'passbook evidence, confirmed by you'};
+      let r=stepSession(state,text,{intent:{kind:pe.kind},reader});
+      if(pe.kind==='pf'&&pe.amount&&r.state.phase===PHASES.AMOUNT)r=stepSession(r.state,String(pe.amount),{intent:{kind:'amount',amount:pe.amount},reader});
+      return apply(r);
+    }
+    if(k==='no')return say(`ठीक है, पासबुक का अनुमान छोड़ती हूँ। ${state.lastReply||''}`);
+  }
   if(diag.step)return handleDiag(text);
   if(activeCase&&caseCommand(text))return;
   if(state.phase===PHASES.WELCOME){state=startVoiceOnly(state).state;}
@@ -228,7 +240,7 @@ function apply(r){
   const before=state;state=r.state;render();
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
-  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
+  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(passbookResult?withPassbook(newCase(state,{now:todayISO()}),passbookResult):newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
     diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
     return say('आपका संदेश तैयार है, नीचे देख सकते हैं। सुनना हो तो “सुनाओ” कहिए। भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके: आपका खाता किस बैंक में है?');}
   say(r.reply);
@@ -287,11 +299,11 @@ function renderTrace(){
 }
 const CHIPS={welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just talk','__talk']],evidence:[['हाँ, सही है','haan'],['नहीं, गलत है','nahi']],problem:[['Complaint close… paise nahi aaye','Complaint close ho gayi, par mere paise nahi aaye']],
   problem_confirm:[['हाँ','haan'],['Ruko, kal ek payment aaya…','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi']],
-  source:[['PF ka tha','haan EPFO likha tha'],['Salary thi','nahi, salary thi'],['Pata nahi','pata nahi']],amount:[['पूरे आए','poore aa gaye'],['दस हज़ार','das hazaar'],['पता नहीं','pata nahi']],
+  source:[['📷 Sample passbook','__passbook'],['PF ka tha','haan EPFO likha tha'],['Salary thi','nahi, salary thi'],['Pata nahi','pata nahi']],amount:[['पूरे आए','poore aa gaye'],['दस हज़ार','das hazaar'],['पता नहीं','pata nahi']],
   consent:[['हाँ, बनाओ','haan bana do'],['नहीं','nahi']],review:[['English में','English mein'],['छोटा करो','short karo'],['दोबारा सुनाओ','dobara sunao']],summary:[]};
 const DIAG_CHIPS={bank:[['SBI','SBI'],['Andhra Bank','Andhra Bank'],['छोड़ें','skip']],name_bank:[['Ramesh Kumar Yadav','Ramesh Kumar Yadav'],['छोड़ें','skip']],name_epfo:[['R. K. Yadav','R. K. Yadav'],['पता नहीं','pata nahi']]};
 const CASE_CHIPS=[['आगे क्या करूँ?','aage kya karun'],['बैंक और नाम जाँचें','__diag'],['File kar diya…','file kar diya, number EPFIGMS/E/2026/0012345'],['UTR mila…','UTR mila N326261234567890']];
-function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__diag')return startDiag();if(val==='__talk'){reset(false);return apply(startVoiceOnly(newSession()));}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
+function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>{if(val==='__sample')return $('#sampleBtn').click();if(val==='__diag')return startDiag();if(val==='__passbook')return $('#samplePassbookBtn').click();if(val==='__talk'){reset(false);return apply(startVoiceOnly(newSession()));}handleUtterance(val,{via:'typed shortcut'});};els.chips.appendChild(b);}}
 function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('hidden',!d&&!docSource);if(d){$('#amountField').value=d.amount||'';$('#settleField').value=d.settledDate||'';$('#disposeField').value=d.disposedDate||'';}}
 
 /* ---------- after the draft: two root-cause checks by voice ---------- */
@@ -345,6 +357,11 @@ function caseCommand(text){
   if(/rti|आरटीआई|आर टी आई/.test(t)){showRti();say('RTI का मसौदा नीचे तैयार है। इसमें भुगतान की तारीख, IFSC, UTR और पैसा लौटा या नहीं, यह सब माँगा गया है।');return true;}
   if(/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक)/.test(t)){const n=nextStep(activeCase);
     say(n?`अगला कदम: ${n.hi}`:'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।');return true;}
+  if(/(ne|ने)\s+(bola|kaha|बोला|कहा|bataya|बताया)|unhone|उन्होंने/.test(t)){
+    const who=/14470|helpline|हेल्पलाइन/.test(t)?'Helpline 14470':/office|ऑफिस|daftar|दफ़्तर|camp|कैंप/.test(t)?'EPFO office':/bank|बैंक/.test(t)?'Bank':/hr|एचआर|company|कंपनी/.test(t)?'HR':'Official';
+    activeCase=store.save(addDiary(activeCase,{who,said:text,date:todayISO()}));renderCase();
+    say('लिख लिया, आज की तारीख के साथ। यह RTI और आगे की शिकायत में सबूत की तरह जाएगा।');return true;}
+  if(/(hr|एचआर|company|कंपनी)/.test(t)&&/(message|मैसेज|संदेश|likho|लिखो|bhejo|भेजो)/.test(t)){showHr('hi');say('HR के लिए संदेश नीचे तैयार है, हिंदी और अंग्रेज़ी में।');return true;}
   if(/(helper|madad|मदद|share|शेयर)/.test(t)){shareCase();return true;}
   return false;
 }
@@ -370,6 +387,26 @@ function renderCase(){
     li.append(h,dl);if(r.link){const a=document.createElement('a');a.href=r.link;a.target='_blank';a.rel='noopener noreferrer';a.textContent=`Open ${new URL(r.link).hostname} ↗`;li.appendChild(a);}
     if(r.tel){const a=document.createElement('a');a.href=`tel:${r.tel}`;a.textContent=` · Call ${r.tel}`;li.appendChild(a);}
     ol.appendChild(li);}
+  renderDiary();
+}
+function renderDiary(){const ul=$('#diaryList');if(!ul)return;ul.replaceChildren();for(const d of activeCase?.diary||[]){const li=document.createElement('li');li.textContent=`${d.date} · ${d.who}: “${d.said}”`;ul.appendChild(li);}}
+function showCaseText(tabs,active){
+  const wrap=$('#caseTextWrap');wrap.classList.remove('hidden');const tb=$('#caseTextTabs');tb.replaceChildren();
+  const show=k=>{const t=tabs[k];$('#caseText').value=t.text;$('#caseTextWa').href=`https://wa.me/?text=${encodeURIComponent(t.text)}`;
+    $('#caseTextSms').classList.toggle('hidden',!t.sms);if(t.sms)$('#caseTextSms').href=`sms:?&body=${encodeURIComponent(t.text)}`;$('#voiceNoteBtn').classList.toggle('hidden',!t.voice);
+    [...tb.children].forEach(b=>b.classList.toggle('active',b.dataset.k===k));};
+  for(const k of Object.keys(tabs)){const b=document.createElement('button');b.type='button';b.className='tab';b.dataset.k=k;b.textContent=tabs[k].label;b.onclick=()=>show(k);tb.appendChild(b);}
+  show(active||Object.keys(tabs)[0]);wrap.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function showHr(lang){if(!activeCase)return;showCaseText({en:{label:'HR (English)',text:hrMessage(activeCase,'en')},hi:{label:'HR (हिंदी)',text:hrMessage(activeCase,'hi')}},lang);}
+function showBasic(){if(!activeCase)return;showCaseText({sms:{label:'SMS (basic phone)',text:smsSummary(activeCase),sms:true,voice:true}});}
+async function voiceNote(){
+  const n=activeCase&&nextStep(activeCase);if(!n||!caps.sarvamConfigured){toast('Voice notes need Sarvam.');return;}
+  try{let text=`शेष केस ${activeCase.id.replaceAll('-',' ')}। अगला कदम: ${n.hi}`;const lang=replyLang;
+    if(lang!=='hi-IN'){text=(await api('/api/translate',{text,target:lang})).text||text;}
+    const j=await api('/api/speak',{text:lang==='hi-IN'?toSpoken(text):text,lang});
+    const a=document.createElement('a');a.href=`data:audio/mpeg;base64,${j.audio}`;a.download=`shesh-${activeCase.id}-next-step.mp3`;a.click();
+    toast('Voice note saved. Forward it on WhatsApp to someone without a smartphone.');}catch{toast('Could not make the voice note.');}
 }
 function showRti(){const t=$('#rtiText');t.value=rtiDraft(activeCase);t.classList.remove('hidden');t.scrollIntoView({behavior:'smooth',block:'nearest'});}
 async function shareCase(){
@@ -379,6 +416,52 @@ async function shareCase(){
   try{await navigator.clipboard.writeText(url);}catch{}
   window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`,'_blank','noopener');
   say('मदद करने वाले के लिए लिंक तैयार है। केस सिर्फ उसी लिंक में है, हमारे सर्वर पर नहीं।');
+}
+
+/* ---------- PassbookMatch ---------- */
+const VERDICT_UI={MATCH_FULL:['found','PF found in your passbook'],MATCH_TDS:['found','PF found (after TDS)'],MATCH_SPLIT:['found','PF arrived in parts'],PARTIAL:['unsure','Only part of the PF arrived'],NOT_FOUND:['missing','No PF credit in this passbook'],INSUFFICIENT:['unsure','This page does not cover the settlement'],AMBIGUOUS:['unsure','Two readings fit: ask the bank']};
+function claimForMatch(){const d=state.document;if(d?.amount&&d?.settledDate)return {amount:d.amount,settledDate:d.settledDate};const s=activeCase?.summary;if(s?.claimAmount&&s?.settledDate)return {amount:s.claimAmount,settledDate:s.settledDate};return null;}
+function renderPassbook(r){
+  const out=$('#passbookOut');out.replaceChildren();$('#passbookPanel').classList.add('ready');
+  const [cls,title]=VERDICT_UI[r.verdict]||['unsure',r.verdict];
+  const v=document.createElement('div');v.className=`pb-verdict ${cls}`;const b=document.createElement('b');b.textContent=`${title}${r.confidence?` · ${Math.round(r.confidence*100)}%`:''}`;const p=document.createElement('p');p.textContent=r.explainEn;v.append(b,p);out.appendChild(v);
+  if(r.observed){const o=document.createElement('div');o.className='pb-verdict unsure';o.innerHTML='<b>The payment you noticed</b>';const q=document.createElement('p');q.textContent=`₹${r.observed.credit.toLocaleString('en-IN')} on ${r.observed.date}: ${r.observed.label==='salary'?'looks like salary':r.observed.label==='pf'?'looks like your PF':'unclear'} (${r.observed.reasons.join('; ')})`;o.appendChild(q);out.appendChild(o);}
+  const cov=document.createElement('div');cov.className='pb-cov';cov.textContent=`Passbook covers ${r.coverage?.from||'?'} → ${r.coverage?.to||'?'} · claim ₹${Number(r.claim.amount).toLocaleString('en-IN')} settled ${r.claim.settledDate}`;out.appendChild(cov);
+  const t=document.createElement('table');t.className='pb-table';
+  const rows=[...r.credits.map(c=>({...c,kind:'credit'})),...(r._debits||[])].sort((a,b)=>a.date.localeCompare(b.date));
+  for(const c of rows){const tr=document.createElement('tr');if(c.kind!=='credit')tr.className='debit';
+    const d=document.createElement('td');d.textContent=c.date.slice(5);const m=document.createElement('td');m.textContent=c.desc||c.description||'';
+    if(c.kind==='credit'&&c.reasons?.length){const w=document.createElement('div');w.className='pb-why';w.textContent=c.reasons.join(' · ');m.appendChild(w);const bar=document.createElement('div');bar.className='pb-bar';const i=document.createElement('i');i.style.width=`${Math.round(c.pPF*100)}%`;bar.appendChild(i);m.appendChild(bar);}
+    const n=document.createElement('td');n.className='n';n.textContent=c.kind==='credit'?`+${c.credit.toLocaleString('en-IN')}`:`−${(c.debit||0).toLocaleString('en-IN')}`;
+    const g=document.createElement('td');if(c.kind==='credit'){const tag=document.createElement('span');tag.className=`pb-tag ${c.label}`;tag.textContent=c.label==='pf-part'?'PF part':c.label==='pf'?'PF':c.label;g.appendChild(tag);}
+    tr.append(d,m,n,g);t.appendChild(tr);}
+  out.appendChild(t);
+}
+function finishPassbook(txs){
+  const claim=claimForMatch();
+  if(!claim){toast('First show the claim screenshot (or start a case) so Shesh knows the amount and settlement date.');return;}
+  const observedDate=state.worker?.paymentDate&&state.worker.paymentDate!=='unknown'?state.worker.paymentDate:null;
+  const r=reconcile({claim,transactions:txs,observedDate});r._debits=txs.filter(t=>t.debit&&!t.credit).map(t=>({...t,desc:t.desc??t.description,kind:'debit'}));
+  passbookResult=r;renderPassbook(r);
+  if(activeCase){activeCase=store.save(withPassbook(activeCase,r));renderCase();}
+  let line=r.explainEn&&r.explainHi;
+  const obs=r.observed;
+  if(state.phase===PHASES.SOURCE&&obs&&(obs.proposal==='salary'||obs.proposal==='pf')){
+    pendingEvidence={kind:obs.proposal,amount:obs.proposal==='pf'&&r.verdict==='MATCH_FULL'?obs.credit:null,confidence:obs.proposal==='pf'?obs.pPF:obs.pSalary};
+    const what=obs.proposal==='salary'?`${obs.date.slice(8)} तारीख का ${obs.credit} रुपये वाला पैसा हर महीने आता है और उस पर सैलरी लिखा है, यह सैलरी लगती है।`:`${obs.date.slice(8)} तारीख का ${obs.credit} रुपये वाला पैसा आपका PF लगता है।`;
+    return say(`पासबुक देख ली। ${what} ${r.explainHi} क्या यह सही है?`);
+  }
+  say(`पासबुक देख ली। ${r.explainHi}`);
+}
+async function runPassbookImage(blobOrPromise){
+  let done;docReading=new Promise(res=>done=res);
+  try{const blob=await blobOrPromise;setMode('thinking');status('Reading the passbook','Sarvam Vision → PassbookMatch');
+    $('#passbookOut').innerHTML='<div class="pb-verdict unsure"><b>Reading…</b><p>Sarvam Vision is reading every line.</p></div>';
+    if(!caps.sarvamConfigured)throw new Error('Sarvam is offline: paste the bank SMS instead.');
+    const j=await api('/api/read-statement',{image:await fileToDataUrl(blob,2000)},{timeout:45000});
+    setMode('idle');finishPassbook(j.transactions||[]);
+  }catch(e){setMode('idle');$('#passbookOut').innerHTML='';toast(e.message||'Could not read the passbook.');}
+  finally{docReading=null;done();}
 }
 
 /* ---------- screenshot reading (Sarvam Vision) ---------- */
@@ -416,6 +499,15 @@ function reset(full=true){
   els.readers.replaceChildren();els.caption.textContent='नमस्ते, मैं शेष हूँ। अपनी PF की परेशानी अपनी भाषा में बताइए।';els.captionSub.textContent='Namaste, I’m Shesh. Tell me your PF problem in your own language.';
   render();setMode('idle');status('Ready','');
 }
+function openDesk(){
+  const cases=store.all();const d=deskSummary(cases,todayISO());const body=$('#deskBody');body.replaceChildren();
+  const add=(h,obj)=>{const t=document.createElement('h3');t.textContent=h;body.appendChild(t);const tb=document.createElement('table');for(const [k,v] of Object.entries(obj)){const tr=document.createElement('tr');const a=document.createElement('td');a.textContent=k;const b=document.createElement('td');b.textContent=v;tr.append(a,b);tb.appendChild(tr);}if(!Object.keys(obj).length){const tr=document.createElement('tr');tr.innerHTML='<td>none yet</td>';tb.appendChild(tr);}body.appendChild(tb);};
+  add('Overview',{'Cases on this device':d.total,'Filed on EPFiGMS':d.filed,'Name mismatches found':d.names});
+  add('Root causes found',d.causes);add('Passbook verdicts',d.passbook);add('Where cases are now',d.nextSteps);
+  add('Overdue follow-ups',Object.fromEntries(d.overdue.map(o=>[`${o.id}`,`${o.step} (due ${o.due})`])));
+  const note=document.createElement('p');note.className='muted small';note.textContent='Everything here stays on this device. Workers share cases with a desk through their helper link; the CSV export leaves out names.';body.appendChild(note);
+  $('#deskDialog').showModal();
+}
 function askConsent(){if(consentAsked&&!consent){toast('Mic is off. Type below, or reload to allow it.');return;}els.consent.showModal();}
 let initialDoc=[];
 function wireDocButtons(){
@@ -440,6 +532,18 @@ function attach(){
   $('#explainDraftBtn').onclick=async()=>{try{const t=(await api('/api/translate',{text:els.draft.value.slice(0,1000),target:replyLang})).text;els.caption.textContent=t;speak(t,replyLang);}catch{toast('Translation unavailable right now.');}};
   $('#copyDraftBtn').onclick=async()=>{try{await navigator.clipboard.writeText(els.draft.value);toast('Copied. Only you decide where to send it.');}catch{els.draft.select();toast('Select and copy the text manually.');}};
   els.draft.onchange=()=>{if(state.phase===PHASES.REVIEW){state=finalizeEditedDraft(state,els.draft.value).state;render();toast('Your edit is kept.');}};
+  $('#samplePassbookBtn').onclick=()=>runPassbookImage(fetch('./sample-passbook.png').then(r=>r.blob()));
+  $('#passbookInput').onchange=e=>{const f=e.target.files?.[0];if(f)runPassbookImage(f);};
+  $('#smsToggle').onclick=()=>$('#smsBox').classList.toggle('hidden');
+  $('#smsCheckBtn').onclick=()=>{const t=parseStatementText($('#smsText').value,new Date().getUTCFullYear());if(!t.length){toast('No credit or debit SMS found in that text.');return;}finishPassbook(t);};
+  $('#hrBtn').onclick=()=>showHr('en');
+  $('#basicBtn').onclick=showBasic;
+  $('#voiceNoteBtn').onclick=voiceNote;
+  $('#caseTextCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#caseText').value);toast('Copied.');}catch{$('#caseText').select();}};
+  $('#diaryBtn').onclick=()=>$('#diaryBox').classList.toggle('hidden');
+  $('#diarySave').onclick=()=>{if(!activeCase)return;const said=$('#diarySaid').value.trim();if(!said)return;activeCase=store.save(addDiary(activeCase,{who:$('#diaryWho').value.trim()||'Official',said,date:todayISO()}));$('#diarySaid').value='';renderCase();toast('Saved with today’s date. It goes into the RTI.');};
+  $('#deskBtn').onclick=openDesk;$('#deskClose').onclick=()=>$('#deskDialog').close();
+  $('#deskCsv').onclick=()=>{const blob=new Blob([deskCsv(store.all())],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='shesh-desk-cases.csv';a.click();};
   $('#filedBtn').onclick=()=>{els.input.value='file kar diya, number ';els.input.focus();};
   $('#utrBtn').onclick=()=>{els.input.value='UTR mila ';els.input.focus();};
   $('#rtiBtn').onclick=()=>{if(activeCase)showRti();};
@@ -468,6 +572,7 @@ async function init(){
   if(shared){helperMode=true;activeCase=shared;renderCase();renderChips();const n=nextStep(shared);
     const bn=$('#helperBanner');bn.textContent=`Helper view · case ${shared.id} was shared with you. It lives only in this link: nothing is stored on a server.`;bn.classList.remove('hidden');
     els.caption.textContent=`आपके साथ एक केस साझा किया गया है। अगला कदम: ${n?.hi||'सारे कदम पूरे'}`;els.captionSub.textContent=n?`Next step: ${n.title}. Where: ${n.where}.`:'All steps done.';
+    const keep=document.createElement('button');keep.className='ghost-btn';keep.style.marginLeft='12px';keep.textContent='Save to this help desk';keep.onclick=()=>{store.save(shared);toast('Saved to this device’s help desk list.');keep.disabled=true;};bn.appendChild(keep);
     if(shared.draft){els.draftArea.classList.remove('hidden');els.draftEmpty.classList.add('hidden');els.draft.value=shared.draft;els.wa.href=`https://wa.me/?text=${encodeURIComponent(shared.draft)}`;}
     $('#casePanel').scrollIntoView({behavior:'smooth'});return;}
   const mine=store.all()[0];

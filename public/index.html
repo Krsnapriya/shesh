@@ -23,6 +23,7 @@
       </select></label>
     <button type="button" id="handsFreeBtn" class="toggle" aria-pressed="true" title="Hands-free: Shesh listens again after it speaks, and you can talk over it">Hands-free</button>
     <span id="modeBadge" class="pill mode">…</span>
+    <button type="button" class="toggle" id="deskBtn" title="Help desk view: all cases on this device">Help desk</button>
     <button type="button" class="icon-btn" id="resetBtn" title="Clear session" aria-label="Clear session"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7M3 3v6h6"/></svg></button>
   </div>
 </header>
@@ -73,13 +74,25 @@
       <div id="lens" class="lens-branches"><p class="muted">When something you say could mean two things that lead to different next steps, the branches appear here. Shesh asks one question to lock the right one, and never guesses.</p></div>
     </section>
 
+    <section class="panel passbook" id="passbookPanel">
+      <header><span class="k">03</span><h2>Where did the money go?</h2><span class="reader-badge">PassbookMatch</span></header>
+      <p class="muted">Show your passbook page, bank statement or the bank SMS. Shesh checks every credit against your claim (amount, date, description, monthly pattern, split payments, TDS) and tells you if the PF arrived, arrived in parts, or never reached this account.</p>
+      <div class="doc-actions">
+        <button type="button" class="neon-btn" id="samplePassbookBtn">Try the sample passbook</button>
+        <label class="ghost-btn" for="passbookInput">Photo of passbook</label><input type="file" id="passbookInput" accept="image/png,image/jpeg,image/webp" hidden/>
+        <button type="button" class="ghost-btn" id="smsToggle">Paste bank SMS</button>
+      </div>
+      <div id="smsBox" class="hidden"><textarea id="smsText" rows="4" placeholder="Paste credit/debit SMS here (account digits are ignored)"></textarea><button type="button" class="ghost-btn" id="smsCheckBtn">Check SMS</button></div>
+      <div id="passbookOut" class="pb-out"></div>
+    </section>
+
     <section class="panel facts">
-      <header><span class="k">03</span><h2>Facts, not assumptions</h2></header>
+      <header><span class="k">04</span><h2>Facts, not assumptions</h2></header>
       <div id="facts" class="fact-list"></div>
     </section>
 
     <section class="panel draft" id="draftPanel">
-      <header><span class="k">04</span><h2>Your follow-up</h2></header>
+      <header><span class="k">05</span><h2>Your follow-up</h2></header>
       <div id="draftEmpty" class="muted">When you say yes, Shesh writes a message you can review, hear and send yourself. Nothing is sent automatically.</div>
       <div id="draftArea" class="hidden">
         <div class="tabs"><button id="hindiBtn" type="button" class="tab">हिंदी</button><button id="englishBtn" type="button" class="tab">English</button><button id="shortBtn" type="button" class="tab">Shorter</button></div>
@@ -95,7 +108,7 @@
     </section>
 
     <section class="panel diag" id="diagPanel">
-      <header><span class="k">05</span><h2>Why the money may be stuck</h2></header>
+      <header><span class="k">06</span><h2>Why the money may be stuck</h2></header>
       <p class="muted">Two checks for common reasons a “Settled” payment bounces: a bank that merged (old IFSC) and a name written differently in the bank and in EPFO, in any script.</p>
       <div class="diag-form">
         <label>Bank name or IFSC<input id="bankInput" placeholder="e.g. Andhra Bank / ANDB0001234" autocomplete="off"/></label>
@@ -107,7 +120,7 @@
     </section>
 
     <section class="panel case" id="casePanel">
-      <header><span class="k">06</span><h2>Where your complaint goes</h2><span id="caseId" class="reader-badge"></span></header>
+      <header><span class="k">07</span><h2>Where your complaint goes</h2><span id="caseId" class="reader-badge"></span></header>
       <div id="caseEmpty" class="muted">Once the message is ready, Shesh opens a case: each step says where it goes, who reads it, what they can do, and when to move up. The case stays on your phone.</div>
       <div id="caseArea" class="hidden">
         <ol id="ladder" class="ladder"></ol>
@@ -116,14 +129,20 @@
           <button type="button" class="ghost-btn" id="utrBtn">I got a UTR</button>
           <button type="button" class="ghost-btn" id="rtiBtn">RTI draft</button>
           <button type="button" class="ghost-btn" id="icsBtn">Add reminders</button>
+          <button type="button" class="ghost-btn" id="hrBtn">Message HR</button>
+          <button type="button" class="ghost-btn" id="diaryBtn">What they told me</button>
+          <button type="button" class="ghost-btn" id="basicBtn">Send to a basic phone</button>
           <button type="button" class="neon-btn" id="helperBtn">Share with a helper</button>
         </div>
+        <div id="diaryBox" class="hidden diary-box"><input id="diaryWho" placeholder="Who (e.g. Helpline 14470)"/><input id="diarySaid" placeholder="What they said"/><button type="button" class="ghost-btn" id="diarySave">Save</button></div>
+        <ul id="diaryList" class="diary-list"></ul>
+        <div id="caseTextWrap" class="hidden"><div class="tabs" id="caseTextTabs"></div><textarea id="caseText" rows="8" aria-label="Generated text"></textarea><div class="draft-actions"><button type="button" class="ghost-btn" id="caseTextCopy">Copy</button><a id="caseTextWa" class="neon-btn" target="_blank" rel="noopener noreferrer" href="#">Share on WhatsApp</a><a id="caseTextSms" class="ghost-btn hidden" href="#">Open SMS</a><button type="button" class="ghost-btn hidden" id="voiceNoteBtn">Voice note (MP3)</button></div></div>
         <p class="muted small">Who can see this case: only you, and anyone you share the helper link with. Nothing is stored on Shesh’s server.</p>
         <textarea id="rtiText" class="hidden" rows="10" aria-label="RTI application draft"></textarea>
       </div>
     </section>
 
-    <details class="panel trace" id="traceBox"><summary><span class="k">05</span> Decision trace</summary><div id="trace"></div></details>
+    <details class="panel trace" id="traceBox"><summary><span class="k">08</span> Decision trace</summary><div id="trace"></div></details>
   </aside>
 </main>
 
@@ -136,6 +155,7 @@
   <p class="hint">Best with headphones: you can then talk over Shesh at any time.</p>
   <div class="consent-actions"><button id="consentNo" class="ghost-btn" type="button">Type instead</button><button id="consentYes" class="neon-btn" type="button">Turn on the mic</button></div>
 </dialog>
+<dialog id="deskDialog" class="consent desk"><h2>Help desk · cases on this device</h2><div id="deskBody"></div><div class="consent-actions"><button id="deskCsv" class="ghost-btn" type="button">Export CSV (no names)</button><button id="deskClose" class="neon-btn" type="button">Close</button></div></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script type="module" src="./app.js"></script>
 </body></html>

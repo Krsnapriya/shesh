@@ -3,6 +3,7 @@
 // (union desk, NGO, CSC operator, family) as a link whose data sits in the URL fragment, which
 // browsers never send to any server.
 import { rupees } from './fixture.js';
+import { evidenceLine } from './reconcile.js';
 
 const DAY = 86400000;
 const iso = d => new Date(d).toISOString().slice(0, 10);
@@ -31,7 +32,7 @@ export function buildLadder(c) {
   }
   rungs.push(
     { id: 'file', title: 'Send the follow-up on EPFiGMS', where: 'epfigms.gov.in (EPFO’s own grievance portal)',
-      who: 'The grievance cell of your EPFO regional office', what: 'Paste Shesh’s message. You get a registration number by SMS; tell Shesh that number.',
+      who: 'The grievance cell of your EPFO regional office', what: `Paste Shesh’s message.${c.passbook && ['NOT_FOUND','PARTIAL','MATCH_SPLIT'].includes(c.passbook.verdict) ? ' Attach the passbook page: it is your evidence.' : ''} You get a registration number by SMS; tell Shesh that number.`,
       when: 'Today', link: 'https://epfigms.gov.in/', hi: 'आज EPFiGMS पर संदेश भेजिए और रजिस्ट्रेशन नंबर मुझे बताइए।' },
     { id: 'remind', title: 'No useful answer? Remind and call', where: 'EPFiGMS → View status → Send reminder · EPFO helpline 14470',
       who: 'Same grievance cell, plus EPFO’s helpline', what: 'Quote your registration number. Ask for the payment date, amount and UTR.',
@@ -86,6 +87,8 @@ export function rtiDraft(c) {
     '3. The UTR / transaction reference number.',
     '4. Whether the payment was returned or rejected by the bank, and the reason recorded.',
     '5. The action taken on my grievance, with dates and the name of the officer.',
+    ...(c.passbook && evidenceLine(c.passbook) ? ['', `Evidence: ${evidenceLine(c.passbook)}`] : []),
+    ...(c.diary?.length ? ['', 'Earlier communication:', ...c.diary.map(d => `- ${d.date}, ${d.who}: “${d.said}”`)] : []),
     '',
     'I am attaching the RTI fee. [Name, UAN and address to be filled by the applicant]',
   ].join('\n');
@@ -108,7 +111,7 @@ export function icsFor(c) {
 const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
 export function shareLink(c, origin) {
-  const slim = { id: c.id, created: c.created, filedOn: c.filedOn, regNo: c.regNo, utr: c.utr, done: c.done, summary: c.summary, diagnosis: c.diagnosis, draft: c.draft };
+  const slim = { id: c.id, created: c.created, filedOn: c.filedOn, regNo: c.regNo, utr: c.utr, done: c.done, summary: c.summary, diagnosis: c.diagnosis, draft: c.draft, passbook: c.passbook || null, diary: c.diary || [] };
   return `${origin}/#case=${b64u(JSON.stringify(slim))}`;
 }
 export function readShared(hash) {
@@ -123,3 +126,55 @@ export const store = {
   save(c, ls = globalThis.localStorage) { const all = store.all(ls).filter(x => x.id !== c.id); all.unshift(c); ls?.setItem(KEY, JSON.stringify(all.slice(0, 20))); return c; },
   remove(id, ls = globalThis.localStorage) { ls?.setItem(KEY, JSON.stringify(store.all(ls).filter(x => x.id !== id))); },
 };
+
+export function withPassbook(c, r) {
+  const slim = r ? { verdict: r.verdict, confidence: r.confidence, claim: r.claim, coverage: r.coverage, explainEn: r.explainEn,
+    split: r.split ? { parts: r.split.parts.map(p => ({ date: p.date, credit: p.credit })) } : null } : null;
+  const n = { ...c, passbook: slim }; n.ladder = buildLadder(n); return n;
+}
+
+// #4 What officials said: a dated diary that goes into the RTI and escalation.
+export function addDiary(c, { who, said, date }) {
+  const entry = { date, who: String(who || 'EPFO').slice(0, 40), said: String(said || '').replace(/\s+/g, ' ').trim().slice(0, 300) };
+  if (!entry.said) return c;
+  const n = { ...c, diary: [...(c.diary || []), entry], updated: date }; n.ladder = buildLadder(n); return n;
+}
+
+// #3 A message to HR: the employer's approval is the usual bottleneck for KYC fixes.
+export function hrMessage(c, lang = 'en') {
+  const d = c.diagnosis || {}, asks = [], asksHi = [];
+  const into = d.bank?.bank?.into || d.bankName?.into;
+  if (into) { asks.push(`approve the updated bank account / IFSC in my UAN KYC (my old bank has merged into ${into}; the old IFSC can make my PF payment bounce)`); asksHi.push(`मेरे UAN KYC में नया बैंक खाता / IFSC मंज़ूर कर दें (मेरा पुराना बैंक ${into} में मिल गया है, पुराने IFSC से PF का पैसा लौट सकता है)`); }
+  if (d.name && d.name.verdict !== 'same') { asks.push(`verify my name correction in EPFO records: bank passbook says “${d.name.a}”, EPFO shows “${d.name.b}” (Joint Declaration / modify basic details)`); asksHi.push(`EPFO रिकॉर्ड में मेरे नाम का सुधार सत्यापित कर दें: पासबुक में “${d.name.a}”, EPFO में “${d.name.b}” (जॉइंट डिक्लेरेशन)`); }
+  if (!asks.length) { asks.push('help me confirm with EPFO where my settled PF withdrawal was paid (date, account/IFSC used, UTR)'); asksHi.push('EPFO से पता करने में मदद करें कि मेरा सेटल्ड PF किस खाते में, किस तारीख को और किस UTR से भेजा गया'); }
+  if (lang === 'hi') return `नमस्ते सर/मैडम,\nमेरा PF निकासी क्लेम “Settled” दिख रहा है, पर पैसा मेरे खाते में नहीं आया।${c.regNo ? ` शिकायत नंबर: ${c.regNo}।` : ''} कृपया:\n${asksHi.map((a, i) => `${i + 1}. ${a}`).join('\n')}\nधन्यवाद।`;
+  return `Dear HR team,\nMy PF withdrawal claim shows “Settled” but the money has not reached my account.${c.regNo ? ` Grievance no.: ${c.regNo}.` : ''} Could you please:\n${asks.map((a, i) => `${i + 1}. ${a}`).join('\n')}\nThank you.`;
+}
+
+// #6 For a basic phone: a short SMS-sized summary.
+export function smsSummary(c) {
+  const n = nextStep(c);
+  const t = `Shesh case ${c.id}: PF claim${c.summary?.claimAmount ? ` Rs ${c.summary.claimAmount}` : ''} Settled, paisa nahi aaya.${c.regNo ? ` Shikayat no ${c.regNo}.` : ''} Agla kadam: ${n ? n.title : 'sab kadam poore'}.${n?.tel ? ` Call ${n.tel}.` : ''}`;
+  return t.slice(0, 300);
+}
+
+// #5 Help desk: patterns and overdue work across the cases on this device. No names leave the device.
+export function deskSummary(cases, today) {
+  const by = (f) => cases.reduce((m, c) => { const k = f(c); if (k) m[k] = (m[k] || 0) + 1; return m; }, {});
+  const overdue = [];
+  for (const c of cases) for (const r of buildLadder(c)) if (r.due && !r.done && r.due < today && c.done?.file) overdue.push({ id: c.id, step: r.title, due: r.due });
+  return {
+    total: cases.length,
+    filed: cases.filter(c => c.done?.file).length,
+    causes: by(c => c.diagnosis?.bank?.bank?.into || c.diagnosis?.bankName?.into ? `Merged bank → ${c.diagnosis?.bank?.bank?.into || c.diagnosis?.bankName?.into}` : null),
+    names: cases.filter(c => c.diagnosis?.name && c.diagnosis.name.verdict !== 'same').length,
+    passbook: by(c => c.passbook?.verdict || null),
+    nextSteps: by(c => nextStep(c)?.title || 'Done'),
+    overdue,
+  };
+}
+export function deskCsv(cases) {
+  const rows = [['case', 'created', 'filed', 'claim_amount', 'merged_bank', 'name_check', 'passbook', 'next_step']];
+  for (const c of cases) rows.push([c.id, c.created, c.filedOn || '', c.summary?.claimAmount ?? '', c.diagnosis?.bankName?.into || c.diagnosis?.bank?.bank?.into || '', c.diagnosis?.name?.verdict || '', c.passbook?.verdict || '', nextStep(c)?.title || 'Done']);
+  return rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+}
