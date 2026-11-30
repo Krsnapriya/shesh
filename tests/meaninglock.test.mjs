@@ -45,3 +45,42 @@ test('spoken and formatted amounts are understood', async () => {
     assert.equal(r.state.worker.amountReceived, want, said);
   }
 });
+
+test('dual reader: agreement commits, disagreement on consequences asks again', async () => {
+  const { reconcileIntent } = await import('../public/meaninglock.js');
+  const agree = reconcileIntent({ kind:'salary' }, { kind:'salary', confidence:0.9, readings:[] });
+  assert.equal(agree.intent.kind, 'salary'); assert.equal(agree.reader.agreed, true);
+  const clash = reconcileIntent({ kind:'yes' }, { kind:'no', confidence:0.9, readings:[] });
+  assert.equal(clash.intent.kind, 'unrecognized'); assert.equal(clash.reader.agreed, false);
+  const rival = reconcileIntent({ kind:'unrecognized' }, { kind:'pf', confidence:0.8, readings:[{ kind:'salary', likelihood:0.4 }] });
+  assert.equal(rival.intent.kind, 'unrecognized');
+  const rulesSilent = reconcileIntent({ kind:'unrecognized' }, { kind:'pf', confidence:0.85, readings:[{ kind:'pf', likelihood:0.85 }] });
+  assert.equal(rulesSilent.intent.kind, 'pf');
+  const unsure = reconcileIntent({ kind:'unrecognized' }, { kind:'pf', confidence:0.4, readings:[] });
+  assert.equal(unsure.intent.kind, 'unrecognized');
+  const cmd = reconcileIntent({ kind:'english' }, { kind:'yes', confidence:0.9, readings:[] });
+  assert.equal(cmd.intent.kind, 'english');
+  const amounts = reconcileIntent({ kind:'amount', amount:10000 }, { kind:'amount', amount:7000, confidence:0.9, readings:[] });
+  assert.equal(amounts.intent.kind, 'unrecognized');
+  const noModel = reconcileIntent({ kind:'yes' }, null);
+  assert.equal(noModel.reader.mode, 'rules');
+});
+
+test('model-proposed intent drives the same gate (Telugu-style input with no rule match)', async () => {
+  const m = await import('../public/meaninglock.js');
+  let r = m.startDemo(m.newSession());
+  r = m.stepSession(r.state, 'అవును', { intent:{ kind:'yes' }, reader:{ mode:'dual', agreed:true } });
+  assert.equal(r.state.phase, m.PHASES.PROBLEM);
+  r = m.stepSession(r.state, 'x', { intent:{ kind:'not_a_kind' } });
+  assert.equal(r.state.phase, m.PHASES.PROBLEM, 'unknown kinds from a model are ignored');
+});
+
+test('screenshot document must be confirmed and never claims payment', async () => {
+  const m = await import('../public/meaninglock.js');
+  const r = m.startFromDocument(m.newSession(), { amount:'32000', settledDate:'2026-10-02', status:'Settled' });
+  assert.equal(r.state.phase, m.PHASES.EVIDENCE);
+  assert.equal(r.state.document.amount, 32000);
+  assert.match(r.reply, /सही पढ़ा/);
+  const bad = m.startFromDocument(m.newSession(), { amount:'abc' });
+  assert.notEqual(bad.state.phase, m.PHASES.EVIDENCE);
+});

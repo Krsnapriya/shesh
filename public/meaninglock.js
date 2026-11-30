@@ -70,7 +70,7 @@ export function classifyUtterance(input,phase){
  }
  if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|sab|सारा|सारे/))return {kind:'amount',amount:-1};}
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
- if(correction(s)&&observed(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:true};
+ if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};
  if(correction(s)&&pf(s)&&!unsure(s))return {kind:'correct_origin',origin:'pf'};
  if(correction(s)&&neverReceived(s))return {kind:'correct_nonreceipt'};
@@ -80,8 +80,8 @@ export function classifyUtterance(input,phase){
    if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट/)))return {kind:'pf'};
    if((no(s)&&!salary(s))||s==='nahi')return {kind:'ambiguous_no'};
  }
- if(correction(s)&&observed(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:!salary(s)&&!pf(s)};
- if(observed(s)&&!neverReceived(s))return {kind:'payment_observed',date:'2026-11-12',unknownOrigin:!salary(s)&&!pf(s)};
+ if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
+ if(observed(s)&&!neverReceived(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
  if(neverReceived(s))return {kind:'nonreceipt'};
  if(phase===PHASES.PROBLEM&&payment(s))return {kind:'nonreceipt_unconfirmed'};
  if(makeDraft(s))return {kind:'draft_request'};
@@ -112,10 +112,10 @@ export function newSession(){
 export function getCards(state){
  const cards=[];
  if(state.document){
-   cards.push({id:'doc-status',tag:'Document says',label:'Claim status',value:state.document.status,sourceId:'doc-epfo-fiction-001'});
-   cards.push({id:'doc-amount',tag:'Document says',label:'Claimed amount',value:rupees(state.document.amount),sourceId:'doc-epfo-fiction-001'});
-   cards.push({id:'doc-settlement',tag:'Document says',label:'Settlement shown',value:spokenDate(state.document.settledDate),sourceId:'doc-epfo-fiction-001'});
-   cards.push({id:'doc-grievance',tag:'Document says',label:'Grievance',value:state.document.grievanceStatus,sourceId:'doc-epfo-fiction-001'});
+   cards.push({id:'doc-status',tag:'Document says',label:'Claim status',value:state.document.status,sourceId:state.document.id});
+   cards.push({id:'doc-amount',tag:'Document says',label:'Claimed amount',value:rupees(state.document.amount),sourceId:state.document.id});
+   cards.push({id:'doc-settlement',tag:'Document says',label:'Settlement shown',value:spokenDate(state.document.settledDate),sourceId:state.document.id});
+   cards.push({id:'doc-grievance',tag:'Document says',label:'Grievance',value:state.document.grievanceStatus,sourceId:state.document.id});
  }
  const w=state.worker;
  if(w.nonreceipt!=='unknown')cards.push({id:'worker-initial',tag:'You said',label:'Earlier report',value:w.nonreceipt==='yes'?'Money not identifiable in bank':'Payment seen',sourceId:state.events.find(e=>e.type==='nonreceipt')?.id||'citizen'});
@@ -182,8 +182,10 @@ export function finalizeEditedDraft(state, text){
  return result(s,reply,{action:'EDIT_DRAFT',reason:'USER_EDITED_DRAFT'});
 }
 export function speechPlanFor(state){return {approvedFactualClaimIds:getCards(state).filter(c=>c.tag!=='Not known yet').map(x=>x.sourceId),phase:state.phase,lastReply:state.lastReply};}
-export function stepSession(state,raw){
- const s=structuredClone(state);const input=String(raw||'').slice(0,1500);const intent=classifyUtterance(input,s.phase);
+export function stepSession(state,raw,opts={}){
+ const s=structuredClone(state);const input=String(raw||'').slice(0,1500);
+ const intent=opts.intent&&INTENT_KINDS.includes(opts.intent.kind)?opts.intent:classifyUtterance(input,s.phase);
+ s.reader=opts.reader||{mode:'rules',agreed:true};
  const source=raw?.source||'citizen_voice';
  const reply=(value,action,reason,options={})=>{s.lastReply=value;return result(s,value,{action,reason,...options});};
  if(intent.kind==='empty')return reply('आवाज़ या शब्द नहीं मिले। एक बार फिर बोलिए।','RETRY','EMPTY_INPUT');
@@ -211,8 +213,8 @@ export function stepSession(state,raw){
  }
  // A spontaneous correction overrides the current question. It does NOT modify the document.
  if(intent.kind==='payment_observed' && (s.phase===PHASES.PROBLEM||s.phase===PHASES.PROBLEM_CONFIRM||s.phase===PHASES.SOURCE||s.phase===PHASES.AMOUNT)){
-   const before=s.events.findLast(e=>e.type==='nonreceipt');evt(s,'payment_observed',{observed:true,reportedDate:'2026-11-12',origin:'unknown'},source,before?.id||null);
-   s.worker.paymentObserved='yes';s.worker.paymentDate='2026-11-12';s.worker.origin='unknown';s.phase=PHASES.SOURCE;
+   const before=s.events.findLast(e=>e.type==='nonreceipt');const pDate=/^\d{4}-\d{2}-\d{2}$/.test(intent.date||'')?intent.date:dayBefore(s.sessionDate);evt(s,'payment_observed',{observed:true,reportedDate:pDate,origin:'unknown'},source,before?.id||null);
+   s.worker.paymentObserved='yes';s.worker.paymentDate=pDate;s.worker.origin='unknown';s.phase=PHASES.SOURCE;
    return reply('कल एक पेमेंट आया, लेकिन किसका था, यह स्पष्ट नहीं है। क्या बैंक मैसेज में PF या EPFO लिखा है?','ASK_PAYMENT_ORIGIN','DISTINCT_ACTIONS_REQUIRE_CLARIFICATION',{alternatives:[{id:'H1',meaning:'Observed deposit was PF',bestAction:'VERIFY_AMOUNT'},{id:'H2',meaning:'Observed deposit was salary',bestAction:'REQUEST_REFERENCE'},{id:'H3',meaning:'Origin unknown',bestAction:'ASK_PAYMENT_ORIGIN'}],blocked:['SETTLED does not verify bank credit','Unidentified deposit does not prove PF receipt']});
  }
  if(s.phase===PHASES.WELCOME){return reply('पहले डेमो स्क्रीनशॉट चुनिए, या बिना स्क्रीनशॉट बोलकर शुरू कीजिए।','START_REQUIRED','NO_EVIDENCE_OR_VOICE_PATH');}
@@ -299,5 +301,54 @@ export function stepSession(state,raw){
 }
 export function explainState(state){
  const last=state.receipts.at(-1)||{};
- return {phase:state.phase,reason:last.reason||'NOT_YET_STARTED',action:last.action||'NONE',alternatives:last.alternatives||[],blocked:last.blocked||[],eventCount:state.events.length,events:state.events};
+ return {phase:state.phase,reason:last.reason||'NOT_YET_STARTED',action:last.action||'NONE',alternatives:last.alternatives||[],blocked:last.blocked||[],eventCount:state.events.length,events:state.events,reader:state.reader||null};
+}
+
+function dayBefore(iso){const d=new Date(`${iso}T00:00:00Z`);if(Number.isNaN(d.getTime()))return 'unknown';d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
+
+// Every intent the gate understands. A language model may only propose one of these.
+export const INTENT_KINDS=Object.freeze(['empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','unrecognized']);
+const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft']);
+const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);
+
+/* Dual-reader MeaningLock gate.
+   Two independent readers interpret each utterance: deterministic rules and a language model (Sarvam-105B).
+   - Agreement → commit.
+   - Rules found nothing, the model is confident and unambiguous → commit the model's reading.
+   - The model itself sees competing readings, or the readers disagree on something consequential → do not commit;
+     return 'unrecognized' so the current question is asked again (bounded by the two-attempt limit). */
+export function reconcileIntent(rules,llm){
+  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true}};
+  const conf=Number(llm.confidence??0);
+  const readings=Array.isArray(llm.readings)?llm.readings.filter(r=>r&&INTENT_KINDS.includes(r.kind)):[];
+  const rival=readings.find(r=>r.kind!==llm.kind&&CONSEQUENTIAL.has(r.kind)&&Number(r.likelihood??0)>=0.25);
+  const base={mode:'dual',model:llm.model||'sarvam-105b',llmKind:llm.kind,rulesKind:rules.kind,confidence:conf,readings,gloss:llm.gloss||''};
+  if(COMMANDS.has(rules.kind))return {intent:rules,reader:{...base,agreed:true,why:'explicit command'}};
+  const same=llm.kind===rules.kind||(llm.kind==='no'&&rules.kind==='ambiguous_no');
+  if(same){
+    if(llm.kind==='amount'&&typeof rules.amount==='number'&&typeof llm.amount==='number'&&rules.amount!==llm.amount&&!(rules.amount===-1||llm.amount===-1))
+      return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'readers heard different amounts'}};
+    return {intent:{...llm,...rules},reader:{...base,agreed:true,why:'both readers agree'}};
+  }
+  if(rival&&CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`competing reading: ${rival.kind}`}};
+  if(rules.kind==='unrecognized'||rules.kind==='empty'){
+    if(conf>=0.6)return {intent:llm,reader:{...base,agreed:true,why:'model reading, rules silent'}};
+    return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'model unsure'}};
+  }
+  if(CONSEQUENTIAL.has(llm.kind)&&CONSEQUENTIAL.has(rules.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'readers disagree'}};
+  return conf>=0.75?{intent:llm,reader:{...base,agreed:true,why:'model reading preferred'}}:{intent:rules,reader:{...base,agreed:true,why:'rules reading preferred'}};
+}
+
+// A document read from the worker's own screenshot. Fields are proposals until the worker confirms them.
+export function startFromDocument(state,doc){
+  const s=structuredClone(state);
+  const amount=Number(doc?.amount);
+  if(!Number.isFinite(amount)||amount<=0)return result(s,'स्क्रीनशॉट से रकम साफ नहीं पढ़ी गई। कृपया रकम बोलकर बताइए या फ़ील्ड में लिखिए।',{action:'EDIT_EVIDENCE',reason:'UNREADABLE_DOCUMENT'});
+  const iso=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
+  s.document={id:'doc-screenshot-001',fictional:!!doc.fictional,claimId:String(doc.claimId||'').slice(0,40),amount,settledDate:iso(doc.settledDate),disposedDate:iso(doc.disposedDate),status:String(doc.status||'Settled').slice(0,40),grievanceStatus:String(doc.grievanceStatus||'').slice(0,40),source:'screenshot_read'};
+  s.phase=PHASES.EVIDENCE;
+  const when=s.document.settledDate?` ${spokenDate(s.document.settledDate)} को`:'';
+  const closed=s.document.disposedDate?` शिकायत ${spokenDate(s.document.disposedDate)} को बंद हुई।`:'';
+  const reply=`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ‘${s.document.status}’ दिख रहा है।${closed} सही पढ़ा?`;
+  s.lastReply=reply;return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'SCREENSHOT_FIELDS_NEED_CONFIRMATION'});
 }
