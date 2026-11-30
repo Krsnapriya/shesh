@@ -17,6 +17,7 @@ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecogni
 const LANG_NAMES = {'hi-IN':'हिंदी','te-IN':'తెలుగు','ta-IN':'தமிழ்','bn-IN':'বাংলা','mr-IN':'मराठी','kn-IN':'ಕನ್ನಡ','gu-IN':'ગુજરાતી','ml-IN':'മലയാളം','pa-IN':'ਪੰਜਾਬੀ','od-IN':'ଓଡ଼ିଆ','en-IN':'English'};
 
 let caps = {sarvamConfigured:false};
+let sarvamDown = false; // set when Sarvam refuses (credits, limit, outage): switch everything to the browser
 let state = newSession();
 let replyLang = 'hi-IN', handsFree = true, consent = false, consentAsked = false;
 let mode = 'idle'; // idle | listening | thinking | speaking
@@ -37,10 +38,11 @@ function status(title,hint=''){els.status.textContent=title;els.hint.textContent
 function setMode(m){mode=m;els.mic.classList.toggle('listening',m==='listening');els.mic.classList.toggle('thinking',m==='thinking');
   els.orbState.textContent={idle:handsFree&&consent?'hands-free · tap to talk':'tap to talk',listening:'listening…',thinking:'understanding…',speaking:'speaking · talk to interrupt'}[m];
   els.mic.setAttribute('aria-label',m==='listening'?'Stop and send':'Start speaking');}
+function markSarvamDown(why){if(sarvamDown)return;sarvamDown=true;caps={...caps,sarvamConfigured:false};els.badge.textContent='Browser voice (Sarvam unavailable)';els.badge.classList.remove('live');els.badge.title=why||'';}
 async function api(path,body,{timeout=15000,raw=false,headers}={}){
   const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),timeout);
   try{const r=await fetch(path,{method:'POST',headers:headers||{'Content-Type':'application/json'},body:raw?body:JSON.stringify(body),signal:ctrl.signal});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||`HTTP ${r.status}`);return j;}
+    const j=await r.json().catch(()=>({}));if(!r.ok){const msg=j.error||`HTTP ${r.status}`;if(/no credits|credit|daily demo limit/i.test(msg))markSarvamDown(msg);throw new Error(msg);}return j;}
   finally{clearTimeout(t);}
 }
 function sanitize(raw){
@@ -101,7 +103,7 @@ async function listen(){
   if(mode==='listening')return;
   if(!consent){askConsent();return;}
   stopSpeaking();
-  if(!caps.sarvamConfigured)return listenBrowser();
+  if(!caps.sarvamConfigured||sarvamDown)return listenBrowser();
   if(!(await ensureMic()))return;
   const type=['audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus','audio/mp4'].find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
   const chunks=[];recorder=new MediaRecorder(micStream,type?{mimeType:type}:{});
@@ -115,7 +117,9 @@ async function listen(){
       const lang=els.lang.value;const j=await api(`/api/transcribe?lang=${encodeURIComponent(lang)}`,blob,{raw:true,headers:{'Content-Type':blob.type},timeout:20000});
       if(!j.transcript?.trim()){setMode('idle');status('No words recognised','Try again a little closer to the mic.');return;}
       await handleUtterance(j.transcript,{lang:j.language_code,prob:j.language_probability,via:'Sarvam Saaras v4'});
-    }catch(e){setMode('idle');status('Could not transcribe',e.message);toast('Speech service hiccup. Try again or type.');}
+    }catch(e){setMode('idle');
+      if(/credit|limit|429|50\d|not configured/i.test(e.message)){markSarvamDown(e.message);toast('Sarvam is unavailable right now: switched to your browser’s speech. Tap the mic again.');}
+      else{status('Could not transcribe',e.message);toast('Speech service hiccup. Try again or type.');}}
   };
   recorder.start(250);setMode('listening');status('Listening','Speak naturally. Shesh stops when you pause.');
   els.interim.textContent='● listening';els.interim.classList.remove('hidden');
