@@ -104,7 +104,7 @@ function jaroWinkler(a,b){
   const jaro=(m/a.length+m/b.length+(m-tr/2)/m)/3;let p=0;while(p<4&&a[p]&&a[p]===b[p])p++;return jaro+p*0.1*(1-jaro);
 }
 export function nameTokens(raw){
-  const latin=toLatin(raw).toLowerCase().replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
+  const latin=toLatin(String(raw||'').replace(/([a-z])([A-Z])/g,'$1 $2')).toLowerCase().replace(/[.,]/g,' ').replace(/\s+/g,' ').trim();
   return latin.split(' ').filter(t=>t&&!HONORIFICS.has(t.replace(/[^a-z/]/g,'')));
 }
 /* matchNames(a, b) → {verdict:'same'|'variant'|'mismatch', score, pairs, notes}

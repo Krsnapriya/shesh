@@ -209,7 +209,8 @@ async function handleUtteranceNow(raw,meta={}){
   if(!text.trim()){setMode('idle');return;}
   logMsg('user',text,meta.via||'');
   if(hit){toast('Sensitive numbers hidden. Never share OTPs or passwords.');return say('OTP, पासवर्ड या खाता नंबर मुझे भी मत बताइए। मैं इनके बिना ही आपकी मदद कर सकती हूँ।');}
-  if(els.lang.value==='auto'&&meta.lang){
+  // Switch reply language only on a real sentence, never on a bank or person's name ("Syndicate Bank" is not English).
+  if(els.lang.value==='auto'&&meta.lang&&!diag.step&&text.trim().split(/\s+/).length>=4){
     const l=meta.lang,p=Number(meta.prob??1);
     if(l==='hi-IN')replyLang='hi-IN';else if(LANG_NAMES[l]&&l!=='en-IN'&&p>=0.6)replyLang=l;else if(l==='en-IN'&&p>=0.9&&!/[ऀ-ॿ]/.test(text))replyLang='en-IN';
     if(replyLang!=='hi-IN')els.badge.title=`Replying in ${LANG_NAMES[replyLang]}`;

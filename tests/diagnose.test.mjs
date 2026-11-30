@@ -38,3 +38,8 @@ test('partial amounts give questions to ask, TDS only above ₹50,000', () => {
   assert.ok(partialReasons({ claimed:80000, received:60000 }).some(r => r.id === 'tds'));
   assert.equal(partialReasons({ claimed:48500, received:48500 }).length, 0);
 });
+
+test('speech-recognition glued names ("KumarYadav") are split before matching', () => {
+  assert.equal(matchNames('Ramesh KumarYadav', 'R. K. Yadav').verdict, 'variant');
+  assert.equal(matchNames('Ramesh KumarYadav', 'रमेश कुमार यादव').verdict, 'same');
+});

@@ -53,7 +53,7 @@ await step('confirm doc', () => worker('हाँ, सही है।'));
 await waitShesh();
 await step('complaint', () => worker('कंप्लेंट बंद हो गई, पर मेरे पैसे नहीं आए।'));
 await waitShesh();
-await step('yes', () => worker('हाँ।'));
+await step('yes', () => worker('हाँ, बिल्कुल सही समझा।'));
 await step('barge-in', async () => { await run(`const t=Date.now();while(!${S}.speaking()&&Date.now()-t<15000)await new Promise(r=>setTimeout(r,100));`); await sleep(1300);
   await cap('Talking over Shesh: it stops and listens'); return worker('रुको… कल एक पेमेंट आया था। पीएफ़ था या सैलरी, पता नहीं।'); });
 await waitShesh();
@@ -65,11 +65,9 @@ await step('consent', () => worker('हाँ, बना दो।'));
 await waitShesh();
 await step('bank', async () => { await run(`${S}.scroll('#diagPanel')`); return worker('सिंडिकेट बैंक।'); });
 await waitShesh();
-await step('name bank', () => worker('रमेश कुमार यादव।'));
+await step('name skip', () => worker('अभी नाम रहने दो।'));
 await waitShesh();
-await step('name epfo', () => worker('आर. के. यादव।'));
-await waitShesh();
-await step('case', async () => { await run(`${S}.scroll('#casePanel')`); await cap('The case: where it goes, who reads it, when to move up. RTI, reminders, HR message, helper link.'); await sleep(4000); });
+await step('case', async () => { await run(`${S}.scroll('#casePanel')`); await cap('The case: where it goes, who reads it, when to move up. RTI, reminders, HR message, helper link.'); await narrate('Then a case opens: where the complaint goes, who reads it, and when to move up.'); });
 await step('telugu', async () => { await cap('Any Indian language: Telugu in, Telugu out'); await run(`${S}.voiceOnly(); window.scrollTo(0,0);`); await waitShesh(8000, 20000); return worker('నా పీఎఫ్ డబ్బులు ఇంకా బ్యాంకులో రాలేదు.', 'tarun_te_narration'); });
 await waitShesh();
 await step('close', async () => { await cap('shesh-alpha.vercel.app · github.com/Krsnapriya/shesh'); await narrate('Shesh preserves what workers mean, in their language, all the way to resolution.'); await sleep(1000); });
@@ -95,5 +93,21 @@ const fc = `${filters.join(';')};${Array.from({ length: n }, (_, k) => `[a${k}]`
 const outFile = join(OUT, 'shesh-demo.mp4');
 execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(OUT, 'frames.txt'), ...inputs,
   '-filter_complex', fc, '-map', '0:v', '-map', '[aout]', '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', outFile]);
-console.log(`\nframes=${frames.length} audio_clips=${n} length=${((tEnd - v0) / 1000).toFixed(1)}s → ${outFile}`);
+const probe = f => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f]).toString().trim());
+const sd = execFileSync('ffmpeg', ['-hide_banner', '-i', outFile, '-af', 'silencedetect=noise=-38dB:d=0.9', '-f', 'null', '-'], { stdio: ['ignore', 'pipe', 'pipe'] });
+const log = sd.stderr ? sd.stderr.toString() : '';
+const total = probe(outFile); const cuts = []; let st = null;
+for (const line of (log || execFileSync('sh', ['-c', `ffmpeg -hide_banner -i '${outFile}' -af silencedetect=noise=-38dB:d=0.9 -f null - 2>&1`]).toString()).split('\n')) {
+  const a = line.match(/silence_start: ([\d.]+)/); if (a) st = +a[1];
+  const b = line.match(/silence_end: ([\d.]+)/); if (b && st !== null) { const e = +b[1]; if (e - st > 0.9) cuts.push([st + 0.4, e - 0.3]); st = null; } }
+const keep = []; let cur = 0; for (const [a, b] of cuts) { if (a > cur) keep.push([cur, a]); cur = b; } keep.push([cur, total]);
+const expr = keep.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
+const kept = keep.reduce((s, [a, b]) => s + (b - a), 0);
+const speed = Math.min(1.15, Math.max(1, kept / 176));
+const tight = join(OUT, 'shesh-demo-final.mp4');
+writeFileSync(join(OUT, 'select.txt'), `select='${expr}',setpts=N/FRAME_RATE/TB,setpts=PTS/${speed.toFixed(4)}`);
+execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', outFile,
+  '-vf', `select='${expr}',setpts=N/FRAME_RATE/TB,setpts=PTS/${speed.toFixed(4)}`, '-af', `aselect='${expr}',asetpts=N/SR/TB,atempo=${speed.toFixed(4)}`,
+  '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tight]);
+console.log(`\nraw=${total.toFixed(1)}s gaps_cut=${cuts.length} kept=${kept.toFixed(1)}s speed=${speed.toFixed(3)} final=${probe(tight).toFixed(1)}s → ${tight}`);
 process.exit(0);
