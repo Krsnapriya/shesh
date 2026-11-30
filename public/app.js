@@ -1,6 +1,8 @@
 import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
-import {rupees} from './fixture.js';
+import {rupees, spokenDate} from './fixture.js';
 import {toSpoken} from './speech-text.js';
+import {detectMergedBank, checkIfsc, matchNames, partialReasons} from './diagnose.js';
+import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store} from './casefile.js';
 
 const $ = s => document.querySelector(s);
 const els = {
@@ -20,6 +22,9 @@ let mode = 'idle'; // idle | listening | thinking | speaking
 let speechToken = 0, currentAudio = null, turns = 0;
 let lensMem = null, seenFacts = new Set(), lockFlash = 0;
 let docSource = null;
+let activeCase = null, helperMode = false;
+let diag = {step:null, bank:null, bankText:'', nameA:'', nameB:''};
+const todayISO = () => new Date().toISOString().slice(0,10);
 
 /* ---------- small utilities ---------- */
 let toastTimer;
@@ -38,7 +43,7 @@ function sanitize(raw){
   let s=String(raw||'');let hit=false;
   s=s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi,()=>{hit=true;return '[REDACTED]';});
   s=s.replace(/(?<![A-Za-z])(?:password|पासवर्ड)\s*(?:is|hai|है|:)?\s*[A-Za-z0-9@#$!]{4,}/gi,()=>{hit=true;return '[REDACTED]';});
-  s=s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g,()=>{hit=true;return '[REDACTED]';});
+  if(!/utr|यूटीआर|यू टी आर|registration|रजिस्ट्रेशन|number|नंबर|epfigms/i.test(s))s=s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g,()=>{hit=true;return '[REDACTED]';});
   return {text:s,hit};
 }
 const splitSentences=t=>(String(t).match(/[^।?!.\n]+[।?!.]?/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
@@ -194,6 +199,8 @@ async function handleUtterance(raw,meta={}){
     if(l==='hi-IN')replyLang='hi-IN';else if(LANG_NAMES[l]&&l!=='en-IN'&&p>=0.6)replyLang=l;else if(l==='en-IN'&&p>=0.9&&!/[ऀ-ॿ]/.test(text))replyLang='en-IN';
     if(replyLang!=='hi-IN')els.badge.title=`Replying in ${LANG_NAMES[replyLang]}`;
   }
+  if(diag.step)return handleDiag(text);
+  if(activeCase&&caseCommand(text))return;
   if(state.phase===PHASES.WELCOME){state=startVoiceOnly(state).state;}
   setMode('thinking');status('Understanding','Rules + Sarvam-105B read it independently');
   const rules=classifyUtterance(text,state.phase);
@@ -208,12 +215,12 @@ function apply(r){
   const before=state;state=r.state;render();
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
-  if(action==='DRAFT_CREATED'&&state.draft)return say(r.reply,{followUp:()=>speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:autoListen})});
+  if(action==='DRAFT_CREATED'&&state.draft)return say(r.reply,{followUp:()=>speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:startDiag})});
   say(r.reply);
 }
 
 /* ---------- rendering ---------- */
-function render(){renderFacts();renderLens();renderDraft();renderTrace();renderChips();renderDocFields();}
+function render(){renderFacts();renderLens();renderDraft();renderTrace();renderChips();renderDocFields();renderCase();}
 function renderFacts(){
   const items=state.phase===PHASES.WELCOME?[]:getCards(state);els.facts.replaceChildren();
   if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='Facts appear here with their source as you talk.';els.facts.appendChild(p);return;}
@@ -267,8 +274,96 @@ const CHIPS={welcome:[],evidence:[['हाँ, सही है','haan'],['न�
   problem_confirm:[['हाँ','haan'],['Ruko, kal ek payment aaya…','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi']],
   source:[['PF ka tha','haan EPFO likha tha'],['Salary thi','nahi, salary thi'],['Pata nahi','pata nahi']],amount:[['पूरे आए','poore aa gaye'],['दस हज़ार','das hazaar'],['पता नहीं','pata nahi']],
   consent:[['हाँ, बनाओ','haan bana do'],['नहीं','nahi']],review:[['English में','English mein'],['छोटा करो','short karo'],['दोबारा सुनाओ','dobara sunao']],summary:[]};
-function renderChips(){els.chips.replaceChildren();for(const [label,val] of CHIPS[state.phase]||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>handleUtterance(val,{via:'typed shortcut'});els.chips.appendChild(b);}}
+const DIAG_CHIPS={bank:[['SBI','SBI'],['Andhra Bank','Andhra Bank'],['छोड़ें','skip']],name_bank:[['Ramesh Kumar Yadav','Ramesh Kumar Yadav'],['छोड़ें','skip']],name_epfo:[['R. K. Yadav','R. K. Yadav'],['पता नहीं','pata nahi']]};
+const CASE_CHIPS=[['आगे क्या करूँ?','aage kya karun'],['File kar diya…','file kar diya, number EPFIGMS/E/2026/0012345'],['UTR mila…','UTR mila N326261234567890']];
+function renderChips(){els.chips.replaceChildren();const list=diag.step?DIAG_CHIPS[diag.step]:activeCase&&[PHASES.REVIEW,PHASES.SUMMARY,PHASES.WELCOME].includes(state.phase)?CASE_CHIPS:CHIPS[state.phase];for(const [label,val] of list||[]){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=label;b.title='Typed shortcut (same as saying it)';b.onclick=()=>handleUtterance(val,{via:'typed shortcut'});els.chips.appendChild(b);}}
 function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('hidden',!d&&!docSource);if(d){$('#amountField').value=d.amount||'';$('#settleField').value=d.settledDate||'';$('#disposeField').value=d.disposedDate||'';}}
+
+/* ---------- after the draft: two root-cause checks by voice ---------- */
+const SKIP=/^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know/i;
+const cleanName=t=>String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i,'').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i,'').replace(/[।.]$/,'').trim();
+function startDiag(){diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
+  say('भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके। आपका खाता किस बैंक में है?');}
+function handleDiag(text){
+  const skip=SKIP.test(text.trim());
+  if(diag.step==='bank'){
+    diag.bankText=skip?'':text;const merged=skip?null:detectMergedBank(text);diag.bank=merged;
+    const m=text.toUpperCase().match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/);const ifsc=m?checkIfsc(m[0]):null;
+    renderDiag({bankText:diag.bankText,merged,ifsc});
+    diag.step='name_bank';renderChips();
+    const lead=merged?`ध्यान दीजिए: ${merged.names[0].replace(/\b\w/g,c=>c.toUpperCase())} अब ${merged.into} का हिस्सा है। अगर UAN में पुराना IFSC है, तो पैसा वापस लौट सकता है। इसे सबसे पहले ठीक करना होगा।`:skip?'ठीक है।':'ठीक है, यह बैंक किसी विलय से नहीं बदला है।';
+    return say(`${lead} अब बताइए, बैंक पासबुक पर आपका नाम ठीक कैसे लिखा है?`);
+  }
+  if(diag.step==='name_bank'){
+    diag.nameA=skip?'':cleanName(text);diag.step='name_epfo';renderChips();
+    if(skip){diag.step=null;return openCase();}
+    return say('और EPFO या UAN में आपका नाम कैसे लिखा है? पता न हो तो “पता नहीं” कहिए।');
+  }
+  if(diag.step==='name_epfo'){
+    diag.step=null;
+    if(skip||!diag.nameA)return openCase();
+    diag.nameB=cleanName(text);const r=matchNames(diag.nameA,diag.nameB);
+    renderDiag({bankText:diag.bankText,merged:diag.bank,name:r,a:diag.nameA,b:diag.nameB});
+    const line=r.verdict==='same'?'दोनों नाम एक ही हैं, बस लिखावट या लिपि अलग है। यह रुकावट की वजह नहीं लगती।'
+      :r.verdict==='variant'?'नाम लगभग एक जैसे हैं, पर पूरी तरह नहीं, जैसे छोटा अक्षर या अधूरा नाम। EPFO इसे mismatch मान सकता है, इसलिए HR से ठीक करवाना अच्छा रहेगा।'
+      :'बैंक और EPFO में नाम अलग हैं। यह पैसा अटकने की असली वजह हो सकती है। इसे केस में पहले कदम में रखा है।';
+    return say(line,{followUp:openCase});
+  }
+}
+function currentDiagnosis(){const d={};if(diag.bank)d.bankName={into:diag.bank.into,name:diag.bank.names[0]};
+  if(diag.nameA&&diag.nameB){const r=matchNames(diag.nameA,diag.nameB);d.name={verdict:r.verdict,score:r.score,a:diag.nameA,b:diag.nameB};}return d;}
+function openCase(){
+  activeCase=store.save(newCase(state,{diagnosis:currentDiagnosis(),now:todayISO()}));renderCase();renderChips();
+  const first=nextStep(activeCase);
+  const who=first.id==='file'?' इसे आपके EPFO क्षेत्रीय कार्यालय की शिकायत शाखा पढ़ेगी।':'';
+  say(`आपका केस ${activeCase.id.replaceAll('-',' ')} खुल गया है। पहला कदम: ${first.hi}${who} नीचे पूरा रास्ता है: कहाँ जाएगा, कौन देखेगा, और कब आगे बढ़ना है।`);
+}
+function caseCommand(text){
+  const t=text.toLowerCase();
+  if(/utr|यूटीआर|यू टी आर/.test(t)){const m=text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/);if(!m){say('UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या नीचे लिखिए।');return true;}
+    activeCase=store.save(addUtr(activeCase,m[0],todayISO()));renderCase();say('UTR दर्ज कर लिया। अब बैंक से पूछिए कि यह पैसा किस खाते में गया। यह कदम केस में जोड़ दिया है।');return true;}
+  if(/(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t)&&/(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)){
+    const m=text.match(/[A-Za-z0-9][A-Za-z0-9\/-]{5,}/g);const reg=m?m.find(x=>/\d/.test(x)):null;
+    activeCase=store.save(markFiled(activeCase,reg||'',todayISO()));renderCase();const n=nextStep(activeCase);
+    say(`बहुत बढ़िया, दर्ज कर लिया${reg?`, नंबर ${reg}`:''}। अगर ${n?.due?spokenDate(n.due):'15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए। कैलेंडर में याद दिलाने के लिए Add reminders दबाइए।`);return true;}
+  if(/rti|आरटीआई|आर टी आई/.test(t)){showRti();say('RTI का मसौदा नीचे तैयार है। इसमें भुगतान की तारीख, IFSC, UTR और पैसा लौटा या नहीं, यह सब माँगा गया है।');return true;}
+  if(/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक)/.test(t)){const n=nextStep(activeCase);
+    say(n?`अगला कदम: ${n.hi}`:'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।');return true;}
+  if(/(helper|madad|मदद|share|शेयर)/.test(t)){shareCase();return true;}
+  return false;
+}
+function renderDiag({bankText,merged,ifsc,name,a,b}){
+  const out=$('#diagOut');out.replaceChildren();
+  const card=(cls,title,body)=>{const d=document.createElement('div');d.className=`verdict-card ${cls}`;const h=document.createElement('b');h.textContent=title;d.append(h);if(typeof body==='string')d.append(document.createTextNode(body));else d.append(body);out.appendChild(d);return d;};
+  if(ifsc&&ifsc.status!=='missing')card(ifsc.status==='ok'?'good':'bad',`IFSC ${ifsc.code||''}`,ifsc.status==='ok'?'Valid format, not from a merged bank.':ifsc.why);
+  if(merged)card('bad','Bank merged',`${merged.names[0].replace(/\b\w/g,c=>c.toUpperCase())} became part of ${merged.into} (${merged.year}). If your UAN still has the old IFSC, NEFT can bounce. Update KYC in UAN; your employer approves.`);
+  else if(bankText)card('good','Bank',`“${bankText}”: no merger found.`);
+  if(name){const c=card(name.verdict==='same'?'good':name.verdict==='variant'?'warn':'bad',name.verdict==='same'?'Same name':name.verdict==='variant'?'Probably same, records may still reject it':'Names do not match',`“${a}” vs “${b}” → ${name.latin[0]} / ${name.latin[1]} · score ${name.score}`);
+    const tk=document.createElement('div');tk.className='tokens';for(const [x,y] of name.pairs){const s=document.createElement('span');s.className=`tok ${x&&y?'ok':'no'}`;s.textContent=x&&y?`${x} = ${y}`:`${x||'∅'} ≠ ${y||'∅'}`;tk.appendChild(s);}c.appendChild(tk);
+    for(const n of name.notes){const p=document.createElement('div');p.className='muted';p.textContent=n;c.appendChild(p);}}
+  const w=state.worker||{};const pr=partialReasons({claimed:Number(state.document?.amount),received:w.amountReceived});
+  if(pr.length){const c=card('warn','Partial amount: ask EPFO about','');for(const r of pr){const p=document.createElement('div');p.textContent=`• ${r.en}`;c.appendChild(p);}}
+}
+function renderCase(){
+  const has=!!activeCase;$('#caseArea').classList.toggle('hidden',!has);$('#caseEmpty').classList.toggle('hidden',has);$('#casePanel').classList.toggle('ready',has);
+  if(!has)return;$('#caseId').textContent=activeCase.id+(activeCase.regNo?` · ${activeCase.regNo}`:'');
+  const ol=$('#ladder');ol.replaceChildren();const nxt=nextStep(activeCase);
+  for(const r of activeCase.ladder){const li=document.createElement('li');li.className=`rung ${r.done?'done':nxt&&r.id===nxt.id?'next':''}`;
+    const h=document.createElement('h3');h.textContent=r.title;const dl=document.createElement('dl');
+    for(const [k,v] of [['Where',r.where],['Who sees it',r.who],['What',r.what],['When',r.when]]){const dt=document.createElement('dt');dt.textContent=k;const dd=document.createElement('dd');dd.textContent=v;dl.append(dt,dd);}
+    li.append(h,dl);if(r.link){const a=document.createElement('a');a.href=r.link;a.target='_blank';a.rel='noopener noreferrer';a.textContent=`Open ${new URL(r.link).hostname} ↗`;li.appendChild(a);}
+    if(r.tel){const a=document.createElement('a');a.href=`tel:${r.tel}`;a.textContent=` · Call ${r.tel}`;li.appendChild(a);}
+    ol.appendChild(li);}
+}
+function showRti(){const t=$('#rtiText');t.value=rtiDraft(activeCase);t.classList.remove('hidden');t.scrollIntoView({behavior:'smooth',block:'nearest'});}
+async function shareCase(){
+  if(!activeCase)return;const url=shareLink(activeCase,location.origin);
+  const text=`Shesh case ${activeCase.id}: PF shows Settled but money not received. Next step: ${nextStep(activeCase)?.title||'done'}.`;
+  try{if(navigator.share){await navigator.share({title:'Shesh case',text,url});return;}}catch{}
+  try{await navigator.clipboard.writeText(url);}catch{}
+  window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`,'_blank','noopener');
+  say('मदद करने वाले के लिए लिंक तैयार है। केस सिर्फ उसी लिंक में है, हमारे सर्वर पर नहीं।');
+}
 
 /* ---------- screenshot reading (Sarvam Vision) ---------- */
 function fileToDataUrl(blob,max=1600){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(blob);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.9));};img.onerror=rej;img.src=u;});}
@@ -297,7 +392,7 @@ async function readScreenshot(blob,{sample=false}={}){
 
 /* ---------- session ---------- */
 function reset(full=true){
-  stopSpeaking();stopListening(false);state=newSession();lensMem=null;seenFacts=new Set();docSource=null;
+  stopSpeaking();stopListening(false);state=newSession();lensMem=null;seenFacts=new Set();docSource=null;diag={step:null,bank:null,bankText:'',nameA:'',nameB:''};if(full)activeCase=null;$('#diagOut')?.replaceChildren();$('#rtiText')?.classList.add('hidden');
   if(full){els.log.replaceChildren();turns=0;els.turns.textContent='0';replyLang=els.lang.value==='auto'?'hi-IN':els.lang.value;
     els.docView.replaceChildren(...initialDoc.map(n=>n.cloneNode(true)));wireDocButtons();}
   els.lens.innerHTML='<p class="muted">When something you say could mean two things that lead to different next steps, the branches appear here. Shesh asks one question to lock the right one, and never guesses.</p>';
@@ -328,6 +423,18 @@ function attach(){
   $('#explainDraftBtn').onclick=async()=>{try{const t=(await api('/api/translate',{text:els.draft.value.slice(0,1000),target:replyLang})).text;els.caption.textContent=t;speak(t,replyLang);}catch{toast('Translation unavailable right now.');}};
   $('#copyDraftBtn').onclick=async()=>{try{await navigator.clipboard.writeText(els.draft.value);toast('Copied. Only you decide where to send it.');}catch{els.draft.select();toast('Select and copy the text manually.');}};
   els.draft.onchange=()=>{if(state.phase===PHASES.REVIEW){state=finalizeEditedDraft(state,els.draft.value).state;render();toast('Your edit is kept.');}};
+  $('#filedBtn').onclick=()=>{els.input.value='file kar diya, number ';els.input.focus();};
+  $('#utrBtn').onclick=()=>{els.input.value='UTR mila ';els.input.focus();};
+  $('#rtiBtn').onclick=()=>{if(activeCase)showRti();};
+  $('#icsBtn').onclick=()=>{if(!activeCase)return;const blob=new Blob([icsFor(activeCase)],{type:'text/calendar'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`shesh-${activeCase.id}.ics`;a.click();toast('Reminders saved: open the file to add them to your calendar.');};
+  $('#helperBtn').onclick=shareCase;
+  $('#diagBtn').onclick=()=>{
+    const bankText=$('#bankInput').value.trim(),a=$('#nameBankInput').value.trim(),b=$('#nameEpfoInput').value.trim();
+    const merged=detectMergedBank(bankText);const m=bankText.toUpperCase().match(/[A-Z]{4}0[A-Z0-9]{6}/);const ifsc=m?checkIfsc(m[0]):bankText&&/^[A-Za-z]{4}\d/.test(bankText)?checkIfsc(bankText):null;
+    diag.bank=merged;diag.nameA=a;diag.nameB=b;
+    renderDiag({bankText,merged,ifsc,name:a&&b?matchNames(a,b):null,a,b});
+    if(activeCase){activeCase=store.save(withDiagnosis(activeCase,currentDiagnosis()));renderCase();}
+  };
   $('#saveEvidence').onclick=()=>{
     const fields={amount:$('#amountField').value,settledDate:$('#settleField').value,disposedDate:$('#disposeField').value};
     if(!state.document){apply(startFromDocument(newSession(),{...fields,status:'Settled'}));return;}
@@ -340,5 +447,14 @@ async function init(){
   try{caps=await (await fetch('/api/capabilities')).json();}catch{caps={sarvamConfigured:false};}
   if(caps.sarvamConfigured){els.badge.textContent='Sarvam live';els.badge.classList.add('live');els.badge.title=`Saaras v4 · Bulbul · ${caps.llmModel} · Vision ${caps.visionModel}`;}
   else{els.badge.textContent=SpeechRecognition?'Browser voice':'Text mode';els.badge.title='Sarvam not configured: browser speech fallback';}
+  const shared=readShared(location.hash);
+  if(shared){helperMode=true;activeCase=shared;renderCase();renderChips();const n=nextStep(shared);
+    const bn=$('#helperBanner');bn.textContent=`Helper view · case ${shared.id} was shared with you. It lives only in this link: nothing is stored on a server.`;bn.classList.remove('hidden');
+    els.caption.textContent=`आपके साथ एक केस साझा किया गया है। अगला कदम: ${n?.hi||'सारे कदम पूरे'}`;els.captionSub.textContent=n?`Next step: ${n.title}. Where: ${n.where}.`:'All steps done.';
+    if(shared.draft){els.draftArea.classList.remove('hidden');els.draftEmpty.classList.add('hidden');els.draft.value=shared.draft;els.wa.href=`https://wa.me/?text=${encodeURIComponent(shared.draft)}`;}
+    $('#casePanel').scrollIntoView({behavior:'smooth'});return;}
+  const mine=store.all()[0];
+  if(mine){activeCase=mine;renderCase();renderChips();const n=nextStep(mine);
+    els.caption.textContent=`वापसी पर स्वागत है। आपका केस ${mine.id}: अगला कदम: ${n?.hi||'सारे कदम पूरे'}`;els.captionSub.textContent=n?`Welcome back. Case ${mine.id}, next: ${n.title}`:'';}
 }
 init();

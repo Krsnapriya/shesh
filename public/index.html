@@ -12,6 +12,7 @@
 </head>
 <body>
 <div class="grid-bg" aria-hidden="true"></div>
+<div id="helperBanner" class="helper-banner hidden"></div>
 <header class="bar">
   <div class="logo">shesh<span>.</span><small>शेष · what remains</small></div>
   <div class="bar-mid"><span class="pill warn">Fictional demo · Not an official government app</span></div>
@@ -90,6 +91,35 @@
           <a id="waBtn" class="neon-btn" target="_blank" rel="noopener noreferrer" href="#">Share on WhatsApp</a>
         </div>
         <a class="portal" href="https://epfigms.gov.in/" target="_blank" rel="noopener noreferrer">Open the official grievance portal ↗</a>
+      </div>
+    </section>
+
+    <section class="panel diag" id="diagPanel">
+      <header><span class="k">05</span><h2>Why the money may be stuck</h2></header>
+      <p class="muted">Two checks for common reasons a “Settled” payment bounces: a bank that merged (old IFSC) and a name written differently in the bank and in EPFO, in any script.</p>
+      <div class="diag-form">
+        <label>Bank name or IFSC<input id="bankInput" placeholder="e.g. Andhra Bank / ANDB0001234" autocomplete="off"/></label>
+        <label>Name on bank passbook<input id="nameBankInput" placeholder="any script: रमेश कुमार / Ramesh Kumar" autocomplete="off"/></label>
+        <label>Name in EPFO / UAN<input id="nameEpfoInput" placeholder="e.g. R. Krishna" autocomplete="off"/></label>
+        <button type="button" class="ghost-btn" id="diagBtn">Check</button>
+      </div>
+      <div id="diagOut" class="diag-out"></div>
+    </section>
+
+    <section class="panel case" id="casePanel">
+      <header><span class="k">06</span><h2>Where your complaint goes</h2><span id="caseId" class="reader-badge"></span></header>
+      <div id="caseEmpty" class="muted">Once the message is ready, Shesh opens a case: each step says where it goes, who reads it, what they can do, and when to move up. The case stays on your phone.</div>
+      <div id="caseArea" class="hidden">
+        <ol id="ladder" class="ladder"></ol>
+        <div class="case-actions">
+          <button type="button" class="ghost-btn" id="filedBtn">I filed it</button>
+          <button type="button" class="ghost-btn" id="utrBtn">I got a UTR</button>
+          <button type="button" class="ghost-btn" id="rtiBtn">RTI draft</button>
+          <button type="button" class="ghost-btn" id="icsBtn">Add reminders</button>
+          <button type="button" class="neon-btn" id="helperBtn">Share with a helper</button>
+        </div>
+        <p class="muted small">Who can see this case: only you, and anyone you share the helper link with. Nothing is stored on Shesh’s server.</p>
+        <textarea id="rtiText" class="hidden" rows="10" aria-label="RTI application draft"></textarea>
       </div>
     </section>
 
