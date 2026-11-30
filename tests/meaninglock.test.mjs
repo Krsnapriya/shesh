@@ -84,3 +84,14 @@ test('screenshot document must be confirmed and never claims payment', async () 
   const bad = m.startFromDocument(m.newSession(), { amount:'abc' });
   assert.notEqual(bad.state.phase, m.PHASES.EVIDENCE);
 });
+
+test('a bare keyword does not override a confident specific reading', async () => {
+  const m = await import('../public/meaninglock.js');
+  assert.equal(m.classifyUtterance('bhai paisa abhi tak account mein nahi dikha', m.PHASES.PROBLEM).kind, 'nonreceipt');
+  const r = m.reconcileIntent({ kind:'no' }, { kind:'nonreceipt', confidence:0.95, readings:[{ kind:'nonreceipt', likelihood:0.95 }] });
+  assert.equal(r.intent.kind, 'nonreceipt'); assert.equal(r.reader.agreed, true);
+  const contested = m.reconcileIntent({ kind:'no' }, { kind:'nonreceipt', confidence:0.9, readings:[{ kind:'no', likelihood:0.4 }] });
+  assert.equal(contested.intent.kind, 'unrecognized');
+  const weak = m.reconcileIntent({ kind:'yes' }, { kind:'pf', confidence:0.7, readings:[] });
+  assert.equal(weak.intent.kind, 'unrecognized');
+});

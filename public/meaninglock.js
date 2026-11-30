@@ -14,7 +14,7 @@ const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तन�
 const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ/i);
 const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha/i);
 const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)/i);
-const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट).{0,22}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|आया|आए|mila|मिला|aaye)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i);
+const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i);
 const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
 const isStop=s=>has(norm(s),/band\s*karo|बंद\s*करो|stop\s*(?:it|now)?|रोक\s*दो|cancel|बंद/i);
 const repeat=s=>has(norm(s),/dobara|दुबारा|दोबारा|repeat|phir\s*sunao|फिर\s*सुनाओ/i);
@@ -331,6 +331,12 @@ export function reconcileIntent(rules,llm){
     return {intent:{...llm,...rules},reader:{...base,agreed:true,why:'both readers agree'}};
   }
   if(rival&&CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`competing reading: ${rival.kind}`}};
+  // A bare yes/no keyword from the rules reader is less specific than a confident, unrivalled content reading
+  // (e.g. rules hear only "nahi" in "paisa nahi dikha"; the model hears non-receipt).
+  const bare=rules.kind==='yes'||rules.kind==='no'||rules.kind==='ambiguous_no';
+  const specific=!['yes','no','ambiguous_no','unknown','unrecognized'].includes(llm.kind)&&CONSEQUENTIAL.has(llm.kind);
+  const rulesRival=readings.some(r=>r.kind===rules.kind&&Number(r.likelihood??0)>=0.25);
+  if(bare&&specific&&conf>=0.85&&!rulesRival)return {intent:llm,reader:{...base,agreed:true,why:'model reading is more specific than a yes/no keyword'}};
   if(rules.kind==='unrecognized'||rules.kind==='empty'){
     if(conf>=0.6)return {intent:llm,reader:{...base,agreed:true,why:'model reading, rules silent'}};
     return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'model unsure'}};
