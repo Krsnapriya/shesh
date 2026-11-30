@@ -101,3 +101,14 @@ test('a model that cannot tell abstains instead of vetoing a clear rules reading
   const r = m.reconcileIntent({ kind:'yes' }, { kind:'unrecognized', confidence:0.8, readings:[] });
   assert.equal(r.intent.kind, 'yes');
 });
+
+test('Indian numeral idioms (dedh, dhai, sava, paune, saadhe) are understood', async () => {
+  const m = await import('../public/meaninglock.js');
+  const path = ['haan','Complaint close ho gayi, par mere paise nahi aaye','haan','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi','haan PF ka tha'];
+  const cases = {'paune pachaas hazaar':49750,'sava lakh':125000,'dedh lakh':150000,'dhai hazaar':2500,'sava teen hazaar':3250,'paune do lakh':175000,'डेढ़ लाख':150000,'पौने पचास हज़ार':49750};
+  for (const [said, want] of Object.entries(cases)) {
+    let r = m.startDemo(m.newSession());
+    for (const t of path) r = m.stepSession(r.state, t);
+    assert.equal(m.stepSession(r.state, said).state.worker.amountReceived, want, said);
+  }
+});

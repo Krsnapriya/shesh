@@ -62,5 +62,15 @@ await check('vision read-document', false, async () => {
   if (Number(r.j.amount) !== 48500) throw new Error('wrong amount ' + JSON.stringify(r.j));
   return `${r.ms}ms ${JSON.stringify(r.j)}`;
 });
+await check('vision read-statement + PassbookMatch', false, async () => {
+  const img = await readFile(new URL('../public/sample-passbook.png', import.meta.url));
+  const r = await post('/api/read-statement', { image: 'data:image/png;base64,' + img.toString('base64') });
+  if (r.status !== 200) throw new Error(`${r.status} ${JSON.stringify(r.j).slice(0, 300)}`);
+  const { reconcile } = await import('../public/reconcile.js');
+  const out = reconcile({ claim: { amount: 48500, settledDate: '2026-11-10' }, transactions: r.j.transactions, observedDate: '2026-11-12' });
+  if (r.j.transactions.length < 8) throw new Error('read only ' + r.j.transactions.length + ' rows: ' + JSON.stringify(r.j).slice(0, 300));
+  if (out.verdict !== 'NOT_FOUND' || out.observed?.proposal !== 'salary') throw new Error(`verdict ${out.verdict}, observed ${out.observed?.proposal} :: ${JSON.stringify(r.j.transactions).slice(0, 300)}`);
+  return `${r.ms}ms rows=${r.j.transactions.length} verdict=${out.verdict} observed=${out.observed.proposal}`;
+});
 console.log(results.join('\n'));
 if (coreFail) { console.error('Core Sarvam checks failed'); process.exit(1); }

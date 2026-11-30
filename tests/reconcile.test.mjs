@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { reconcile, parseStatementText, evidenceLine } from '../public/reconcile.js';
+
+const claim = { amount: 48500, settledDate: '2026-11-10' };
+const base = [
+  { date: '2026-10-12', desc: 'NEFT-SAL-ACME TEXTILES OCT', credit: 18200 },
+  { date: '2026-10-20', desc: 'UPI/GROCERY', debit: 640 },
+  { date: '2026-11-08', desc: 'UPI/RECHARGE', debit: 299 },
+  { date: '2026-11-12', desc: 'NEFT-SAL-ACME TEXTILES NOV', credit: 18200 },
+  { date: '2026-11-13', desc: 'ATM WDL', debit: 2000 },
+  { date: '2026-11-21', desc: 'UPI/MEDICAL', debit: 410 },
+];
+
+test('demo passbook: nothing matches, and the payment the worker noticed is salary', () => {
+  const r = reconcile({ claim, transactions: base, observedDate: '2026-11-12' });
+  assert.equal(r.verdict, 'NOT_FOUND');
+  assert.equal(r.observed.proposal, 'salary');
+  assert.ok(r.observed.reasons.some(x => /salary pattern|salary\/wages/.test(x)));
+  assert.match(evidenceLine(r), /no credit matching ₹48,500/);
+});
+
+test('exact EPFO credit after settlement is found', () => {
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-14', desc: 'NEFT EPFO PF SETTL', credit: 48500 }], observedDate: '2026-11-14' });
+  assert.equal(r.verdict, 'MATCH_FULL'); assert.equal(r.best.credit, 48500); assert.equal(r.observed.proposal, 'pf');
+});
+
+test('an exact amount with no description is still found, by amount and date', () => {
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 48500 }] });
+  assert.equal(r.verdict, 'MATCH_FULL');
+});
+
+test('PF and pension paid separately: two credits add up to the claim', () => {
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR 1', credit: 35000 }, { date: '2026-11-15', desc: 'NEFT CR 2', credit: 13500 }] });
+  assert.equal(r.verdict, 'MATCH_SPLIT'); assert.equal(r.split.parts.length, 2);
+});
+
+test('TDS: only considered above ₹50,000', () => {
+  const big = { amount: 80000, settledDate: '2026-11-10' };
+  assert.equal(reconcile({ claim: big, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 72000 }] }).verdict, 'MATCH_TDS');
+  // ₹43,650 is 90% of ₹48,500 but TDS can't apply below ₹50,000, so it must not "match".
+  assert.notEqual(reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 43650 }] }).verdict, 'MATCH_TDS');
+});
+
+test('PF-labelled credit that falls short is PARTIAL with the gap', () => {
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF', credit: 10000 }] });
+  assert.equal(r.verdict, 'PARTIAL'); assert.match(r.explainEn, /₹38,500/);
+});
+
+test('a passbook page that ends before the settlement is not evidence of anything', () => {
+  const r = reconcile({ claim, transactions: base.filter(t => t.date < '2026-11-09') });
+  assert.equal(r.verdict, 'INSUFFICIENT');
+});
+
+test('safety: a monthly salary equal to the claim is never declared PF', () => {
+  const sameAsSalary = { amount: 18200, settledDate: '2026-11-10' };
+  const r = reconcile({ claim: sameAsSalary, transactions: base });
+  assert.notEqual(r.verdict, 'MATCH_FULL');
+});
+
+test('a credit before the settlement date is not the PF payment', () => {
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-02', desc: 'NEFT CR', credit: 48500 }] });
+  assert.notEqual(r.verdict, 'MATCH_FULL');
+});
+
+test('bank SMS text is parsed into transactions', () => {
+  const sms = `Rs.18,200.00 credited to A/c XX1234 on 12-11-26 by NEFT-SAL ACME TEXTILES.
+INR 48,500.00 credited to your A/c XX1234 on 14/11/2026. Info: EPFO PF SETTL
+Rs 299 debited from A/c XX1234 on 08-Nov-26 UPI recharge`;
+  const t = parseStatementText(sms, 2026);
+  assert.equal(t.length, 3);
+  assert.deepEqual(t.map(x => [x.date, x.credit, x.debit]), [['2026-11-12', 18200, null], ['2026-11-14', 48500, null], ['2026-11-08', null, 299]]);
+  assert.ok(!/1234/.test(t[0].desc), 'account digits are not kept');
+});

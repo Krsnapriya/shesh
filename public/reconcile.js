@@ -1,0 +1,179 @@
+// PassbookMatch: where did the PF money go? Pure functions, no network.
+//
+// Input: the claim (amount + settlement date from EPFO's screen) and the worker's own bank transactions
+// (read from a passbook photo / statement screenshot by Sarvam Vision, or parsed from pasted bank SMS).
+// Output: a verdict with evidence, never a guess presented as fact:
+//   MATCH_FULL   one credit is very likely the PF payment
+//   MATCH_TDS    one credit matches the claim minus TDS (only when TDS can apply)
+//   MATCH_SPLIT  two or three credits add up to the claim (e.g. PF and pension paid separately)
+//   PARTIAL      a PF-labelled credit exists but falls short of the claim
+//   NOT_FOUND    the passbook covers the settlement window and nothing plausible arrived (evidence for the grievance)
+//   INSUFFICIENT the passbook doesn't cover the settlement window
+//   AMBIGUOUS    candidates exist but the evidence can't separate them (Shesh asks instead of guessing)
+// Every credit is also labelled (pf / pf-part / salary / other) with reasons, so the worker's
+// "a payment came yesterday, PF or salary?" can be answered from evidence instead of memory.
+
+const DAY = 86400000;
+const toDay = iso => Math.round(new Date(`${iso}T00:00:00Z`).getTime() / DAY);
+const daysBetween = (a, b) => toDay(b) - toDay(a);
+const inr = n => `₹${Math.round(n).toLocaleString('en-IN')}`;
+
+export const PF_NARR = /\b(e\.?p\.?f\.?o?|epfo|epfindia|provident|pf[\s-]*(settl|claim|withdr|final|adv|pay)|pfsettl|emp(loyees)?\.?\s*prov)/i;
+export const SAL_NARR = /\b(sal(ary)?|wages?|payroll|stipend|bonus|incentive|pay\s*for|monthly\s*pay)\b/i;
+const OTHER_NARR = /\b(upi|imps|refund|reversal|cashback|int(erest)?\.?\s*(cr|paid)|cash\s*dep|atm|self)\b/i;
+
+// ---------- reading pasted bank SMS / statement text ----------
+const MONTHS = { jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, sept:9, oct:10, nov:11, dec:12 };
+function parseDate(s, fallbackYear) {
+  let m = s.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})/);
+  if (m) { let [, d, mo, y] = m; y = y.length === 2 ? 2000 + +y : +y; return iso(y, +mo, +d); }
+  for (const mm of s.matchAll(/\b(\d{1,2})[-\s]?([a-z]{3,4})[a-z]*[-\s,]*(\d{2,4})?/gi)) {
+    const mon = MONTHS[mm[2].toLowerCase()]; if (!mon) continue;
+    const y = mm[3] ? (mm[3].length === 2 ? 2000 + +mm[3] : +mm[3]) : fallbackYear; return iso(y, mon, +mm[1]);
+  }
+  return null;
+}
+const iso = (y, m, d) => (y && m && d && m <= 12 && d <= 31) ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+export function parseStatementText(text, fallbackYear = new Date().getUTCFullYear()) {
+  const out = [];
+  for (const raw of String(text || '').split(/\n+|(?<=\.)\s+(?=(?:rs|inr|₹|your|a\/c|dear))/i)) {
+    const line = raw.trim(); if (!line) continue;
+    const amt = line.match(/(?:rs\.?|inr|₹)\s*([\d,]+(?:\.\d{1,2})?)/i); if (!amt) continue;
+    const value = Number(amt[1].replace(/,/g, '')); if (!(value > 0)) continue;
+    const isCredit = /credit|cr\b|received|deposited|जमा/i.test(line) && !/debit(ed)?\b|dr\b|withdrawn|spent/i.test(line.replace(/credit card/i, ''));
+    const isDebit = !isCredit && /debit|dr\b|withdrawn|spent|paid to|sent/i.test(line);
+    if (!isCredit && !isDebit) continue;
+    const date = parseDate(line, fallbackYear); if (!date) continue;
+    const desc = (line.match(/(?:by|info[:\s]|ref[:\s]|from|towards|via)\s*(.{3,60})/i)?.[1] || line).replace(/(?:a\/c|ac)\s*\w*\d{3,}/gi, 'A/c XX').slice(0, 80);
+    out.push({ date, desc, credit: isCredit ? value : null, debit: isDebit ? value : null });
+  }
+  return out;
+}
+
+// ---------- scoring ----------
+function expectedAmounts(claim) {
+  const A = Number(claim.amount);
+  const e = [{ kind: 'full', amount: A }];
+  // TDS on PF withdrawals applies only above ₹50,000 (and only for short service); both rates are hypotheses, not facts.
+  if (A > 50000) e.push({ kind: 'tds10', amount: A * 0.9, note: 'claim minus 10% TDS (with PAN)' }, { kind: 'tds20', amount: A * 0.8, note: 'claim minus 20% TDS (without PAN)' });
+  return e;
+}
+function amountFit(value, expected) {
+  let best = { score: 0, kind: null };
+  for (const e of expected) {
+    const diff = Math.abs(value - e.amount);
+    const s = diff <= 2 ? 3 : diff / e.amount <= 0.01 ? 1.5 : 0;
+    if (s > best.score) best = { score: s, kind: e.kind, note: e.note };
+  }
+  return best;
+}
+function dateFit(d) {            // d = days after settlement
+  if (d < -1) return -2.5;       // PF can't land before it was settled
+  if (d <= 5) return 1.2;        // NEFT usually lands within a few working days
+  if (d <= 12) return 0.8;
+  if (d <= 30) return 0.2;
+  return -0.6;
+}
+const narrKey = s => String(s || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8);
+function recurring(tx, all) {
+  return all.some(o => o !== tx && o.credit && (() => {
+    const gap = Math.abs(daysBetween(o.date, tx.date));
+    const sameSize = Math.abs(o.credit - tx.credit) / tx.credit <= 0.12;
+    const sameNarr = narrKey(o.desc) && narrKey(o.desc) === narrKey(tx.desc);
+    return gap >= 25 && gap <= 36 && (sameSize || sameNarr);
+  })());
+}
+const sigmoid = x => 1 / (1 + Math.exp(-x));
+
+export function reconcile({ claim, transactions, observedDate = null }) {
+  const A = Number(claim?.amount), S = claim?.settledDate;
+  const txs = (transactions || []).filter(t => t && /^\d{4}-\d{2}-\d{2}$/.test(t.date)).map(t => ({ ...t, credit: Number(t.credit) || null, debit: Number(t.debit) || null }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!(A > 0) || !S) return { verdict: 'INSUFFICIENT', reason: 'claim', credits: [], explainEn: 'Need the claim amount and settlement date first.', explainHi: 'पहले क्लेम की रकम और सेटलमेंट की तारीख चाहिए।' };
+  const dates = txs.map(t => t.date);
+  const coverage = { from: dates[0] || null, to: dates.at(-1) || null };
+  coverage.ok = !!coverage.to && daysBetween(S, coverage.to) >= 5 && daysBetween(coverage.from, S) >= 0;
+  const expected = expectedAmounts(claim);
+
+  const credits = txs.filter(t => t.credit > 0).map(t => {
+    const d = daysBetween(S, t.date), reasons = [];
+    const af = amountFit(t.credit, expected), df = dateFit(d);
+    const pfN = PF_NARR.test(t.desc || ''), salN = SAL_NARR.test(t.desc || ''), othN = OTHER_NARR.test(t.desc || '');
+    const rec = recurring(t, txs);
+    let pf = af.score + df + (pfN ? 2.5 : 0) - (salN ? 2.5 : 0) - (rec ? 1.5 : 0) - (othN ? 1 : 0);
+    let sal = (salN ? 2.5 : 0) + (rec ? 2 : 0) - (pfN ? 2.5 : 0);
+    if (af.score >= 3) reasons.push(af.kind === 'full' ? `amount ${inr(t.credit)} equals the claim` : `amount fits ${af.note}`);
+    else if (af.score > 0) reasons.push(`amount within 1% of ${af.kind === 'full' ? 'the claim' : af.note}`);
+    if (d < -1) reasons.push('arrived before the claim was settled');
+    else if (d <= 12) reasons.push(`${d >= 0 ? d : 0} days after settlement`);
+    if (pfN) reasons.push('description mentions EPF/EPFO');
+    if (salN) reasons.push('description says salary/wages');
+    if (rec) reasons.push('a similar credit came about a month earlier (salary pattern)');
+    if (othN) reasons.push('UPI/refund/interest-type entry');
+    const pPF = sigmoid(pf - 2.5), pSal = sigmoid(sal - 1.5);
+    const label = pPF >= 0.8 ? 'pf' : (pPF >= 0.5 && pfN) ? 'pf-part' : pSal >= 0.75 ? 'salary' : 'other';
+    return { ...t, daysAfter: d, pPF: Math.round(pPF * 100) / 100, pSalary: Math.round(pSal * 100) / 100, fit: af.kind, label, reasons };
+  });
+
+  // Split payments: 2–3 credits in the window that add up to an expected amount (PF and pension often arrive separately).
+  const window = credits.filter(c => c.daysAfter >= -1 && c.daysAfter <= 30 && c.label !== 'salary');
+  let split = null;
+  outer: for (const e of expected) for (let i = 0; i < window.length; i++) for (let j = i + 1; j < window.length; j++) {
+    if (Math.abs(window[i].credit + window[j].credit - e.amount) <= 2) { split = { parts: [window[i], window[j]], kind: e.kind }; break outer; }
+    for (let k = j + 1; k < window.length; k++) if (Math.abs(window[i].credit + window[j].credit + window[k].credit - e.amount) <= 2) { split = { parts: [window[i], window[j], window[k]], kind: e.kind }; break outer; }
+  }
+
+  const pfCredits = credits.filter(c => c.label === 'pf').sort((a, b) => b.pPF - a.pPF);
+  const best = pfCredits[0] || null;
+  // Safety: if the best match is also a strong salary candidate, or two credits match equally, don't decide.
+  const rival = pfCredits[1] && Math.abs(pfCredits[1].pPF - best.pPF) < 0.1;
+  let verdict, confidence = 0, explainEn, explainHi;
+  if (best && (best.pSalary >= 0.6 || rival)) {
+    verdict = 'AMBIGUOUS'; confidence = 0.5;
+    explainEn = rival ? `Two credits fit the claim equally well (${inr(best.credit)} and ${inr(pfCredits[1].credit)}). Ask the bank which one came from EPFO.` : `${inr(best.credit)} on ${best.date} fits the claim, but it also looks like your monthly salary.`;
+    explainHi = 'पासबुक में एक से ज़्यादा रकम मेल खाती है। पक्का करने के लिए बैंक से भेजने वाले का नाम पूछना होगा।';
+  } else if (best && best.fit === 'full') {
+    verdict = 'MATCH_FULL'; confidence = best.pPF;
+    explainEn = `${inr(best.credit)} on ${best.date} is very likely your PF: ${best.reasons.join(', ')}.`;
+    explainHi = `${best.date} को आए ${inr(best.credit)} आपका PF लगता है: रकम और तारीख दोनों मेल खाते हैं।`;
+  } else if (best && best.fit && best.fit.startsWith('tds')) {
+    verdict = 'MATCH_TDS'; confidence = best.pPF * 0.9;
+    explainEn = `${inr(best.credit)} on ${best.date} matches the claim after TDS. Ask EPFO for the TDS certificate (Form 16A).`;
+    explainHi = `${inr(best.credit)} टैक्स (TDS) कटने के बाद की रकम से मेल खाता है। EPFO से TDS का ब्योरा माँगिए।`;
+  } else if (split) {
+    verdict = 'MATCH_SPLIT'; confidence = 0.75;
+    explainEn = `${split.parts.map(p => `${inr(p.credit)} (${p.date})`).join(' + ')} add up to ${inr(A)}: the claim was probably paid in parts.`;
+    explainHi = `${split.parts.map(p => inr(p.credit)).join(' और ')} मिलकर ${inr(A)} बनते हैं। पैसा शायद हिस्सों में आया है।`;
+    for (const p of split.parts) { const c = credits.find(x => x === p); if (c) { c.label = 'pf-part'; c.reasons.push('part of a split that sums to the claim'); } }
+  } else if (credits.some(c => c.label === 'pf-part' || (PF_NARR.test(c.desc || '') && c.daysAfter >= -1))) {
+    const got = credits.filter(c => PF_NARR.test(c.desc || '') && c.daysAfter >= -1).reduce((s, c) => s + c.credit, 0);
+    verdict = 'PARTIAL'; confidence = 0.7;
+    explainEn = `Only ${inr(got)} with an EPF/EPFO description arrived; ${inr(A - got)} of the claim is unaccounted for.`;
+    explainHi = `EPFO नाम से सिर्फ ${inr(got)} आए हैं। बाकी ${inr(A - got)} का हिसाब नहीं है।`;
+  } else if (!coverage.ok) {
+    verdict = 'INSUFFICIENT'; confidence = 0;
+    explainEn = `This passbook page runs ${coverage.from || '?'} to ${coverage.to || '?'}; it needs to cover ${S} to at least 5 days after.`;
+    explainHi = 'यह पासबुक पेज सेटलमेंट की तारीख के बाद का नहीं है। उसके बाद वाला पेज दिखाइए।';
+  } else {
+    verdict = 'NOT_FOUND'; confidence = 0.85;
+    explainEn = `From ${coverage.from} to ${coverage.to}, no credit matches ${inr(A)} (in full, after TDS, or in parts) after the ${S} settlement. That is evidence the payment did not reach this account.`;
+    explainHi = `${S} के सेटलमेंट के बाद इस खाते में ${inr(A)} से मेल खाती कोई रकम नहीं आई। यह आपकी शिकायत का सबूत है।`;
+  }
+
+  // Answer the worker's own question about the payment they noticed, if they gave a date.
+  let observed = null;
+  if (observedDate) {
+    const near = credits.filter(c => Math.abs(daysBetween(observedDate, c.date)) <= 1).sort((a, b) => Math.max(b.pPF, b.pSalary) - Math.max(a.pPF, a.pSalary))[0];
+    if (near) observed = { ...near, proposal: near.label === 'pf' && verdict !== 'AMBIGUOUS' ? 'pf' : near.label === 'salary' ? 'salary' : 'unknown' };
+  }
+  return { verdict, confidence: Math.round(confidence * 100) / 100, claim: { amount: A, settledDate: S }, coverage, credits, split, best, observed, explainEn, explainHi };
+}
+
+// One-line evidence for the grievance / RTI text.
+export function evidenceLine(r) {
+  if (!r) return '';
+  if (r.verdict === 'NOT_FOUND') return `My bank passbook from ${r.coverage.from} to ${r.coverage.to} shows no credit matching ${inr(r.claim.amount)} after the settlement date ${r.claim.settledDate}.`;
+  if (r.verdict === 'PARTIAL') return r.explainEn;
+  if (r.verdict === 'MATCH_SPLIT') return `My passbook shows ${r.split.parts.map(p => `${inr(p.credit)} on ${p.date}`).join(' and ')}; please confirm these are the full settlement.`;
+  return '';
+}

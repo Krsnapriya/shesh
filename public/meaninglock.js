@@ -36,17 +36,30 @@ const amounts=s=>{
 const ROMAN_NUM={ek:1,do:2,teen:3,tin:3,char:4,chaar:4,paanch:5,panch:5,chhe:6,chhah:6,che:6,saat:7,sat:7,aath:8,ath:8,nau:9,das:10,dus:10,gyarah:11,barah:12,terah:13,chaudah:14,pandrah:15,solah:16,satrah:17,atharah:18,unnis:19,bees:20,bis:20,pachchis:25,pachis:25,tees:30,tis:30,chalis:40,chaalis:40,pachas:50,pachaas:50,saath:60,sath:60,sattar:70,assi:80,nabbe:90};
 const DEV_NUM=Object.fromEntries(HI_0_99.map((w,i)=>[w.normalize('NFKC'),i]));
 const MULT={sau:100,'सौ':100,hundred:100,hazaar:1000,hazar:1000,hajar:1000,thousand:1000,'हज़ार':1000,'हजार':1000,k:1000,lakh:100000,lac:100000,'लाख':100000};
+// Indian numeral idioms: dedh 1.5, dhai 2.5, sava N = N+¼, paune N = N−¼, saadhe N = N+½.
+// "paune pachaas hazaar" = 49,750 · "sava lakh" = 1,25,000 · "dedh lakh" = 1,50,000 · "saadhe das hazaar" = 10,500.
+const FRACTION_WORDS={dedh:1.5,'डेढ़':1.5,'डेढ':1.5,dhai:2.5,dhaai:2.5,adhai:2.5,'ढाई':2.5,'अढ़ाई':2.5};
+const MODIFIERS={sava:0.25,savaa:0.25,'सवा':0.25,paune:-0.25,pone:-0.25,paun:-0.25,'पौने':-0.25,sadhe:0.5,saadhe:0.5,sade:0.5,'साढ़े':0.5,'साढे':0.5};
 function spokenAmount(text){
  const words=String(text).normalize('NFKC').toLowerCase().replace(/[₹,.।]/g,' ').replace(/(\d)(k)\b/g,'$1 $2').split(/\s+/).filter(Boolean);
- let total=0,current=0,seen=false,half=false;
+ let total=0,current=0,seen=false,mod=0;
  for(const raw of words){
   const w=raw.normalize('NFKC');
-  if(/^(sadhe|saadhe|साढ़े|साढे)$/.test(w)){half=true;continue;}
-  let n=/^\d+$/.test(w)?Number(w):(ROMAN_NUM[w]??DEV_NUM[w]);
+  if(MODIFIERS[w]!==undefined){mod=MODIFIERS[w];continue;}
+  if(FRACTION_WORDS[w]!==undefined){current+=FRACTION_WORDS[w];seen=true;continue;}
+  const n=/^\d+$/.test(w)?Number(w):(ROMAN_NUM[w]??DEV_NUM[w]);
   if(n!==undefined){current+=n;seen=true;continue;}
   const m=MULT[w];
-  if(m&&seen){const base=(current||1)+(half?0.5:0);half=false;if(m===100)current=base*100;else{total+=base*m;current=0;}continue;}
+  if(m){
+   // "sava lakh" / "paune hazaar": a modifier with no number means one unit
+   if(!seen&&mod){current=1;seen=true;}
+   if(!seen)continue;
+   const base=(current||1)+mod;mod=0;
+   if(m===100)current=base*100;else{total+=base*m;current=0;}
+   continue;
+  }
  }
+ if(mod&&current)current+=mod;
  const value=Math.round(total+current);
  return seen&&value>=100?value:null;
 }
