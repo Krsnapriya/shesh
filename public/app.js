@@ -228,7 +228,8 @@ function apply(r){
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
   if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
-    return say(r.reply,{followUp:()=>speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:startDiag})});}
+    diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
+    return say('आपका संदेश तैयार है, नीचे देख सकते हैं। सुनना हो तो “सुनाओ” कहिए। भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके: आपका खाता किस बैंक में है?');}
   say(r.reply);
 }
 
@@ -298,6 +299,7 @@ const cleanName=t=>String(t).replace(/^(mera|meri|मेरा|मेरी|my)\
 function startDiag(){diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
   say('भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके। आपका खाता किस बैंक में है?');}
 function handleDiag(text){
+  if(/sunao|सुनाओ|padho|पढ़ो|read it|dobara/i.test(text)&&state.draft){speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:()=>say(diag.step==='bank'?'अब बताइए, आपका खाता किस बैंक में है?':diag.step==='name_bank'?'बैंक पासबुक पर आपका नाम कैसे लिखा है?':'EPFO में आपका नाम कैसे लिखा है?')});return;}
   const skip=SKIP.test(text.trim());
   if(diag.step==='bank'){
     diag.bankText=skip?'':text;const merged=skip?null:detectMergedBank(text);diag.bank=merged;
