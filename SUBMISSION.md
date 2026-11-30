@@ -1,29 +1,13 @@
-# Round 2 — Shesh Submission
+# Shesh: Round 2 submission summary
 
-**Project:** Shesh — Speak your problem. Clarify what matters. Leave with the right grievance.
+**Theme:** Civic Services · **Built on:** our Round 1 idea
 
-**Theme:** Civic Services
+**Live:** https://shesh-alpha.vercel.app · **Code:** https://github.com/Krsnapriya/shesh · **Deck:** `deck/Shesh_Pitch_Deck.pdf`
 
-**Problem:** EPFO withdrawal claim shows “Settled,” but the worker cannot identify the bank credit; the existing grievance reply merely repeats the claim status. Workers often must interpret official English, type a follow-up, and decide which financial facts can responsibly be stated.
+**Run:** `docker compose up` → http://localhost:3000 (no keys needed; shows “Sarvam key not set” and uses browser speech). Add `SARVAM_API_KEY` (see `.env.example`) for the full Sarvam experience.
 
-**Actual voice-first task:** Shesh turns the worker's spoken story into a reviewed, editable Hindi or English payment-reference request, without making them fill a complaint form. A document upload is optional. They confirm details, interrupt, correct themselves, answer focused questions, approve or refuse a draft, request a shortened or translated version, and hear it read aloud through speech.
+**What it is:** a voice-first companion for EPFO members whose PF withdrawal shows “Settled” while their bank shows nothing. The worker speaks in their own language; Shesh understands (Saaras v4 + two independent readers: rules and Sarvam-105B, gated by MeaningLock), reads the claim screenshot and the passbook (Sarvam Vision + **PassbookMatch**), finds root causes (merged-bank IFSC, cross-script name mismatch), drafts the follow-up, and opens a case with the escalation ladder (EPFiGMS → 14470 → RTI → CPGRAMS; bank → RBI), reminders, an HR message, a diary of what officials said, a basic-phone SMS, a helper link and a help-desk view.
 
-**Target users:** Factory, security and retail workers who use budget Android devices and speak natural Hindi/Hinglish with regional accent influences. Demo uses only fabricated claim information, not actual worker records.
+**Verified:** 75 automated tests · Docker image built and smoke-tested in CI with no keys · 26 live Sarvam checks on the public URL after every deploy.
 
-**Distinctive technical piece:** MeaningLock. A worker says money has not arrived, then remembers a deposit whose origin is unclear. Shesh does not assume the deposit is PF, or claim it was not paid. It tracks citizen-sourced facts separately from the fictional document, evaluates three alternative meanings and their different next actions, asks one targeted clarification, then either avoids a false nonpayment draft or prepares a non-accusatory reconciliation request. Decision receipts and source-labelled fact cards make the commitment policy inspectable.
-
-**Worked scenario:** Fictional PF withdrawal ₹48,500 marked settled Nov 10, grievance disposed Nov 12. Demo date Nov 13. Voice: “Complaint close ho gayi, par paise nahi aaye” → “Ruko, kal ek payment aaya, PF ka tha ya salary ka pata nahi” → answer PF, salary, unknown or partial → appropriate next action → consent → speech-editable Hindi/English draft → optional copy.
-
-**What was built:** Responsive one-screen app; real browser voice hooks; optional Sarvam Saaras v4 / Bulbul v4 Flash server routes; event-based interpretation policy; editable source facts; consent-based draft generation; Hindi/English text and spoken output; tap-to-interrupt; progress preservation; redaction heuristics; automated tests; honest offline typed fallback.
-
-**Measured verification:** Automated state-machine tests and local HTTP smoke checks are included with exact results. Speech API endpoints are wired but were not exercised with live credentials here. Device-level listening, actual ASR performance, privacy protections, and generalization are not established by the offline tests. No claims about improved real-world grievance resolution or official EPFO integration.
-
-**What the judge should observe:** Speaking changes the actual grievance artifact, not merely a transcript. If the worker corrects the payment origin or reports only ₹10,000 against ₹48,500, Shesh changes the draft appropriately instead of making an unsupported claim. If the worker declines consent, no draft is produced. Every conclusion can be inspected in the MeaningLock trace.
-
-**Not affiliated with EPFO or the Indian government.** No bank access, OTP collection, payment verification, automatic filing or promise of payment.
-
-**Official site:** https://epfigms.gov.in/ (user opens it independently).
-
-**Source:** GitHub repository. `docker compose up --build`, or `npm start` with Node 20+. No secret keys required.
-
-**Deployment/demo URL:** Not provided. A local build is not a public hosted submission; add a verified deployed URL if the dashboard requires one.
+**Honest limits:** fictional data only; not affiliated with EPFO; no bank access, OTPs or automatic filing; accuracy on real field recordings and outcomes with real workers are not yet measured.

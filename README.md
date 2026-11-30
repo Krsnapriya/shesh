@@ -45,7 +45,7 @@ The Sarvam key lives only on the server (`SARVAM_API_KEY`), never in the browser
 ## Run it
 
 ```bash
-docker compose up --build          # one command; no keys needed to start
+docker compose up                  # one command (docker-compose.yml); no keys or .env needed
 SARVAM_API_KEY=sk_... docker compose up --build   # full Sarvam experience
 # or: npm start  (Node 20+, zero npm dependencies)
 ```

@@ -34,9 +34,13 @@ jobs:
       - name: Container logs
         if: always()
         run: docker logs shesh
-      - name: One-command start (docker compose)
+      - name: One-command start, exactly as judges run it (docker compose up, no .env, no keys)
         run: |
           docker rm -f shesh
-          docker compose up -d --build
-          for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
+          test -f docker-compose.yml
+          test ! -f .env
+          docker compose up -d
+          for i in $(seq 1 60); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 2; done
+          curl -fsS http://localhost:3000/ | grep -q "Not an official government app"
+          curl -fsS http://localhost:3000/api/capabilities | grep -q '"sarvamConfigured":false'
           docker compose down
