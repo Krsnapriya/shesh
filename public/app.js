@@ -132,12 +132,18 @@ function listenBrowser(){
 }
 
 /* ---------- barge-in: talk over Shesh to interrupt (hands-free, headphones recommended) ---------- */
-let bargeMs=0;
+// The echo of Shesh's own voice (laptop speakers) is tracked as a slow baseline, so only a sudden,
+// sustained rise above it (a person talking over) counts as an interruption.
+let bargeMs=0,echo=0,speakingSince=0;
 setInterval(()=>{
-  if(mode!=='speaking'||!handsFree||!micAn)return;
-  const v=rms(micAn,micData);const thr=Math.max(0.06,noiseFloor*5);
-  bargeMs=v>thr?bargeMs+50:0;
-  if(bargeMs>=300){bargeMs=0;toast('Interrupted. Listening…');listen();}
+  if(mode!=='speaking'||!handsFree||!micAn){bargeMs=0;echo=0;speakingSince=0;return;}
+  if(!speakingSince)speakingSince=Date.now();
+  const v=rms(micAn,micData);
+  const warm=Date.now()-speakingSince<600;
+  const thr=Math.max(0.07,noiseFloor*5,echo*3);
+  if(warm||v<=thr){echo=echo*0.97+v*0.03;bargeMs=0;return;}
+  bargeMs+=50;
+  if(bargeMs>=350){bargeMs=0;toast('Interrupted. Listening…');listen();}
 },50);
 
 /* ---------- speaking ---------- */

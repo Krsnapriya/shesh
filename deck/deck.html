@@ -83,9 +83,9 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
  <div class="k">04 · The voice flow</div>
  <h2>Speak. Get corrected. Get clarified. Leave with the right message.</h2>
  <div class="flow">
-  <div class="card"><b>1 · Show</b><p>Optional screenshot of the EPFO reply. Shesh reads back only what it says: ₹48,500, Settled, 10 Nov. Worker says “haan”.</p></div>
+  <div class="card"><b>1 · Show</b><p>Optional screenshot. Sarvam Vision reads it; Shesh reads back only what it says: ₹48,500, Settled, 10 Nov. Worker says “haan”.</p></div>
   <div class="card"><b>2 · Speak</b><p>“Paise nahi aaye.” Shesh: Settled doesn’t prove the money arrived. It read the complaint back to confirm the negation.</p></div>
-  <div class="card"><b>3 · Interrupt</b><p>Worker barges in mid-reply: “Ruko, kal ek payment aaya…” Playback stops at once. The new fact is added, nothing is overwritten.</p></div>
+  <div class="card"><b>3 · Interrupt</b><p>Worker talks over Shesh: “Ruko, kal ek payment aaya…” Playback stops at once. Both readers agree it is a new payment; nothing is overwritten.</p></div>
   <div class="card"><b>4 · One question</b><p>“क्या बैंक मैसेज में PF या EPFO लिखा है?” The only question whose answer changes the next step.</p></div>
   <div class="card"><b>5 · Act</b><p>Consent, then an editable Hindi/English request for settlement date, amount and UTR. Read aloud. Edited by voice. Never auto-sent.</p></div>
  </div>
@@ -100,18 +100,18 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
 
 <section class="s">
  <div class="k">05 · How MeaningLock works</div>
- <h2>The language layer proposes. Typed rules decide.</h2>
+ <h2>Two independent readers. One gate. No guessing.</h2>
  <div class="cols">
   <ul>
+   <li><b>Two readers:</b> every utterance is read by deterministic rules and, independently, by Sarvam-105B (JSON output, phase-scoped intents, rival readings with likelihoods). Agreement → act. Consequential disagreement → ask.</li>
    <li><b>Facts carry their source:</b> “Document says”, “You said”, “Not known yet.” Corrections are added on top; the original evidence is never deleted.</li>
    <li><b>Evidence rules:</b> Settled ≠ credited. Disposed ≠ resolved. An unidentified payment ≠ PF received. A worker’s report ≠ bank verification.</li>
-   <li><b>Consequence gate:</b> each reading maps to its best action. If the best actions differ, ask the one question that tells them apart. If they agree, proceed without asking.</li>
   </ul>
   <ul>
    <li><b>Bounded:</b> at most two attempts per question, then a safe <span class="mono">UNKNOWN</span> fallback. No loops.</li>
    <li><b>Inspectable:</b> each decision leaves a receipt listing the competing readings, the conclusions it blocked, the action taken and why.</li>
-   <li><b>Deterministic and testable:</b> the same conversation always produces the same decisions. Every branch is covered by automated tests.</li>
-   <li><b>Built to generalise:</b> the gate reasons over readings → best actions, not over EPFO wording. Next step is splitting the EPFO tables into a plug-in domain pack.</li>
+   <li><b>Deterministic gate:</b> given the same readings, the same decision every time. Every branch and the reconciler are covered by tests.</li>
+   <li><b>Visible:</b> the Meaning Lens shows branches pulsing, locking or striking out live, so judges and workers can see why Shesh asked.</li>
   </ul>
  </div>
  <div class="foot"><span>Shesh · Mechanism</span><span>6</span></div>
@@ -138,14 +138,14 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
  <h2>A working product, not a mockup.</h2>
  <div class="cols">
   <ul>
-   <li>Responsive one-screen app with real microphone input, barge-in, live transcripts, fact cards and a decision trace.</li>
-   <li><b>Speech in:</b> Sarvam Saaras v4 (codemix) through a server proxy, or browser speech recognition. No keys are needed to start.</li>
-   <li><b>Speech out:</b> Sarvam Bulbul v4 Flash, a conversational Hindi voice, or the best neural voice the browser has. Replies are rewritten for the ear first: “₹48,500” is spoken as अड़तालीस हज़ार पाँच सौ रुपये.</li>
+   <li><b>Reads the screenshot:</b> Sarvam Vision extracts amount, status and dates; the worker confirms by voice.</li>
+   <li><b>Speech in:</b> Sarvam Saaras v4 with language auto-detect; voice-activity detection ends each turn; hands-free with barge-in.</li>
+   <li><b>Speech out, in your language:</b> Mayura translates, Bulbul speaks with a native voice per language (Hindi, Telugu, Bengali, Marathi, Tamil…); “₹48,500” is spoken as अड़तालीस हज़ार पाँच सौ रुपये.</li>
   </ul>
   <ul>
-   <li><b>41 automated tests</b> run on every push: every branch, false-commitment guards, consent, corrections, spoken amounts (“das hazaar”), server privacy boundaries and speech normalisation.</li>
+   <li><b>44 automated tests</b> plus a <b>live Sarvam check</b> in CI: TTS in 6 languages, STT round-trips, 10 understanding cases, translation, Vision on a sample screenshot.</li>
    <li>A zero-dependency Node server. <span class="mono">docker compose up</span> starts it with one command; CI builds the image, runs it with no keys and smoke-tests it.</li>
-   <li>Live link voiced by Sarvam: CI walks every conversation branch and pre-renders each line, so the key never reaches the browser. Fictional data only.</li>
+   <li>Live on Railway; the Sarvam key stays server-side. Without it the app degrades to browser speech and the rules reader, never to a dead end.</li>
   </ul>
  </div>
  <p style="margin-top:20px;font-size:18px;color:#6a6680">Not yet established: speech accuracy on real field recordings, Android device coverage, outcomes with real workers. Those are the pilot’s job (slide 10).</p>
@@ -155,15 +155,16 @@ th{font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:#6b4fd8}
 <section class="s">
  <div class="k">08 · What it depends on</div>
  <h2>Few dependencies, each with a fallback.</h2>
- <table>
+ <table style="font-size:17px">
   <tr><th>Dependency</th><th>Why</th><th>If it fails</th></tr>
   <tr><td>Speech recognition: Sarvam Saaras v4</td><td>Built for Indian, code-mixed speech</td><td>Browser speech recognition, then typed input</td></tr>
-  <tr><td>Speech output: Sarvam Bulbul v4 Flash</td><td>Natural Hindi voice that workers will trust</td><td>Browser neural voice, then on-screen text</td></tr>
-  <tr><td>The worker’s own screenshot / memory</td><td>The only evidence source; no EPFO API exists for this</td><td>Voice-only route, with facts marked “You said”</td></tr>
+  <tr><td>Speech output: Sarvam Bulbul + Mayura</td><td>Natural voice in the worker’s own language</td><td>Browser voice in Hindi, then on-screen text</td></tr>
+  <tr><td>Understanding: Sarvam-105B</td><td>Free-form, any-language meaning with rival readings</td><td>Rules reader alone, with the same gate</td></tr>
+  <tr><td>The worker’s screenshot (Sarvam Vision)</td><td>The only evidence source; no EPFO API exists for this</td><td>Type the fields, or voice-only with facts marked “You said”</td></tr>
   <tr><td>Browser with mic over HTTPS</td><td>Works from a WhatsApp link, no app install</td><td>Text mode on any browser</td></tr>
   <tr><td>Official portal (EPFiGMS)</td><td>Where the worker sends the message</td><td>Copy text; Shesh never files anything itself</td></tr>
  </table>
- <p style="margin-top:22px">It does <b>not</b> depend on bank access, OTPs, EPFO integration or any government partnership to be useful on day one.</p>
+ <p style="margin-top:14px;font-size:19px">No dependency on bank access, OTPs, EPFO integration or a government partnership.</p>
  <div class="foot"><span>Shesh · Dependencies</span><span>9</span></div>
 </section>
 
