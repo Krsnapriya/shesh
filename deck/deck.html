@@ -95,23 +95,28 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
 
 <!-- 3 -->
 <section class="s">
- <div class="k">Users</div>
- <h2>Workers who explain problems out loud, not in forms.</h2>
+ <div class="k">Users · addressable market</div>
+ <h2>Users and market: workers who explain problems out loud.</h2>
  <div class="row">
   <div class="col">
-   <p class="q"><span class="a">“Complaint close ho gayi, par paise nahi aaye…</span> <span class="c">ruko, kal ek payment aaya tha.</span> <span class="u">PF ka tha ya salary ka, pata nahi.”</span></p>
+   <p class="q" style="font-size:24px"><span class="a">“Complaint close ho gayi, par paise nahi aaye…</span> <span class="c">ruko, kal ek payment aaya tha.</span> <span class="u">PF ka tha ya salary ka, pata nahi.”</span></p>
    <p style="font-size:17px"><span style="color:var(--cyan)">■ complaint</span> &nbsp; <span style="color:var(--pink)">■ self-correction</span> &nbsp; <span style="color:var(--amber)">■ uncertainty</span>. One sentence, three things a form can’t hold. A naive bot guesses wrong either way.</p>
   </div>
   <div class="col">
    <ul>
     <li><b>Who:</b> factory, retail, security and logistics workers on budget Android phones.</li>
-    <li><b>How they speak:</b> Hindi, Hinglish, Telugu, Tamil, Bengali, Marathi… mixing in “PF”, “claim”, “settled”, and correcting themselves mid-sentence.</li>
-    <li><b>Where:</b> noisy places, after a shift. More at ease speaking than reading official English.</li>
+    <li><b>How they speak:</b> Hindi, Hinglish, Telugu, Tamil, Bengali, Marathi…, in noisy places, correcting themselves mid-sentence.</li>
    </ul>
   </div>
  </div>
- <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;margin-bottom:34px">
-  <span class="chip" style="font-size:22px;border-color:#22f0ff">नमस्ते</span><span class="chip" style="font-size:22px">నమస్తే</span><span class="chip" style="font-size:22px">வணக்கம்</span><span class="chip" style="font-size:22px">নমস্কার</span><span class="chip" style="font-size:22px">नमस्कार</span><span class="chip" style="font-size:22px">ನಮಸ್ಕಾರ</span><span class="chip" style="font-size:22px">નમસ્તે</span><span class="chip" style="font-size:22px">ਸਤ ਸ੍ਰੀ ਅਕਾਲ</span><span class="chip" style="font-size:22px">നമസ്കാരം</span><span class="chip" style="font-size:22px">ନମସ୍କାର</span><span class="chip" style="font-size:22px">Hello</span>
+ <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:6px">
+  <div class="stat"><b>8.31 cr</b><span>EPFO claims settled in FY 2025-26 (5.08 cr worth ₹2.06 lakh cr in FY 2024-25)</span></div>
+  <div class="stat"><b>16 lakh</b><span>grievances on EPFiGMS in FY 2024-25, plus 1.74 lakh on CPGRAMS</span></div>
+  <div class="stat"><b>Every one</b><span>of those grievances is a worker who had to put a money problem into words, mostly not their own</span></div>
+ </div>
+ <p style="font-size:15px;color:var(--muted);margin-top:8px">Addressable market: the workers behind those grievances, and the union desks, NGO helplines, CSCs and payroll firms that help them (our buyers). Source: Ministry of Labour / EPFO press releases.</p>
+ <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;margin-bottom:34px">
+  <span class="chip" style="font-size:17px;border-color:#22f0ff">नमस्ते</span><span class="chip" style="font-size:17px">నమస్తే</span><span class="chip" style="font-size:17px">வணக்கம்</span><span class="chip" style="font-size:17px">নমস্কার</span><span class="chip" style="font-size:17px">नमस्कार</span><span class="chip" style="font-size:17px">ನಮಸ್ಕಾರ</span><span class="chip" style="font-size:17px">નમસ્તે</span><span class="chip" style="font-size:17px">ਸਤ ਸ੍ਰੀ ਅਕਾਲ</span><span class="chip" style="font-size:17px">നമസ്കാരം</span><span class="chip" style="font-size:17px">ନମସ୍କାର</span><span class="chip" style="font-size:17px">Hello</span>
   <span style="align-self:center;font-size:16px;color:var(--muted)">Shesh listens in all of these (Saaras v4 auto-detects) and replies via Mayura + Bulbul.</span>
  </div>
  <div class="foot"><span>Shesh · Users</span><span>3</span></div>
@@ -206,14 +211,14 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
  <div class="row">
   <div class="col" style="flex:1.2">
    <table>
-    <tr><th>Depends on</th><th>If it fails</th></tr>
-    <tr><td>Sarvam Saaras v4 (speech, language auto-detect)</td><td>Browser speech, then typing</td></tr>
-    <tr><td>Sarvam-105B (meaning)</td><td>Rules reader alone, same gate</td></tr>
-    <tr><td>Sarvam Bulbul + Mayura (voice, translation)</td><td>Browser voice in Hindi</td></tr>
-    <tr><td>Sarvam Vision (claim screenshot, passbook)</td><td>Type the fields, or paste the bank SMS</td></tr>
-    <tr><td>A browser with a mic (WhatsApp link, no install)</td><td>Text mode</td></tr>
+    <tr><th>Depends on</th><th>Cost (Sarvam list price)</th><th>If unavailable</th></tr>
+    <tr><td>Saaras v4 speech-to-text</td><td>₹30 / hour of audio</td><td>Browser speech, then typing</td></tr>
+    <tr><td>Bulbul v4 Flash voice</td><td>₹2 / 1,000 chars</td><td>Browser voice</td></tr>
+    <tr><td>Sarvam-105B understanding</td><td>per token (published by Sarvam)</td><td>Rules reader alone, same gate</td></tr>
+    <tr><td>Mayura translation · Vision</td><td>per call / token</td><td>Hindi only · type fields or paste SMS</td></tr>
+    <tr><td>Vercel hosting (Mumbai)</td><td>free tier now</td><td>Any Docker host (compose file in repo)</td></tr>
    </table>
-   <p style="font-size:16px;margin-top:12px">No bank access, EPFO integration or government partnership needed to be useful on day one.</p>
+   <p style="font-size:15px;margin-top:10px"><b>Risks:</b> single speech vendor (mitigated by fallbacks and a provider-agnostic proxy); LLM/vision prices can change; free credits are finite (daily spend cap in the server). Rough voice cost of a 3-minute session: about ₹1.5 speech-to-text + ₹4–6 voice, before LLM/vision. Never files for you, never asks for OTPs, never claims a payment it can’t see, stores nothing server-side.</p>
   </div>
   <div class="col" style="flex:.8;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
    <div class="stat"><b>75</b><span>automated tests: every branch, the gate, PassbookMatch, names, banks, the case</span></div>
@@ -222,7 +227,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
    <div class="stat"><b>~1 s</b><span>per reply step, served from Mumbai next to Sarvam</span></div>
   </div>
  </div>
- <div class="never"><span>✕ never files for you</span><span>✕ never asks for OTPs or passwords</span><span>✕ never claims a payment it can’t see</span><span>✕ never pretends to be EPFO</span><span>✕ nothing stored on the server</span></div>
+
  <div class="foot"><span>Shesh · Dependencies &amp; proof · Not yet proven: real field recordings, outcomes with real workers</span><span>8</span></div>
 </section>
 
