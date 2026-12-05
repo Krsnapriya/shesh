@@ -145,7 +145,7 @@ async function understand(body){
 }
 
 async function readDocument(dataUrl){
-  const prompt='This is a screenshot of a PF/EPFO claim or grievance status. Extract only what is visibly written. Return JSON: {"amount": number|null (claimed/settled rupee amount), "status": string|null (claim status word, e.g. Settled), "settledDate": "YYYY-MM-DD"|null, "grievanceStatus": string|null, "disposedDate": "YYYY-MM-DD"|null, "claimId": string|null, "fictional": boolean (true if the image says sample/fictional/demo)}. Use null for anything not clearly visible. Never guess.';
+  const prompt='This is a screenshot of a PF/EPFO claim or grievance status. Extract only what is visibly written. Return JSON: {"amount": number|null (claimed/settled rupee amount), "status": string|null (claim status word, e.g. Settled), "settledDate": "YYYY-MM-DD"|null, "grievanceStatus": string|null, "disposedDate": "YYYY-MM-DD"|null, "claimId": string|null, "remarks": string|null (any status remarks, copied word for word, e.g. "Payment sent via NEFT has been returned on 18.04.2019"), "fictional": boolean (true if the image says sample/fictional/demo)}. Use null for anything not clearly visible. Never guess.';
   const payload={model:VISION_MODEL,temperature:0,max_tokens:400,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
   const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},30000);
   const text=reply?.choices?.[0]?.message?.content||'';

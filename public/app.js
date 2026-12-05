@@ -1,7 +1,7 @@
 import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
 import {rupees, spokenDate} from './fixture.js';
 import {toSpoken} from './speech-text.js';
-import {detectMergedBank, checkIfsc, matchNames, partialReasons} from './diagnose.js';
+import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
 
@@ -248,8 +248,8 @@ function apply(r){
   if(r.reply&&state.reader?.mode==='evidence')r={...r,reply:r.reply.replace('आपके अनुसार','पासबुक और आपकी पुष्टि के अनुसार')};
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
-  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase)activeCase=store.save(passbookResult?withPassbook(newCase(state,{now:todayISO()}),passbookResult):newCase(state,{now:todayISO()}));else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
-    diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
+  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase){const c0=newCase(state,{now:todayISO(),diagnosis:currentDiagnosis()});activeCase=store.save(passbookResult?withPassbook(c0,passbookResult):c0);}else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
+    diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:'',returned:diag.returned||null};renderChips();
     return say('आपका संदेश तैयार है, नीचे देख सकते हैं। सुनना हो तो “सुनाओ” कहिए। भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके: आपका खाता किस बैंक में है?');}
   say(r.reply);
 }
@@ -317,7 +317,7 @@ function renderDocFields(){const d=state.document;els.editDoc.classList.toggle('
 /* ---------- after the draft: two root-cause checks by voice ---------- */
 const SKIP=/^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
 const cleanName=t=>String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i,'').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i,'').replace(/[।.]$/,'').trim();
-function startDiag(){diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:''};renderChips();
+function startDiag(){diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:'',returned:diag.returned||null};renderChips();
   say('भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके। आपका खाता किस बैंक में है?');}
 function handleDiag(text){
   if(/sunao|सुनाओ|padho|पढ़ो|read it|dobara/i.test(text)&&state.draft){speak(state.draft,state.draftLanguage==='en'?'en-IN':'hi-IN',{onDone:()=>say(diag.step==='bank'?'अब बताइए, आपका खाता किस बैंक में है?':diag.step==='name_bank'?'बैंक पासबुक पर आपका नाम कैसे लिखा है?':'EPFO में आपका नाम कैसे लिखा है?')});return;}
@@ -346,7 +346,7 @@ function handleDiag(text){
     return finishDiag(line);
   }
 }
-function currentDiagnosis(){const d={};if(diag.bank)d.bankName={into:diag.bank.into,name:diag.bank.names[0]};
+function currentDiagnosis(){const d={};if(diag.returned)d.returned=diag.returned;if(diag.bank)d.bankName={into:diag.bank.into,name:diag.bank.names[0]};
   if(diag.nameA&&diag.nameB){const r=matchNames(diag.nameA,diag.nameB);d.name={verdict:r.verdict,score:r.score,a:diag.nameA,b:diag.nameB};}return d;}
 function updateCaseDiagnosis(){if(!activeCase)return;activeCase=store.save(withDiagnosis(activeCase,currentDiagnosis()));renderCase();}
 function finishDiag(line){
@@ -528,7 +528,10 @@ async function readScreenshotInner(blob,{sample=false}={}){
     if(!caps.sarvamConfigured)throw new Error('offline');
     const doc=await api('/api/read-document',{image:await fileToDataUrl(blob)},{timeout:40000});
     showDoc(thumb,doc,`Read by Sarvam Vision (${doc.model}) · confirm by voice`);
+    const ret=detectReturned(doc.status,doc.remarks,doc.grievanceStatus);
+    if(ret){diag.returned=ret;toast('EPFO’s own status says the payment was RETURNED.');}
     const r=startFromDocument(newSession(),doc);apply(r);
+    if(ret)setTimeout(()=>say(`ज़रूरी बात: EPFO की स्थिति में लिखा है कि पैसा वापस लौट गया${ret.date?`, ${ret.date} को`:''}। यानी पैसा खोया नहीं, बैंक ने लौटा दिया। अक्सर खाता बंद होने या IFSC/नाम न मिलने से ऐसा होता है।`),200);
   }catch(e){
     if(sample){const r=startDemo(newSession());showDoc(thumb,r.state.document,'Vision unavailable: sample values loaded. Please confirm.');apply(r);}
     else{showDoc(thumb,null,'Could not read it. Type the amount and dates below, then Save.');els.editDoc.classList.remove('hidden');els.editDoc.open=true;setMode('idle');}
@@ -537,7 +540,7 @@ async function readScreenshotInner(blob,{sample=false}={}){
 
 /* ---------- session ---------- */
 function reset(full=true){
-  stopSpeaking();stopListening(false);state=newSession();lensMem=null;seenFacts=new Set();docSource=null;diag={step:null,bank:null,bankText:'',nameA:'',nameB:''};if(full)activeCase=null;$('#diagOut')?.replaceChildren();$('#rtiText')?.classList.add('hidden');
+  stopSpeaking();stopListening(false);state=newSession();lensMem=null;seenFacts=new Set();docSource=null;diag={step:null,bank:null,bankText:'',nameA:'',nameB:'',returned:null};if(full)activeCase=null;$('#diagOut')?.replaceChildren();$('#rtiText')?.classList.add('hidden');
   if(full){els.log.replaceChildren();turns=0;els.turns.textContent='0';replyLang=els.lang.value==='auto'?'hi-IN':els.lang.value;
     els.docView.replaceChildren(...initialDoc.map(n=>n.cloneNode(true)));wireDocButtons();}
   els.lens.innerHTML='<p class="muted">When something you say could mean two things that lead to different next steps, the branches appear here. Shesh asks one question to lock the right one, and never guesses.</p>';

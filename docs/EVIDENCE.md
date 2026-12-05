@@ -48,7 +48,9 @@ The finding is the last row: nearly 9 in 10 workers in this situation cannot say
 
 **What broke, and the fix:** the first adversarial run reported a look-alike credit (same amount, generic description) as "PF found" in 82% of cases, and two unrelated credits as a split PF payment in 92%. Amount and date alone cannot tell a PF credit from a look-alike. So "found" now requires an EPF/EPFO-type description; otherwise the answer is **LIKELY** with an instruction to confirm the sender with the bank. Shesh never tells a worker their money arrived on circumstantial evidence. The cost is more "confirm with your bank" answers. Both rules are covered by `tests/reconcile.test.mjs`.
 
-**Limits:** how often real EPFO credits carry an identifiable description, and how well vision reads real passbook photos, are unmeasured. Real redacted pages are the next step.
+**Limits:** how often real EPFO credits carry an identifiable description is unmeasured. Only 81 of the 1,052 complaint posts describe how a credit or status appeared, and those mostly quote the EPFO portal, not the bank's description. That is why "probably PF, confirm the sender with your bank" is a first-class answer. Vision accuracy on real passbook photos is also unmeasured; real redacted pages are the next step.
+
+**Found in the corpus and built in:** 42 posts (about 6% of the 680 mentioning a settled/sent claim) quote EPFO's own status for a bounced payment: "Settled But Returned" / "Payment sent via NEFT has been returned on <date>". Shesh now recognises that status on the claim screenshot and puts "fix bank details, then re-claim" first: a grievance alone does not fix a returned payment.
 
 ### 3b. Two-ledger match (EPFO passbook ↔ bank passbook)
 

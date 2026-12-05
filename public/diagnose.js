@@ -149,3 +149,13 @@ export function partialReasons({claimed,received}){
   if(claimed>50000)reasons.unshift({id:'tds',hi:'₹50,000 से ज़्यादा निकासी पर, 5 साल से कम सेवा हो तो TDS कट सकता है।',en:'Withdrawals above ₹50,000 with under 5 years of service can have TDS deducted.'});
   return reasons;
 }
+
+// EPFO's own claim status for a bounced payment: "Settled But Returned", "Payment sent via NEFT has been returned on …".
+export function detectReturned(...texts) {
+  const t = texts.filter(Boolean).join(' ');
+  const m = t.match(/settled\s*but\s*returned|has been returned|payment\s+(was\s+)?returned|returned\s+(to|by)\s+(epfo|bank|pf)/i);
+  if (!m) return null;
+  const d = t.match(/returned\s+on\s+(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/i);
+  const date = d ? `${d[3].length === 2 ? '20' + d[3] : d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}` : null;
+  return { returned: true, date, quote: m[0] };
+}

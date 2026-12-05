@@ -15,6 +15,13 @@ export const addDays = (isoDate, n) => iso(new Date(`${isoDate}T00:00:00Z`).getT
 export function buildLadder(c) {
   const d = c.diagnosis || {};
   const rungs = [];
+  if (d.returned) {
+    rungs.push({ id: 'returned', title: 'EPFO says the payment was RETURNED',
+      where: 'UAN member portal → Manage → KYC (bank), then file the claim again',
+      who: 'Your employer approves the new bank details; EPFO pays again on the new claim',
+      what: `The money is not lost: the bank sent it back to EPFO${d.returned.date ? ` on ${d.returned.date}` : ''}. Usually the account was closed, or the IFSC/name did not match. Fix the bank details, then re-submit the claim.`,
+      when: 'Now: a grievance alone will not fix a returned payment', hi: 'EPFO के हिसाब से पैसा वापस लौट गया है, खोया नहीं। बैंक की जानकारी ठीक करवाइए और फिर से क्लेम कीजिए।' });
+  }
   if (d.bank?.status === 'retired' || d.bankName) {
     const into = d.bank?.bank?.into || d.bankName?.into || 'the new bank';
     rungs.push({ id: 'kyc-bank', title: 'Fix the bank details in your UAN first',

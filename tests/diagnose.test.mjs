@@ -43,3 +43,10 @@ test('speech-recognition glued names ("KumarYadav") are split before matching', 
   assert.equal(matchNames('Ramesh KumarYadav', 'R. K. Yadav').verdict, 'variant');
   assert.equal(matchNames('Ramesh KumarYadav', 'रमेश कुमार यादव').verdict, 'same');
 });
+
+import { detectReturned } from '../public/diagnose.js';
+test('EPFO "Settled But Returned" status is recognised, with its date', () => {
+  const r = detectReturned('Settled But Returned', 'Payment sent via NEFT has been returned on 18.04.2019');
+  assert.ok(r.returned); assert.equal(r.date, '2019-04-18');
+  assert.equal(detectReturned('Settled', 'Payment sent via NEFT on 16.10.2018'), null);
+});

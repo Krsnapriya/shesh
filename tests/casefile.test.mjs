@@ -88,3 +88,8 @@ test('help desk sees patterns and overdue steps, and the CSV carries no names', 
   assert.ok(d.overdue.some(o => o.id === a.id && /Remind/.test(o.step)));
   assert.ok(!/Secret Name/.test(deskCsv([a, b])));
 });
+
+test('a returned payment puts "fix bank details and re-claim" first on the ladder', () => {
+  const c = withDiagnosis(newCase(draftedState()), { returned: { returned: true, date: '2019-04-18' } });
+  assert.equal(c.ladder[0].id, 'returned'); assert.match(c.ladder[0].what, /not lost/);
+});
