@@ -77,3 +77,21 @@ test('accepts the server field name "description"', () => {
   const tx = base.map(({ desc, ...t }) => ({ ...t, description: desc }));
   assert.equal(reconcile({ claim, transactions: tx, observedDate: '2026-11-12' }).observed.proposal, 'salary');
 });
+
+test('never declares non-payment when something close to the claim arrived', () => {
+  // a misread digit (₹48,600 for ₹48,500) with no description: ask, don't say "not found"
+  const r = reconcile({ claim, transactions: [...base, { date: '2026-11-15', desc: '', credit: 48600 }] });
+  assert.notEqual(r.verdict, 'NOT_FOUND'); assert.notEqual(r.verdict, 'MATCH_FULL');
+  // an unexplained transfer of a meaningful size right after settlement (could be a PF part)
+  const p = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 20000 }] });
+  assert.equal(p.verdict, 'AMBIGUOUS');
+  // a week-late exact credit with no description is still found
+  assert.equal(reconcile({ claim, transactions: [...base, { date: '2026-11-17', desc: '', credit: 48500 }] }).verdict, 'MATCH_FULL');
+});
+
+test('simulation: zero false "PF arrived" and zero false "not found" on 1,500 generated passbooks', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, [new URL('../tools/sim-passbook.mjs', import.meta.url).pathname, '1500', '7']).toString();
+  assert.match(out, /False "PF arrived" when it did not \(dangerous\): 0\//);
+  assert.match(out, /PF arrived but reported "not found":\s+0\//);
+});

@@ -71,7 +71,7 @@ function amountFit(value, expected) {
 }
 function dateFit(d) {            // d = days after settlement
   if (d < -1) return -2.5;       // PF can't land before it was settled
-  if (d <= 5) return 1.2;        // NEFT usually lands within a few working days
+  if (d <= 7) return 1.2;        // NEFT usually lands within a week of settlement
   if (d <= 12) return 0.8;
   if (d <= 30) return 0.2;
   return -0.6;
@@ -126,7 +126,7 @@ export function reconcile({ claim, transactions, observedDate = null }) {
   }
 
   const pfCredits = credits.filter(c => c.label === 'pf').sort((a, b) => b.pPF - a.pPF);
-  const best = pfCredits[0] || null;
+  let best = pfCredits[0] || null, near = null;
   // Safety: if the best match is also a strong salary candidate, or two credits match equally, don't decide.
   const rival = pfCredits[1] && Math.abs(pfCredits[1].pPF - best.pPF) < 0.1;
   let verdict, confidence = 0, explainEn, explainHi;
@@ -156,6 +156,13 @@ export function reconcile({ claim, transactions, observedDate = null }) {
     verdict = 'INSUFFICIENT'; confidence = 0;
     explainEn = `This passbook page runs ${coverage.from || '?'} to ${coverage.to || '?'}; it needs to cover ${S} to at least 5 days after.`;
     explainHi = 'यह पासबुक पेज सेटलमेंट की तारीख के बाद का नहीं है। उसके बाद वाला पेज दिखाइए।';
+  } else if ((() => { near = credits.filter(c => c.daysAfter >= -1 && c.daysAfter <= 30 && c.label !== 'salary' && (c.fit || PF_NARR.test(c.desc || '')
+      // an unexplained transfer of a meaningful size soon after settlement could be part of the PF
+      || (c.daysAfter <= 14 && c.credit >= 0.2 * A && !OTHER_NARR.test(c.desc || '') && !SAL_NARR.test(c.desc || '') && (!c.desc || /neft|transfer|^\s*cr\b|by\s+clg|rtgs/i.test(c.desc))))).sort((a, b) => b.pPF - a.pPF)[0]; return !!near; })()) {
+    // Something close to the claim arrived (amount within 1%, or an EPF-type description). Never declare non-payment then.
+    verdict = 'AMBIGUOUS'; confidence = 0.5; best = near;
+    explainEn = `${inr(near.credit)} on ${near.date} is close to the claim but not a clear match. Ask your bank who sent it before saying the PF didn't arrive.`;
+    explainHi = `${hiDate(near.date)} को आए ${inr(near.credit)} क्लेम के करीब हैं, पर पक्का मेल नहीं। PF नहीं आया कहने से पहले बैंक से भेजने वाले का नाम पूछिए।`;
   } else {
     verdict = 'NOT_FOUND'; confidence = 0.85;
     explainEn = `From ${coverage.from} to ${coverage.to}, no credit matches ${inr(A)} (in full, after TDS, or in parts) after the ${S} settlement. That is evidence the payment did not reach this account.`;
