@@ -153,11 +153,11 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
     <tr><td><b>Date</b></td><td>after settlement, within the NEFT window; earlier credits can’t be PF</td></tr>
     <tr><td><b>Description</b></td><td>EPF/EPFO wording vs SAL/wages</td></tr>
     <tr><td><b>Monthly pattern</b></td><td>a similar credit ~30 days earlier = salary</td></tr>
-    <tr><td><b>Coverage</b></td><td>does the page even span the settlement window?</td></tr>
    </table>
-   <p style="font-size:17px;margin-top:12px">Verdicts: <b class="ok">found</b> · <b class="ok">found after TDS</b> · <b class="ok">split</b> · <b class="warn">partial</b> · <b class="warn">ambiguous</b> · <b class="no">not found</b> (→ attached as evidence to the grievance and RTI). A monthly salary equal to the claim is never called PF (tested).</p>
+   <p style="font-size:17px;margin-top:10px"><b>Two-ledger match:</b> add the EPFO passbook and Shesh checks each part separately: “PF ₹31,200 arrived 13 Nov; pension ₹17,300 was paid by EPFO on 12 Nov but is <b>not in your account</b>. Complain about that claim.”</p>
+   <p style="font-size:15.5px;margin-top:8px">Verdicts: <b class="ok">found</b> · <b class="warn">likely, confirm with bank</b> · <b class="warn">partial</b> · <b class="no">not found</b> → evidence for the grievance and RTI. Never claims PF on amount alone (tested on adversarial look-alikes).</p>
   </div>
-  <div class="col" style="flex:.8"><img class="shot" src="img/passbook.jpg" style="width:100%"><p style="font-size:15px;color:var(--muted);margin-top:8px">Live: Sarvam Vision read 9 rows → no PF credit after 10 Nov; the ₹18,200 the worker noticed is salary. The worker confirms; it goes into the case as evidence.</p></div>
+  <div class="col" style="flex:.8"><img class="shot" src="img/ledger.jpg" style="width:100%"><p style="font-size:14.5px;color:var(--muted);margin-top:8px">Live two-ledger check: Vision read the (fictional) EPFO passbook and bank passbook. PF arrived; the pension EPFO paid is not in the account.</p></div>
  </div>
  <div class="foot"><span>Shesh · PassbookMatch (live screenshot)</span><span>5</span></div>
 </section>
@@ -221,7 +221,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
    <p style="font-size:15px;margin-top:10px"><b>Risks:</b> single speech vendor (mitigated by fallbacks and a provider-agnostic proxy); LLM/vision prices can change; free credits are finite (daily spend cap in the server). Rough voice cost of a 3-minute session: about ₹1.5 speech-to-text + ₹4–6 voice, before LLM/vision. Never files for you, never asks for OTPs, never claims a payment it can’t see, stores nothing server-side.</p>
   </div>
   <div class="col" style="flex:.8;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
-   <div class="stat"><b>75</b><span>automated tests: every branch, the gate, PassbookMatch, names, banks, the case</span></div>
+   <div class="stat"><b>86</b><span>automated tests incl. adversarial passbook and two-ledger simulations</span></div>
    <div class="stat"><b>26/26</b><span>live Sarvam checks on the public URL, incl. passbook reading</span></div>
    <div class="stat"><b>11</b><span>languages in; native voices in 6 checked live</span></div>
    <div class="stat"><b>~1 s</b><span>per reply step, served from Mumbai next to Sarvam</span></div>

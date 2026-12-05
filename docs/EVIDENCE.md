@@ -50,6 +50,20 @@ The finding is the last row: nearly 9 in 10 workers in this situation cannot say
 
 **Limits:** how often real EPFO credits carry an identifiable description, and how well vision reads real passbook photos, are unmeasured. Real redacted pages are the next step.
 
+### 3b. Two-ledger match (EPFO passbook ↔ bank passbook)
+
+EPFO pays PF (Form 19) and pension (Form 10C) as separate claims, so a worker who expected the total sees a "missing" amount that may be a pending claim, or a part that really did not arrive. Shesh reads the EPFO document's payouts (merging repeats across sections) and matches each part separately; a bank credit can be used for only one part.
+
+`node tools/sim-passbook.mjs 1200 5 --ledger` (simulated, 2,400 parts: both arrived, pension missing, pension not yet paid, both missing, a look-alike next to a missing pension, a PF credit with a generic description):
+
+| | Result |
+|---|---|
+| Said a part arrived when it did not (dangerous) | 0 / 1,000 |
+| Said a part is missing when it arrived (dangerous) | 0 / 1,200 |
+| Arrived parts confirmed / "confirm with bank" | 1,000 / 200 of 1,200 |
+
+The live check runs Vision on fictional samples and must give PF ₹31,200 arrived and pension ₹17,300 missing. The first live run failed because Vision listed the PF payout twice (passbook row + claims table); repeated payouts of the same kind are now merged.
+
 ## 4. Two-reader gate on real complaint wording *(pending human labels)*
 
 60 real complaint sentences, labelled by a human with what the writer meant. We then compare the rules reader alone, Sarvam-105B alone, and Shesh's gate, counting **wrong paid/unpaid commitments** and how often each system asked instead. Results will be added here with every failure listed.
