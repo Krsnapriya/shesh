@@ -205,7 +205,13 @@ export function evidenceLine(r) {
    Each part is matched separately; a bank credit is used for at most one part. Every part gets its own verdict with the same
    safety rules (never "found" without an EPF-type description, never "not found" when something close arrived). */
 export function reconcileLedger({ expected, transactions }) {
-  const parts = (expected || []).filter(e => Number(e.amount) > 0).map(e => ({ ...e, amount: Number(e.amount) }));
+  // EPFO documents repeat the same payout in several places (passbook row + claims table): merge duplicates first.
+  const parts = [];
+  for (const e of (expected || []).filter(e => Number(e.amount) > 0).map(e => ({ ...e, amount: Number(e.amount) }))) {
+    const dup = parts.find(p => Math.abs(p.amount - e.amount) <= 1 && ((!p.settledDate && !e.settledDate) || (p.settledDate && e.settledDate && Math.abs(daysBetween(p.settledDate, e.settledDate)) <= 3)));
+    if (dup) { if (String(e.label).length < String(dup.label).length) dup.label = e.label; continue; }
+    parts.push(e);
+  }
   const used = new Set(); const results = [];
   // match the largest parts first: they are the least likely to collide with ordinary credits
   for (const part of [...parts].sort((a, b) => b.amount - a.amount)) {

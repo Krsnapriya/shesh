@@ -124,3 +124,9 @@ test('two-ledger simulation: zero dangerous errors per part', async () => {
   assert.match(out, /ARRIVED when it did not \(dangerous\): 0\//);
   assert.match(out, /MISSING when it arrived \(dangerous\): 0\//);
 });
+
+test('two-ledger: the same payout listed twice (passbook row + claims table) counts once', () => {
+  const tx = [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF SETTL', credit: 31200 }];
+  const L = reconcileLedger({ expected: [{ label: 'Withdrawal: PF final settlement (Form 19)', amount: 31200, settledDate: '2026-11-10' }, { label: 'Form 19 (PF)', amount: 31200, settledDate: '2026-11-10' }, { label: 'Form 10C (Pension)', amount: 17300, settledDate: '2026-11-12' }], transactions: tx });
+  assert.equal(L.parts.length, 2); assert.equal(L.arrived, 31200); assert.equal(L.missing, 17300); assert.equal(L.parts[0].label, 'Form 19 (PF)');
+});
