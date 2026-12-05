@@ -98,3 +98,16 @@ export function speechChunks(text, max = 220){
   return out.length ? out : [String(text)];
 }
 
+
+// ---------- Output gate: facts in what Shesh SAYS must match facts in its evidence ----------
+// Facts = every number (amounts, dates, IDs) in the source sentence, in any digit script, commas ignored.
+const INDIC_DIGIT_BLOCKS = [0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66];
+export function asciiDigits(s) {
+  return String(s || '').replace(/[०-९০-৯੦-੯૦-૯୦-୯௦-௯౦-౯೦-೯൦-൯]/g,
+    ch => { const cp = ch.codePointAt(0); const b = INDIC_DIGIT_BLOCKS.find(x => cp >= x && cp <= x + 9); return String(cp - b); });
+}
+export function extractFacts(s) { return (asciiDigits(s).match(/\d[\d,]*(?:\.\d+)?/g) || []).map(x => x.replace(/,/g, '').replace(/\.0+$/, '')).sort(); }
+export function sameFacts(a, b) { return JSON.stringify(extractFacts(a)) === JSON.stringify(extractFacts(b)); }
+// Lock facts before translation so the translator can't touch them: "₹48,500 … 10 नवंबर" → "⟦1⟧ … ⟦2⟧ नवंबर".
+export function protectFacts(s) { const vals = []; const text = String(s).replace(/₹\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?/g, m => { vals.push(m); return `⟦${vals.length}⟧`; }); return { text, vals }; }
+export function restoreFacts(s, vals) { return String(s).replace(/⟦\s*(\d+)\s*⟧/g, (m, i) => vals[Number(i) - 1] ?? m); }

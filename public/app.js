@@ -1,6 +1,6 @@
 import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
 import {rupees, spokenDate} from './fixture.js';
-import {toSpoken} from './speech-text.js';
+import {toSpoken, extractFacts, sameFacts, protectFacts, restoreFacts} from './speech-text.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
@@ -25,7 +25,7 @@ let speechToken = 0, currentAudio = null, turns = 0;
 let lensMem = null, seenFacts = new Set(), lockFlash = 0;
 let docSource = null;
 let docReading = null;
-let passbookResult = null, pendingEvidence = null;
+let passbookResult = null, pendingEvidence = null, pendingConflict = null;
 let activeCase = null, helperMode = false;
 let diag = {step:null, bank:null, bankText:'', nameA:'', nameB:''};
 const todayISO = () => new Date().toISOString().slice(0,10);
@@ -188,15 +188,27 @@ async function speak(text,lang,{onDone}={}){
 }
 // say() decides and returns immediately; translation + speech run on their own, and a newer say() supersedes it.
 let sayToken=0;
+// Output gate: Shesh never speaks a translation whose amounts, dates or IDs differ from the verified Hindi.
+async function gatedTranslate(hindiText,target){
+  const t1=(await api('/api/translate',{text:hindiText,target},{timeout:9000})).text||'';
+  if(t1&&sameFacts(t1,hindiText))return {text:t1,checked:true};
+  const {text:locked,vals}=protectFacts(hindiText);   // retry with facts locked as ⟦n⟧ placeholders
+  const t2=restoreFacts((await api('/api/translate',{text:locked,target},{timeout:9000})).text||'',vals);
+  if(t2&&!/⟦/.test(t2)&&sameFacts(t2,hindiText))return {text:t2,checked:true,retried:true};
+  return {text:hindiText,checked:false,fellBack:true};
+}
 function say(hindiText,{followUp}={}){
   const my=++sayToken;
   (async()=>{
-    let shown=hindiText,sub='';const target=replyLang;
-    if(caps.sarvamConfigured&&target!=='hi-IN'){try{shown=(await api('/api/translate',{text:hindiText,target},{timeout:9000})).text||hindiText;sub=hindiText;}catch{shown=hindiText;}}
+    let shown=hindiText,sub='',gate=null;const target=replyLang;const nFacts=extractFacts(hindiText).length;
+    if(caps.sarvamConfigured&&target!=='hi-IN'){try{gate=await gatedTranslate(hindiText,target);shown=gate.text;sub=gate.fellBack?'':hindiText;}catch{shown=hindiText;}}
+    const tag=nFacts?(gate?.fellBack?` · ⚠ translation changed a number, so this is spoken in Hindi`:` · ✓ ${nFacts} fact${nFacts>1?'s':''} checked`):'';
     logMsg('shesh',shown,sub);
     if(my!==sayToken)return;
-    els.caption.textContent=shown;els.captionSub.textContent=sub;
-    if(caps.sarvamConfigured&&target==='hi-IN')api('/api/translate',{text:hindiText,target:'en-IN'},{timeout:9000}).then(j=>{if(my===sayToken)els.captionSub.textContent=j.text;}).catch(()=>{});
+    els.caption.textContent=shown;els.captionSub.textContent=(sub||'')+(sub&&tag?'':'')+tag;
+    if(caps.sarvamConfigured&&target==='hi-IN')api('/api/translate',{text:hindiText,target:'en-IN'},{timeout:9000}).then(j=>{if(my!==sayToken)return;
+      // the English subtitle is shown only if it carries exactly the same facts
+      els.captionSub.textContent=sameFacts(j.text,hindiText)?j.text+tag:(tag?tag.replace(/^ · /,''):'');}).catch(()=>{});
     const voiceLang=shown===hindiText?'hi-IN':target;
     await speak(shown,voiceLang,{onDone:()=>{if(my!==sayToken)return;if(followUp)return followUp();autoListen();}});
   })();
@@ -229,6 +241,13 @@ async function handleUtteranceNow(raw,meta={}){
     }
     if(k==='no')return say(`ठीक है, पासबुक का अनुमान छोड़ती हूँ। ${state.lastReply||''}`);
   }
+  if(pendingConflict){
+    const pc=pendingConflict;pendingConflict=null;const k=classifyUtterance(text,PHASES.CONSENT).kind;
+    if(k==='yes'){const reader={...pc.reader,agreed:true,why:'worker insists; passbook disagrees (noted in the case)'};
+      if(activeCase){activeCase=store.save(addDiary(activeCase,{who:'Worker (contradicts passbook)',said:pc.said,date:todayISO()}));renderCase();}
+      return apply(stepSession(state,pc.said,{intent:pc.intent,reader}));}
+    return say(`ठीक है। ${state.lastReply||''}`);
+  }
   if(diag.step)return handleDiag(text);
   if(activeCase&&caseCommand(text))return;
   if(state.phase===PHASES.WELCOME){state=startVoiceOnly(state).state;}
@@ -240,6 +259,13 @@ async function handleUtteranceNow(raw,meta={}){
   if(state!==baseState){llm=null;rules=classifyUtterance(text,state.phase);}
   const {intent,reader}=reconcileIntent(rules,llm);
   if(llm?.gloss){const last=els.log.lastElementChild;if(last&&!last.querySelector('.gloss')){const gl=document.createElement('div');gl.className='gloss';gl.textContent=`“${llm.gloss}”`;last.appendChild(gl);}}
+  // Never silently let a spoken claim override the worker's own passbook evidence.
+  const claimed=Number(state.document?.amount||0);
+  const conflict=passbookResult&&((state.phase===PHASES.AMOUNT&&intent.kind==='amount'&&passbookResult.verdict==='NOT_FOUND'&&(intent.amount===-1||intent.amount>=claimed*0.5))
+    ||(state.phase===PHASES.SOURCE&&intent.kind==='pf'&&passbookResult.observed?.label==='salary'));
+  if(conflict){pendingConflict={intent,reader,said:text};
+    return say(intent.kind==='pf'?'आपकी पासबुक में वह पेमेंट हर महीने आने वाली सैलरी जैसा दिखता है, उस पर सैलरी लिखा है। क्या आप पक्का कह रहे हैं कि वह PF था? हाँ कहें तो मैं आपकी बात दर्ज करूँगी, और पासबुक से मेल न खाने की बात भी।'
+      :'आपकी पासबुक में सेटलमेंट के बाद ऐसी कोई रकम नहीं दिखी। क्या यह पैसा किसी दूसरे खाते में आया? हाँ कहें तो मैं आपकी बात दर्ज करूँगी, और पासबुक से मेल न खाने की बात भी।');}
   const r=stepSession(state,text,{intent,reader});
   apply(r);
 }
