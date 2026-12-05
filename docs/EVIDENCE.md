@@ -68,3 +68,13 @@ Adding EPFO-side noise first broke this (up to 24 false "arrived" and 14 false "
 ## 4. Two-reader gate on real complaint wording *(pending human labels)*
 
 60 real complaint sentences, labelled by a human with what the writer meant. We then compare the rules reader alone, Sarvam-105B alone, and Shesh's gate, counting **wrong paid/unpaid commitments** and how often each system asked instead. Results will be added here with every failure listed.
+
+## 5. Output gate: what Shesh says is checked against its evidence
+
+Shesh already has a gate on what it *hears* (two independent readers). The output gate covers what it *says*.
+
+- **Measured:** every fact-bearing sentence Shesh can say (state-machine replies, passbook and two-ledger verdicts, case steps) was translated by Sarvam Mayura into Telugu, Tamil, Bengali and Marathi. **0 of 40** translations changed an amount, date or ID (`~/shesh-study/outgate/measure.mjs`, run on the live service).
+- **Guaranteed at runtime anyway:** before speaking a translation, Shesh compares every number in it with the verified Hindi, in any digit script. On a mismatch it retries with the facts locked as placeholders; if that still fails it speaks the verified Hindi and says so. The English subtitle is hidden if its facts differ. Covered by `tests/outgate.test.mjs`. Building it caught a bug where locking "₹31,200 13 नवंबर" would have restored as "₹31,20013".
+- **Evidence beats a claim:** if the worker says "poora paisa aa gaya" while their passbook shows no matching credit, or "PF tha" about a credit the passbook marks as monthly salary, Shesh points out the conflict. If the worker insists, it records their statement and notes in the case that it contradicts the passbook. It never silently overrides evidence.
+
+**Limit:** the gate checks facts (numbers, dates, IDs), not meaning. Live, Mayura once rendered "EPFO sent it" in Telugu as roughly "I sent the payment through EPFO", and an English subtitle turned "your bank merged into Canara Bank" into "you have successfully enrolled with Canara Bank". The amounts stayed right in both. Checking meaning for the key verdict sentences, with native-speaker review of a fixed set of verdict phrases, is the next step.

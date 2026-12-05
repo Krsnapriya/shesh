@@ -125,15 +125,14 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
 <!-- 4 -->
 <section class="s">
  <div class="k">The product · MeaningLock</div>
- <h2>Talk in your language. Two readers. One gate. No guessing.</h2>
+ <h2>Two gates: on what Shesh hears, and on what it says.</h2>
  <div class="row">
   <div class="col" style="flex:1.3"><img class="shot" src="img/lens.jpg" style="width:100%"></div>
   <div class="col" style="flex:.85">
    <ul>
-    <li><b>Show</b> the reply screenshot; Sarvam Vision reads it, you confirm by voice.</li>
-    <li><b>Speak</b> any Indian language; Shesh replies in yours. Interrupt any time.</li>
-    <li><b>Two independent readers</b> (rules + Sarvam-105B): agree → act · disagree → ask one question · twice → keep <b>UNKNOWN</b>.</li>
-    <li>Settled ≠ credited. An unidentified deposit ≠ PF received. Never asserted.</li>
+    <li><b>Speak</b> any Indian language, interrupt any time; Shesh replies in yours.</li>
+    <li><b>Hears:</b> two independent readers (rules + Sarvam-105B). Agree → act · disagree → ask one question · twice → keep <b>UNKNOWN</b>.</li>
+    <li><b>Says:</b> every amount and date in a translated reply is checked before it is spoken (0 of 40 changed in tests; else verified Hindi). Claims that contradict the worker’s own passbook are questioned.</li>
    </ul>
   </div>
  </div>
@@ -221,7 +220,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
    <p style="font-size:15px;margin-top:10px"><b>Risks:</b> single speech vendor (mitigated by fallbacks and a provider-agnostic proxy); LLM/vision prices can change; free credits are finite (daily spend cap in the server). Rough voice cost of a 3-minute session: about ₹1.5 speech-to-text + ₹4–6 voice, before LLM/vision. Never files for you, never asks for OTPs, never claims a payment it can’t see, stores nothing server-side.</p>
   </div>
   <div class="col" style="flex:.8;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
-   <div class="stat"><b>86</b><span>automated tests incl. adversarial passbook and two-ledger simulations</span></div>
+   <div class="stat"><b>91</b><span>automated tests incl. adversarial, two-ledger and output-gate checks</span></div>
    <div class="stat"><b>26/26</b><span>live Sarvam checks on the public URL, incl. passbook reading</span></div>
    <div class="stat"><b>11</b><span>languages in; native voices in 6 checked live</span></div>
    <div class="stat"><b>~1 s</b><span>per reply step, served from Mumbai next to Sarvam</span></div>
