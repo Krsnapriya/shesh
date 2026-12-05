@@ -239,7 +239,11 @@ async function handleUtteranceNow(raw,meta={}){
       if(pe.kind==='pf'&&pe.amount&&r.state.phase===PHASES.AMOUNT)r=stepSession(r.state,String(pe.amount),{intent:{kind:'amount',amount:pe.amount},reader});
       return apply(r);
     }
-    if(k==='no')return say(`ठीक है, पासबुक का अनुमान छोड़ती हूँ। ${state.lastReply||''}`);
+    if(k==='no'){
+      // "nahi, woh PF ka hi tha" rejects the passbook reading AND answers the question: process the answer (the conflict check follows).
+      const sub=classifyUtterance(text,state.phase).kind;
+      if(!['pf','salary','correct_origin'].includes(sub))return say(`ठीक है, पासबुक का अनुमान छोड़ती हूँ। ${state.lastReply||''}`);
+    }
   }
   if(pendingConflict){
     const pc=pendingConflict;pendingConflict=null;const k=classifyUtterance(text,PHASES.CONSENT).kind;
