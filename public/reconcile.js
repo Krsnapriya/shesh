@@ -175,9 +175,9 @@ export function reconcile({ claim, transactions, observedDate = null }) {
     explainEn = `${inr(near.credit)} on ${near.date} is close to the claim but not a clear match. Ask your bank who sent it before saying the PF didn't arrive.`;
     explainHi = `${hiDate(near.date)} को आए ${inr(near.credit)} क्लेम के करीब हैं, पर पक्का मेल नहीं। PF नहीं आया कहने से पहले बैंक से भेजने वाले का नाम पूछिए।`;
   } else {
-    verdict = 'NOT_FOUND'; confidence = 0.85;
-    explainEn = `From ${coverage.from} to ${coverage.to}, no credit matches ${inr(A)} (in full, after TDS, or in parts) after the ${S} settlement. That is evidence the payment did not reach this account.`;
-    explainHi = `${hiDate(S)} के सेटलमेंट के बाद इस खाते में ${inr(A)} से मेल खाती कोई रकम नहीं आई। यह आपकी शिकायत का सबूत है।`;
+    verdict = 'NOT_FOUND'; confidence = null; // no measured confidence exists for 'not found', so none is claimed
+    explainEn = `From ${coverage.from} to ${coverage.to}, no credit on this page matches ${inr(A)} (in full, after TDS, or in parts) after the ${S} settlement. This supports your complaint; it does not prove EPFO never paid (it may have gone to another account).`;
+    explainHi = `${hiDate(S)} के सेटलमेंट के बाद इस पेज पर ${inr(A)} से मेल खाती कोई रकम नहीं दिखी। यह आपकी शिकायत के लिए सबूत है, पर यह साबित नहीं करता कि EPFO ने पैसा भेजा ही नहीं।`;
   }
 
   // Answer the worker's own question about the payment they noticed, if they gave a date.

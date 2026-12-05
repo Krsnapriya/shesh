@@ -76,6 +76,15 @@ export function newCase(state, { diagnosis = {}, now = state.sessionDate } = {})
   c.ladder = buildLadder(c);
   return c;
 }
+// A correction after the case opened supersedes what the case says; a stale draft is never kept or shared.
+export function syncCase(c, state) {
+  const w = state.worker || {};
+  const summary = { ...c.summary, nonreceipt: w.nonreceipt, paymentObserved: w.paymentObserved, origin: w.origin, amountReceived: w.amountReceived };
+  const changed = JSON.stringify(summary) !== JSON.stringify(c.summary) || (state.draft || '') !== (c.draft || '');
+  if (!changed) return c;
+  const n = { ...c, summary, draft: state.draft || '', draftStale: !state.draft && !!c.draft, updated: state.sessionDate || c.updated };
+  n.ladder = buildLadder(n); return n;
+}
 export function nextStep(c) { return buildLadder(c).find(r => !r.done) || null; }
 export function markFiled(c, regNo, on) { const n = { ...c, regNo: String(regNo || '').slice(0, 40), filedOn: on, done: { ...c.done, file: true }, updated: on }; n.ladder = buildLadder(n); return n; }
 export function markDone(c, stepId, on) { const n = { ...c, done: { ...c.done, [stepId]: true }, updated: on }; n.ladder = buildLadder(n); return n; }
@@ -118,8 +127,15 @@ export function icsFor(c) {
 const b64u = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => decodeURIComponent(escape(atob(s.replace(/-/g, '+').replace(/_/g, '/'))));
 export function shareLink(c, origin) {
-  const slim = { id: c.id, created: c.created, filedOn: c.filedOn, regNo: c.regNo, utr: c.utr, done: c.done, summary: c.summary, diagnosis: c.diagnosis, draft: c.draft, passbook: c.passbook || null, diary: c.diary || [] };
+  // Data minimisation: a link can be forwarded, and base64 is not protection. No names, and only the last 4 UTR digits.
+  const d = { ...(c.diagnosis || {}) };
+  if (d.name) d.name = { verdict: d.name.verdict };
+  const slim = { id: c.id, created: c.created, filedOn: c.filedOn, regNo: c.regNo, utr: c.utr ? `…${String(c.utr).slice(-4)}` : null, done: c.done, summary: c.summary, diagnosis: d, draft: c.draft, passbook: c.passbook || null, diary: c.diary || [] };
   return `${origin}/#case=${b64u(JSON.stringify(slim))}`;
+}
+export function sharedFields(c) {
+  return ['the claim amount and dates', 'the complaint message', c.regNo && 'the grievance number', c.utr && 'the last 4 digits of the UTR',
+    c.passbook && 'the passbook result', (c.diary || []).length && 'what officials told you', c.diagnosis?.bankName && 'your bank’s name'].filter(Boolean);
 }
 export function readShared(hash) {
   const m = String(hash || '').match(/#case=([A-Za-z0-9_-]+)/);
@@ -135,7 +151,7 @@ export const store = {
 };
 
 export function withPassbook(c, r) {
-  const slim = r ? { verdict: r.verdict, confidence: r.confidence, claim: r.claim, coverage: r.coverage, explainEn: r.explainEn, evidence: r.evidence || null,
+  const slim = r ? { verdict: r.verdict, claim: r.claim, coverage: r.coverage, explainEn: r.explainEn, evidence: r.evidence || null,
     split: r.split ? { parts: r.split.parts.map(p => ({ date: p.date, credit: p.credit })) } : null } : null;
   const n = { ...c, passbook: slim }; n.ladder = buildLadder(n); return n;
 }

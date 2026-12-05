@@ -123,6 +123,7 @@ const PHASE_KINDS={
   problem_confirm:['yes','no','payment_observed','correct_nonreceipt','correct_origin','unknown','unrecognized'],
   source:['pf','salary','unknown','no','payment_observed','correct_nonreceipt','unrecognized'],
   amount:['amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
+  full_confirm:['yes','no','amount','unknown','unrecognized'],
   consent:['yes','no','correct_origin','correct_nonreceipt','unrecognized'],
   review:['no','correct_origin','correct_nonreceipt','unrecognized'],
   summary:['correct_origin','correct_nonreceipt','unrecognized'],

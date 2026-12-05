@@ -1,8 +1,8 @@
-import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
+import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, lockIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
 import {rupees, spokenDate} from './fixture.js';
 import {toSpoken, extractFacts, sameFacts, protectFacts, restoreFacts} from './speech-text.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
-import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
+import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, sharedFields, syncCase, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
 
 const $ = s => document.querySelector(s);
@@ -261,14 +261,15 @@ async function handleUtteranceNow(raw,meta={}){
   let llm=null;
   if(caps.sarvamConfigured){try{llm=await api('/api/understand',{utterance:text,phase:state.phase,question:state.lastReply||'',sessionDate:state.sessionDate,claimAmount:state.document?.amount||null,language:meta.lang||null},{timeout:9000});}catch{llm=null;}}
   if(state!==baseState){llm=null;rules=classifyUtterance(text,state.phase);}
-  const {intent,reader}=reconcileIntent(rules,llm);
+  const {intent,reader}=lockIntent(state,text,llm);
+  const eff=intent.kind==='confirm_reading'?intent.proposed:intent;
   if(llm?.gloss){const last=els.log.lastElementChild;if(last&&!last.querySelector('.gloss')){const gl=document.createElement('div');gl.className='gloss';gl.textContent=`“${llm.gloss}”`;last.appendChild(gl);}}
   // Never silently let a spoken claim override the worker's own passbook evidence.
   const claimed=Number(state.document?.amount||0);
-  const conflict=passbookResult&&((state.phase===PHASES.AMOUNT&&intent.kind==='amount'&&passbookResult.verdict==='NOT_FOUND'&&(intent.amount===-1||intent.amount>=claimed*0.5))
-    ||(state.phase===PHASES.SOURCE&&intent.kind==='pf'&&passbookResult.observed?.label==='salary'));
-  if(conflict){pendingConflict={intent,reader,said:text};
-    return say(intent.kind==='pf'?'आपकी पासबुक में वह पेमेंट हर महीने आने वाली सैलरी जैसा दिखता है, उस पर सैलरी लिखा है। क्या आप पक्का कह रहे हैं कि वह PF था? हाँ कहें तो मैं आपकी बात दर्ज करूँगी, और पासबुक से मेल न खाने की बात भी।'
+  const conflict=passbookResult&&((state.phase===PHASES.AMOUNT&&eff.kind==='amount'&&passbookResult.verdict==='NOT_FOUND'&&(eff.amount===-1||eff.amount>=claimed*0.5))
+    ||(state.phase===PHASES.SOURCE&&eff.kind==='pf'&&passbookResult.observed?.label==='salary'));
+  if(conflict){pendingConflict={intent:eff,reader,said:text};
+    return say(eff.kind==='pf'?'आपकी पासबुक में वह पेमेंट हर महीने आने वाली सैलरी जैसा दिखता है, उस पर सैलरी लिखा है। क्या आप पक्का कह रहे हैं कि वह PF था? हाँ कहें तो मैं आपकी बात दर्ज करूँगी, और पासबुक से मेल न खाने की बात भी।'
       :'आपकी पासबुक में सेटलमेंट के बाद ऐसी कोई रकम नहीं दिखी। क्या यह पैसा किसी दूसरे खाते में आया? हाँ कहें तो मैं आपकी बात दर्ज करूँगी, और पासबुक से मेल न खाने की बात भी।');}
   const r=stepSession(state,text,{intent,reader});
   apply(r);
@@ -278,9 +279,11 @@ function apply(r){
   if(r.reply&&state.reader?.mode==='evidence')r={...r,reply:r.reply.replace('आपके अनुसार','पासबुक और आपकी पुष्टि के अनुसार')};
   if(!r.reply){setMode('idle');return;}
   const action=state.receipts.at(-1)?.action;
-  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase){const c0=newCase(state,{now:todayISO(),diagnosis:currentDiagnosis()});activeCase=store.save(passbookResult?withPassbook(c0,passbookResult):c0);}else activeCase=store.save({...activeCase,draft:state.draft});renderCase();
+  if(action==='DRAFT_CREATED'&&state.draft){if(!activeCase){const c0=newCase(state,{now:todayISO(),diagnosis:currentDiagnosis()});activeCase=store.save(passbookResult?withPassbook(c0,passbookResult):c0);}else activeCase=store.save(syncCase(activeCase,state));renderCase();
     diag={step:'bank',bank:null,bankText:'',nameA:'',nameB:'',returned:diag.returned||null};renderChips();
     return say('आपका संदेश तैयार है, नीचे देख सकते हैं। सुनना हो तो “सुनाओ” कहिए। भेजने से पहले दो छोटी जाँच, ताकि पैसा फिर न अटके: आपका खाता किस बैंक में है?');}
+  // A later correction supersedes what the open case says (and its draft), so a stale message is never shared.
+  if(activeCase&&!helperMode&&(JSON.stringify(before.worker)!==JSON.stringify(state.worker)||before.draft!==state.draft)){activeCase=store.save(syncCase(activeCase,state));renderCase();}
   say(r.reply);
 }
 
@@ -309,7 +312,7 @@ function renderLens(){
     const mk=(name,val,cls)=>{const d=document.createElement('div');d.className=`reader ${cls}`;const b=document.createElement('b');b.textContent=name;const s=document.createElement('span');s.textContent=val;d.append(b,s);return d;};
     const ok=rd.agreed!==false;
     els.readers.append(mk('Rules reader',rd.rulesKind||'—',ok?'ok':'clash'));
-    els.readers.append(mk('Sarvam-105B',rd.llmKind?`${rd.llmKind} · ${Math.round((rd.confidence||0)*100)}%`:'offline',rd.llmKind?(ok?'ok':'clash'):''));
+    els.readers.append(mk('Sarvam-105B',rd.llmKind?`${rd.llmKind} · self-rated ${Math.round((rd.confidence||0)*100)}% (shown, never used to decide)`:'offline',rd.llmKind?(ok?'ok':'clash'):''));
     const v=document.createElement('div');v.className=`verdict ${ok?'ok':'clash'}`;v.textContent=ok?`✓ ${rd.why||'committed'}`:`⚠ ${rd.why}: Shesh asked again instead of guessing`;els.readers.appendChild(v);
   }
   if(!lensMem)return;
@@ -335,7 +338,7 @@ function renderTrace(){
   for(const r of state.receipts.slice(-10).reverse()){const d=document.createElement('div');d.className='row';const b=document.createElement('b');b.textContent=r.action;d.append(b,document.createTextNode(` · ${r.reason}`));els.trace.appendChild(d);}
   const rd=state.reader;if(rd?.gloss){const d=document.createElement('div');d.className='row';d.textContent=`last heard (Sarvam gloss): “${rd.gloss}”`;els.trace.prepend(d);}
 }
-const CHIPS={welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just talk','__talk']],evidence:[['हाँ, सही है','haan'],['नहीं, गलत है','nahi']],problem:[['Complaint close… paise nahi aaye','Complaint close ho gayi, par mere paise nahi aaye']],
+const CHIPS={full_confirm:[['हाँ, पूरे आ गए','haan'],['नहीं, पूरे नहीं','nahi']],welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just talk','__talk']],evidence:[['हाँ, सही है','haan'],['नहीं, गलत है','nahi']],problem:[['Complaint close… paise nahi aaye','Complaint close ho gayi, par mere paise nahi aaye']],
   problem_confirm:[['हाँ','haan'],['Ruko, kal ek payment aaya…','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi']],
   source:[['📷 Sample passbook','__passbook'],['PF ka tha','haan EPFO likha tha'],['Salary thi','nahi, salary thi'],['Pata nahi','pata nahi']],amount:[['पूरे आए','poore aa gaye'],['दस हज़ार','das hazaar'],['पता नहीं','pata nahi']],
   consent:[['हाँ, बनाओ','haan bana do'],['नहीं','nahi']],review:[['English में','English mein'],['छोटा करो','short karo'],['दोबारा सुनाओ','dobara sunao']],summary:[]};
@@ -447,8 +450,14 @@ async function voiceNote(){
     toast('Voice note saved. Forward it on WhatsApp to someone without a smartphone.');}catch{toast('Could not make the voice note.');}
 }
 function showRti(){const t=$('#rtiText');t.value=rtiDraft(activeCase);t.classList.remove('hidden');t.scrollIntoView({behavior:'smooth',block:'nearest'});}
+let shareArmed=0;
 async function shareCase(){
-  if(!activeCase)return;const url=shareLink(activeCase,location.origin);
+  if(!activeCase)return;
+  // Informed consent: say exactly what the link reveals, then share on the second tap.
+  if(Date.now()-shareArmed>20000){shareArmed=Date.now();const f=sharedFields(activeCase);
+    toast(`Anyone with this link can read: ${f.join(', ')}. No names. Tap “Share with a helper” again to share.`);
+    return say('इस लिंक को जिसके पास भी भेजेंगे, वह रकम, तारीखें और शिकायत का संदेश पढ़ सकेगा। नाम नहीं जाएँगे। भेजना हो तो फिर से दबाइए।');}
+  shareArmed=0;const url=shareLink(activeCase,location.origin);
   const text=`Shesh case ${activeCase.id}: PF shows Settled but money not received. Next step: ${nextStep(activeCase)?.title||'done'}.`;
   try{if(navigator.share){await navigator.share({title:'Shesh case',text,url});return;}}catch{}
   try{await navigator.clipboard.writeText(url);}catch{}
@@ -462,7 +471,7 @@ function claimForMatch(){const d=state.document;if(d?.amount&&d?.settledDate)ret
 function renderPassbook(r){
   const out=$('#passbookOut');out.replaceChildren();$('#passbookPanel').classList.add('ready');
   const [cls,title]=VERDICT_UI[r.verdict]||['unsure',r.verdict];
-  const v=document.createElement('div');v.className=`pb-verdict ${cls}`;const b=document.createElement('b');b.textContent=`${title}${r.confidence?` · ${Math.round(r.confidence*100)}%`:''}`;const p=document.createElement('p');p.textContent=r.explainEn;v.append(b,p);out.appendChild(v);
+  const v=document.createElement('div');v.className=`pb-verdict ${cls}`;const b=document.createElement('b');b.textContent=`${title}`;const p=document.createElement('p');p.textContent=r.explainEn;v.append(b,p);out.appendChild(v);
   if(r.observed){const o=document.createElement('div');o.className='pb-verdict unsure';o.innerHTML='<b>The payment you noticed</b>';const q=document.createElement('p');q.textContent=`₹${r.observed.credit.toLocaleString('en-IN')} on ${r.observed.date}: ${r.observed.label==='salary'?'looks like salary':r.observed.label==='pf'?'looks like your PF':'unclear'} (${r.observed.reasons.join('; ')})`;o.appendChild(q);out.appendChild(o);}
   const cov=document.createElement('div');cov.className='pb-cov';cov.textContent=`Passbook covers ${r.coverage?.from||'?'} → ${r.coverage?.to||'?'} · claim ₹${Number(r.claim.amount).toLocaleString('en-IN')} settled ${r.claim.settledDate}`;out.appendChild(cov);
   const t=document.createElement('table');t.className='pb-table';

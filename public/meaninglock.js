@@ -4,7 +4,7 @@
  */
 import { DEMO_DATE, DEMO_EVIDENCE, rupees, spokenDate } from './fixture.js';
 import { HI_0_99 } from './speech-text.js';
-export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
+export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',FULL_CONFIRM:'full_confirm',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
 const has = (s, re)=>re.test(String(s||'').normalize('NFKC'));
 const norm = s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[।!?.,:;]+/g,' ').replace(/\s+/g,' ').trim();
 const yes = s=>has(norm(s),/(?:^|\s)(?:haan|han|ha|yes|yeah|yep|ji|जी|हाँ|हां|सही|ठीक|theek|bilkul|बिल्कुल)(?:\s|$)/i);
@@ -126,7 +126,7 @@ const draftConsentReply='क्या भुगतान की तारीख,
 export function newSession(){
  return {sessionDate:DEMO_DATE,phase:PHASES.WELCOME,document:null,documentConfirmed:false,evidenceEdits:[],events:[],receipts:[],attempts:{},
    worker:{nonreceipt:'unknown',paymentObserved:'unknown',paymentDate:'unknown',origin:'unknown',amountReceived:'unknown',draftConsented:false},
-   draft:null,draftLanguage:'hi',draftShort:false,lastReply:'',final:'none',welcomeSeen:false,unknowns:[]};
+   draft:null,draftLanguage:'hi',draftShort:false,lastReply:'',final:'none',welcomeSeen:false,unknowns:[],pending:null};
 }
 export function getCards(state){
  const cards=[];
@@ -207,6 +207,16 @@ export function stepSession(state,raw,opts={}){
  s.reader=opts.reader||{mode:'rules',agreed:true};
  const source=raw?.source||'citizen_voice';
  const reply=(value,action,reason,options={})=>{s.lastReply=value;return result(s,value,{action,reason,...options});};
+ // ProofChain: a consequential reading that only the language model supports is read back before it is committed.
+ if(s.pending){
+   const pend=s.pending;s.pending=null;
+   if(intent.kind==='yes'){evt(s,'reading_confirmed',{kind:pend.intent.kind},source);return stepSession(s,raw,{intent:pend.intent,reader:{...(opts.reader||{}),mode:'confirmed',agreed:true,why:'worker confirmed the read-back'}});}
+   if(intent.kind==='no'||intent.kind==='ambiguous_no'){evt(s,'reading_rejected',{kind:pend.intent.kind},source);return reply(`ठीक है, वह नहीं मानूँगी। ${pend.question||''}`.trim(),'ASK_AGAIN','READBACK_REJECTED');}
+ }
+ if(intent.kind==='confirm_reading'){
+   s.pending={intent:intent.proposed,question:s.lastReply||''};
+   return reply(`मैंने यह समझा: ${readbackText(intent.proposed,s)}। सही है?`,'CONFIRM_MODEL_READING','SINGLE_READER_NEEDS_CONFIRMATION',{blocked:['A reading supported only by the language model is not committed without the worker']});
+ }
  if(intent.kind==='empty')return reply('आवाज़ या शब्द नहीं मिले। एक बार फिर बोलिए।','RETRY','EMPTY_INPUT');
  if(intent.kind==='stop')return reply('ठीक है, रुक गई। आपकी जानकारी यहीं है; आप चाहें तो बाद में जारी रख सकते हैं।','STOP','USER_STOP');
  if(intent.kind==='repeat')return result(s,s.lastReply||'मैं सुन रही हूँ।',{action:'REPEAT',reason:'USER_REQUEST'});
@@ -290,13 +300,21 @@ export function stepSession(state,raw,opts={}){
      evt(s,'payment_amount',{amount:am,status:'citizen_report'},source);
      s.worker.amountReceived=am;
      const claimed=Number(s.document?.amount||48500);
-     if(am===claimed){s.phase=PHASES.SUMMARY;s.final='reported_full';return reply(`आपने पूरे ${rupees(am)} PF पेमेंट मिलने की बात कही है। यह आपकी पुष्टि है, बैंक की स्वतंत्र जाँच नहीं। गैर-भुगतान की शिकायत नहीं बनाऊँगी।`,'SUMMARY','REPORTED_FULL_CREDIT_AVOIDS_FALSE_COMPLAINT',{blocked:['False complaint blocked: do not draft nonpayment complaint after reported full receipt']});}
+     // Closing the case is consequential (a dropped "nahi" would end a real complaint), so it is read back first.
+     if(am===claimed){s.phase=PHASES.FULL_CONFIRM;return reply(`आपने कहा पूरे ${rupees(am)} PF के आ गए। तब मैं कोई शिकायत नहीं बनाऊँगी। क्या यह सही है?`,'CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
      s.phase=PHASES.CONSENT;
      return reply(am<claimed?`आपने ${rupees(am)} PF पेमेंट बताया, जबकि क्लेम ${rupees(claimed)} है। बाकी राशि स्पष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?`:`आपने ${rupees(am)} बताया, जो क्लेम की राशि से अलग है। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','PARTIAL_OR_MISMATCHED_AMOUNT_ISSUE_OPEN');
    }
    if(intent.kind==='unknown'){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('राशि स्पष्ट नहीं है। मामला खुला रहेगा। क्या रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','UNKNOWN_AMOUNT_ISSUE_OPEN');}
    if(attempts(s,'amount')>=2){s.phase=PHASES.CONSENT;return reply('राशि UNKNOWN रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
    return reply('कितनी रकम मिली? जैसे “दस हज़ार”, “पूरे पैसे”, या “पता नहीं”।','ASK_AMOUNT','AMOUNT_NEEDED');
+ }
+ if(s.phase===PHASES.FULL_CONFIRM){
+   const am=s.worker.amountReceived;
+   if(intent.kind==='yes'){evt(s,'full_receipt_confirmed',{amount:am},source);s.phase=PHASES.SUMMARY;s.final='reported_full';return reply(`ठीक है: आपने पूरे ${rupees(am)} PF पेमेंट मिलने की पुष्टि की। यह आपकी पुष्टि है, बैंक की स्वतंत्र जाँच नहीं। गैर-भुगतान की शिकायत नहीं बनाऊँगी।`,'SUMMARY','REPORTED_FULL_CREDIT_AVOIDS_FALSE_COMPLAINT',{blocked:['False complaint blocked: do not draft nonpayment complaint after reported full receipt']});}
+   if(intent.kind==='no'||intent.kind==='ambiguous_no'||intent.kind==='nonreceipt'){s.worker.amountReceived='unknown';s.phase=PHASES.AMOUNT;return reply('ठीक है। तो कितनी रकम आई? जैसे “दस हज़ार”, “कुछ नहीं”, या “पता नहीं”।','ASK_AMOUNT','FULL_RECEIPT_REJECTED');}
+   if(attempts(s,'full')>=2){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('यह पक्का नहीं हुआ, इसलिए मामला खुला रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
+   return reply(`क्या पूरे ${rupees(Number(s.document?.amount||48500))} आ गए? हाँ या नहीं।`,'CONFIRM_FULL_RECEIPT','REPEAT_CONFIRMATION');
  }
  if(s.phase===PHASES.CONSENT){
    if(intent.kind==='yes'||intent.kind==='draft_request'){
@@ -326,7 +344,7 @@ export function explainState(state){
 function dayBefore(iso){const d=new Date(`${iso}T00:00:00Z`);if(Number.isNaN(d.getTime()))return 'unknown';d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
 
 // Every intent the gate understands. A language model may only propose one of these.
-export const INTENT_KINDS=Object.freeze(['empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','unrecognized']);
+export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','unrecognized']);
 const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft']);
 const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);
 
@@ -371,16 +389,76 @@ export function reconcileIntent(rules,llm){
   return conf>=0.75?{intent:llm,reader:{...base,agreed:true,why:'model reading preferred'}}:{intent:rules,reader:{...base,agreed:true,why:'rules reading preferred'}};
 }
 
+/* MeaningLock v2: action agreement instead of confidence thresholds.
+   The model proposes; only this code authorizes. Every plausible reading (rules, model, and the model's own rivals
+   with likelihood >= 0.25) is run through the state machine on a copy of the state. A reading is committed only if
+   every reading leads to the same outcome. Otherwise Shesh asks: preferably the read-back of one reading, which settles
+   it directly. Model confidence is shown, never used to authorize. "Unrecognized" is an abstention, not a vote. */
+const ABSTAIN=new Set(['unrecognized','empty']);
+const READBACK=new Set(['payment_observed','correct_origin','correct_nonreceipt','pf','salary','amount']);
+const CONFIRMING=new Set(['CONFIRM_CRITICAL_NEGATION','CONFIRM_FULL_RECEIPT','CONFIRM_MODEL_READING','CONFIRM_DOCUMENT']);
+function outcome(state,raw,intent){const r=stepSession(state,raw,{intent});const s=r.state;
+  return {action:r.receipt.action,sig:JSON.stringify([s.phase,r.receipt.action,s.worker,s.final,!!s.draft,s.pending?.intent?.kind||null])};}
+export function lockIntent(state,raw,llm){
+  const rules=classifyUtterance(String(raw||''),state.phase);
+  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind)||llm.kind==='confirm_reading')return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (Sarvam offline)'}};
+  const readings=(Array.isArray(llm.readings)?llm.readings:[]).filter(r=>r&&INTENT_KINDS.includes(r.kind)&&r.kind!=='confirm_reading');
+  const base={mode:'dual',model:llm.model||'sarvam-105b',llmKind:llm.kind,rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings,gloss:llm.gloss||''};
+  if(COMMANDS.has(rules.kind)){
+    if(CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`a command word, but the sentence reads as ${llm.kind}: asked again`}};
+    return {intent:rules,reader:{...base,agreed:true,why:'explicit command (not consequential)'}};
+  }
+  const H=[];
+  if(!ABSTAIN.has(rules.kind))H.push({src:'rules',intent:rules});
+  if(!ABSTAIN.has(llm.kind)&&!COMMANDS.has(llm.kind))H.push({src:'model',intent:llm.kind===rules.kind?{...llm,...rules}:{kind:llm.kind,amount:llm.amount,origin:llm.origin,date:llm.date}});
+  for(const r of readings)if(r.kind!==llm.kind&&r.kind!==rules.kind&&Number(r.likelihood??0)>=0.25&&!ABSTAIN.has(r.kind)&&!COMMANDS.has(r.kind))H.push({src:'model rival',intent:{kind:r.kind,amount:r.kind==='amount'?llm.amount:undefined}});
+  if(!H.length)return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'neither reader understood'}};
+  // Two readings of an amount must hear the same number.
+  if(rules.kind==='amount'&&llm.kind==='amount'&&typeof rules.amount==='number'&&typeof llm.amount==='number'&&rules.amount!==llm.amount&&rules.amount!==-1&&llm.amount!==-1)
+    return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'readers heard different amounts'}};
+  const outs=H.map(h=>({...h,...outcome(state,raw,h.intent)}));
+  const sigs=[...new Set(outs.map(o=>o.sig))];
+  const support=outs.map(o=>`${o.src}: ${o.intent.kind} → ${o.action}`).join(' · ');
+  if(sigs.length>1){
+    // Prefer a read-back only if it is non-destructive: a correction (correct_*) clears earlier answers, so it is just asked about.
+    const confirms=outs.filter(o=>CONFIRMING.has(o.action)&&!String(o.intent.kind).startsWith('correct_'));
+    if(confirms.length&&new Set(confirms.map(o=>o.sig)).size===1)return {intent:confirms[0].intent,reader:{...base,agreed:false,why:`readings differ, so Shesh reads one back to confirm (${support})`}};
+    return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`readings lead to different actions, so Shesh asks (${support})`}};
+  }
+  const chosen=(outs.find(o=>o.src==='model'&&rules.kind===llm.kind)||outs[0]).intent;
+  const onlyModel=ABSTAIN.has(rules.kind)&&!state.pending;
+  const consentLike=state.phase===PHASES.CONSENT&&(chosen.kind==='yes'||chosen.kind==='draft_request');
+  if(onlyModel&&(READBACK.has(chosen.kind)||consentLike)&&(!CONFIRMING.has(outs[0].action)||String(chosen.kind).startsWith('correct_')))
+    return {intent:{kind:'confirm_reading',proposed:chosen},reader:{...base,agreed:true,why:'only the model understood this, so Shesh reads it back before committing'}};
+  return {intent:chosen,reader:{...base,agreed:true,why:H.length>1?`every reading leads to the same action (${support})`:`${outs[0].src} reading (${support})`}};
+}
+function readbackText(intent,s){
+  if(intent.kind==='pf'||(intent.kind==='correct_origin'&&intent.origin==='pf'))return 'वह पेमेंट PF का था';
+  if(intent.kind==='salary'||(intent.kind==='correct_origin'&&intent.origin==='salary'))return 'वह पेमेंट सैलरी थी';
+  if(intent.kind==='amount')return intent.amount===-1?`पूरे ${rupees(Number(s.document?.amount||48500))} आए`:`${rupees(Number(intent.amount))} आए`;
+  if(intent.kind==='payment_observed')return 'आपके खाते में कोई पेमेंट आया था';
+  if(intent.kind==='yes'||intent.kind==='draft_request')return 'आप चाहते हैं कि मैं शिकायत का संदेश बनाऊँ';
+  if(intent.kind==='correct_nonreceipt')return 'आप अपनी पिछली बात बदलकर कह रहे हैं कि पैसा नहीं आया';
+  return 'आपने अपनी बात बदली है';
+}
+
+const CLAIM_STATUSES=['Settled But Returned','Settled','Rejected','Returned','Pending at Field Office','Under Process','In Process','Pending','Approved','Claim Received'];
+const GRIEVANCE_STATUSES=['Disposed','Closed','Resolved','Reopened','Under Process','Pending'];
+export function knownStatus(v,list){const t=String(v||'').replace(/\s+/g,' ').trim().toLowerCase();if(!t)return 'unclear';
+  const hit=list.find(k=>t===k.toLowerCase())||(t.length<=40?list.find(k=>t.startsWith(k.toLowerCase())):null);return hit||'unclear';}
+
 // A document read from the worker's own screenshot. Fields are proposals until the worker confirms them.
 export function startFromDocument(state,doc){
   const s=structuredClone(state);
   const amount=Number(doc?.amount);
   if(!Number.isFinite(amount)||amount<=0)return result(s,'स्क्रीनशॉट से रकम साफ नहीं पढ़ी गई। कृपया रकम बोलकर बताइए या फ़ील्ड में लिखिए।',{action:'EDIT_EVIDENCE',reason:'UNREADABLE_DOCUMENT'});
   const iso=v=>/^\d{4}-\d{2}-\d{2}$/.test(String(v||''))?String(v):'';
-  s.document={id:'doc-screenshot-001',fictional:!!doc.fictional,claimId:String(doc.claimId||'').slice(0,40),amount,settledDate:iso(doc.settledDate),disposedDate:iso(doc.disposedDate),status:String(doc.status||'Settled').slice(0,40),grievanceStatus:String(doc.grievanceStatus||'').slice(0,40),source:'screenshot_read'};
+  // Text read from an image is untrusted: only known status words are kept and spoken; anything else becomes 'unclear'.
+  s.document={id:'doc-screenshot-001',fictional:!!doc.fictional,claimId:/^[A-Z0-9][A-Z0-9\/-]{3,39}$/i.test(String(doc.claimId||''))?String(doc.claimId):'',amount,settledDate:iso(doc.settledDate),disposedDate:iso(doc.disposedDate),status:knownStatus(doc.status,CLAIM_STATUSES),grievanceStatus:doc.grievanceStatus?knownStatus(doc.grievanceStatus,GRIEVANCE_STATUSES):'',source:'screenshot_read'};
   s.phase=PHASES.EVIDENCE;
   const when=s.document.settledDate?` ${spokenDate(s.document.settledDate)} को`:'';
   const closed=s.document.disposedDate?` शिकायत ${spokenDate(s.document.disposedDate)} को बंद हुई।`:'';
-  const reply=`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ‘${s.document.status}’ दिख रहा है।${closed} सही पढ़ा?`;
+  const st=s.document.status==='unclear'?'की स्थिति साफ नहीं पढ़ी गई':`‘${s.document.status}’ दिख रहा है`;
+  const reply=`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ${st}।${closed} सही पढ़ा?`;
   s.lastReply=reply;return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'SCREENSHOT_FIELDS_NEED_CONFIRMATION'});
 }

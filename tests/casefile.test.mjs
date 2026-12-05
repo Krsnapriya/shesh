@@ -93,3 +93,25 @@ test('a returned payment puts "fix bank details and re-claim" first on the ladde
   const c = withDiagnosis(newCase(draftedState()), { returned: { returned: true, date: '2019-04-18' } });
   assert.equal(c.ladder[0].id, 'returned'); assert.match(c.ladder[0].what, /not lost/);
 });
+
+test('helper link is minimised: no names, only the last 4 UTR digits', async () => {
+  const { withDiagnosis, sharedFields } = await import('../public/casefile.js');
+  let c = withDiagnosis(newCase(draftedState()), { name: { verdict: 'likely', score: 0.8, a: 'Ramesh Kumar Yadav', b: 'R. K. Yadav' } });
+  c = addUtr(c, 'N326261234567890');
+  const url = shareLink(c, 'https://shesh.example');
+  const raw = Buffer.from(url.split('#case=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+  assert.doesNotMatch(raw, /Ramesh|Yadav|N32626123456/); assert.match(raw, /…7890/);
+  assert.equal(readShared(new URL(url).hash).diagnosis.name.verdict, 'likely');
+  assert.ok(sharedFields(c).some(x => /UTR/.test(x)));
+});
+
+test('a correction after the case opened supersedes its summary and stale draft', async () => {
+  const { syncCase } = await import('../public/casefile.js');
+  const m = await import('../public/meaninglock.js');
+  const st = draftedState(); const c = newCase(st);
+  const corrected = m.stepSession(st, 'nahi nahi, salary thi', { intent: { kind: 'correct_origin', origin: 'salary' } }).state;
+  const n = syncCase(c, corrected);
+  assert.equal(n.summary.origin, 'salary'); assert.equal(n.draft, ''); assert.equal(n.draftStale, true);
+  assert.doesNotMatch(new URL(shareLink(n, 'https://x.y')).hash, /draft%22:%22[^%]/);
+  assert.equal(syncCase(c, st), c, 'no change → same object');
+});

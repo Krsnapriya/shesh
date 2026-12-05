@@ -78,3 +78,13 @@ Shesh already has a gate on what it *hears* (two independent readers). The outpu
 - **Evidence beats a claim:** if the worker says "poora paisa aa gaya" while their passbook shows no matching credit, or "PF tha" about a credit the passbook marks as monthly salary, Shesh points out the conflict. If the worker insists, it records their statement and notes in the case that it contradicts the passbook. It never silently overrides evidence.
 
 **Limit:** the gate checks facts (numbers, dates, IDs), not meaning. Live, Mayura once rendered "EPFO sent it" in Telugu as roughly "I sent the payment through EPFO", and an English subtitle turned "your bank merged into Canara Bank" into "you have successfully enrolled with Canara Bank". The amounts stayed right in both. Checking meaning for the key verdict sentences, with native-speaker review of a fixed set of verdict phrases, is the next step.
+
+## 6. Adversarial Breaker: the model proposes, code decides
+
+Full results: [BREAKER.md](BREAKER.md). Policy: [ACTION_POLICY.md](ACTION_POLICY.md).
+
+The gate no longer uses model confidence to decide anything. Every plausible reading is run through the state machine, and Shesh acts only when all of them lead to the same action. A consequential reading that only the model understood is read back first, and closing a case is read back.
+
+- **Hand-built attack suite (245 cases; mocked model, simulated truthful worker):** 28 invariant violations on the previous code (`fd334f5`) → **1** now. The remaining one is published as a known limit: speech recognition turning "nahi" into "haan" at the consent question creates an on-screen draft (nothing is sent).
+- **Random model outputs (2,000 per seed; any kind, any confidence, any rival readings):** 8 violations across 3 seeds before → **0** after; tasks completed 99.2% → 99.6%; cost ≈ 0.18 extra turns.
+- **Limits:** this tests Shesh's policy, not Sarvam's accuracy; the hand-built suite was written by the same team after the first fixes. Runs in CI (`npm run breaker`) and live at `/breaker.html`.

@@ -32,6 +32,7 @@ YouTube accepts the `.webm` from the recorder. Optional: `tools/finish-video.sh 
 | 1:00 | **Sample passbook**: "So Shesh reads the passbook." | ₹18,200 = salary (monthly pattern), no PF after settlement |
 | 1:25 | **Two-ledger sample**: "Now the EPFO passbook too." | PF ₹31,200 ✓ arrived · Pension ₹17,300 ✕ not in account; spoken verdict |
 | 1:55 | "We tried to break it": the adversarial slide (look-alike credits made it say "found" 82% of the time; now it says "confirm with your bank") | Honest failure + fix |
+| 2:00 | **Judge challenge** at `/breaker.html`: "You are the AI. Lie as confidently as you like." Juror sets the model to 0.99 "payment came" against "paise nahi aaye" → Shesh asks instead. Then Run: 2,245 attacks in under a second, 1 known limit shown openly | Model proposes, code decides |
 | 2:10 | **"Try to make it lie"**: say "poora paisa aa gaya" after the passbook showed nothing | Shesh questions it against the passbook; insisting is recorded as a contradiction |
 | 2:25 | **Hand a juror the mic**: "Say anything about your PF, in any language." | Shesh replies in their language |
 | 2:45 | Case ladder: who reads it, when to move up; helper link | Close |

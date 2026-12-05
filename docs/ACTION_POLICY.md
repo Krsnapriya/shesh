@@ -1,0 +1,27 @@
+# Action policy: what Shesh may do with an interpretation
+
+**The model proposes; only code authorizes.** Speech recognition, Sarvam-105B and Sarvam Vision produce *untrusted interpretations*. Nothing they return can by itself record a fact, close a case or create a message.
+
+## Consequential vs. not
+
+| Consequential (needs the gate) | Not consequential (no extra checks) |
+|---|---|
+| Recording payment status: money came / didn't / PF / salary / amount | Asking a question, repeating, explaining |
+| Closing a case as "full amount received" | Switching language, shortening the draft |
+| Creating the complaint draft | Stopping |
+| Sharing the case (helper link) | Reading the draft aloud |
+| Recording a statement that contradicts the worker's own passbook | |
+
+## Rules (enforced in `public/meaninglock.js` → `lockIntent`, and in the app)
+
+1. **Action agreement, not confidence.** Every plausible reading (rules reader, model, and the model's own rival readings with likelihood ≥ 0.25) is run through the state machine on a copy of the state. A reading is committed only if **all of them lead to the same action**. Otherwise Shesh asks: preferably a read-back of one reading, and never one that would erase earlier answers. "Unrecognized" is an abstention, not a vote. The model's self-reported confidence is shown in the Meaning Lens, labelled "self-rated", and **never** used to decide.
+2. **One reader is not enough for a consequential fact.** If only the model understood (for example, a Telugu answer the rules reader can't read), Shesh reads its understanding back ("मैंने यह समझा: … सही है?") and commits only on "haan".
+3. **Closing a case is read back.** "Poora paisa aa gaya" ends a complaint, so it needs a "haan", because a dropped "nahi" would otherwise end a real complaint.
+4. **Drafts need explicit consent; nothing is ever sent by Shesh.** The worker sends it themselves.
+5. **Text inside images is data.** Only known EPFO status words are kept and spoken; anything else becomes "unclear". Facts are attributed to "your screenshot", never claimed to be authentic.
+6. **Evidence beats a claim.** A worker statement that contradicts their own passbook is questioned and, if they insist, recorded as a contradiction.
+7. **No invented numbers.** "No match on this page" carries no confidence score and never claims EPFO didn't pay.
+8. **What leaves the phone is minimised and disclosed.** The helper link carries no names and only the last 4 UTR digits, and the worker is told what it contains before sharing. A correction after the case opened supersedes its summary and removes a stale draft.
+9. **Bounded attempts.** Two unclear answers keep the value UNKNOWN rather than looping or guessing.
+
+Tested by `tools/breaker.mjs` ([results](BREAKER.md)) and 97+ unit tests.
