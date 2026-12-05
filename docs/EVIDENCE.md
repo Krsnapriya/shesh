@@ -6,40 +6,49 @@ What we measured, how, and what it does **not** show. Raw sources stay outside t
 
 **Source:** first-level comments on two public advice pages about "PF claim settled but not credited" (hrcabin.com, basunivesh.com), Dec 2017 – Mar 2026. Both sites' robots.txt permit crawling; two pages were fetched once. Site-author replies were excluded. Names, phone numbers, UANs, emails, account numbers and sign-offs were removed before analysis. The corpus is kept locally and is not published.
 
-**Coding:** transparent keyword rules (`code_corpus.py`), then a human spot-check of 40 random posts to measure agreement *(pending; numbers below are preliminary)*.
+**Coding:** transparent keyword rules ([`tools/corpus/code_corpus.py`](../tools/corpus/code_corpus.py); data stays local), then a human spot-check of 40 random posts to measure agreement *(pending; numbers below are preliminary)*.
 
-| Code (keyword rules) | Posts | Share |
+Base: the **352 posts (33.5% of 1,052)** that say the claim was settled or sent but the money did not arrive.
+
+| Cause mentioned by the worker (keyword rules) | Posts | Share of 352 |
 |---|---|---|
-| "Settled / sent" but **not received** | 352 | 33.5% |
-| **Partial amount** (only part arrived, pension/EPS, TDS) | 140 | 13.3% |
-| **Bounced / returned / reversed** | 67 | 6.4% |
-| **Bank / IFSC / merged or closed account** | 65 | 6.2% |
-| Grievance closed with no real answer | 17 | 1.6% |
-| Name / KYC mismatch | 10 | 1.0% |
-| **Any root cause Shesh detects** | 246 | 23.4% |
+| Bank / IFSC / merged or closed account | 27 | 7.7% |
+| Bounced / returned / reversed | 11 | 3.1% |
+| Grievance closed with no real answer | 9 | 2.6% |
+| Name / KYC mismatch | 2 | 0.6% |
+| Partial amount / unidentified credit | 2 | 0.6% |
+| **Any cause Shesh checks** | **40** | **11.4%** |
+| **No cause given at all** | **312** | **88.6%** |
 
-**Limits:** forum writers skew literate and English-typing (only ~2% Hinglish), so this under-represents the voice-first users Shesh is for. Keyword rules miss paraphrases, so the shares are lower bounds.
+The finding is the last row: nearly 9 in 10 workers in this situation cannot say *why* their money is stuck. Finding the cause from the worker's own passbook, bank and name is what Shesh does.
+
+**Limits:** forum writers skew literate and English-typing (about 2% Hinglish), so this under-represents Shesh's voice-first users. Keyword rules miss paraphrases, so cause shares are lower bounds.
 
 ## 2. Scale (government sources)
 
 - EPFO settled **8.31 crore** claims in FY 2025-26 and **5.08 crore (₹2.06 lakh crore)** in FY 2024-25 (Ministry of Labour / EPFO press releases).
 - **16,01,202** grievances on EPFiGMS and **1,74,328** on CPGRAMS in FY 2024-25 (PIB).
-- About **174 lakh of ~796 lakh claims were rejected** in FY 2024-25 (~22%), per EPFO's annual report as reported by Business Today. KYC, name and bank mismatches are among the stated causes, which Shesh checks before filing.
+- About **174 lakh of ~796 lakh claims were rejected** in FY 2024-25 (~22%), per EPFO's annual report as reported by Business Today. An EPFO statement elsewhere cites a 0.21% rejection rate for a narrower category, so we quote the 22% only "as reported". KYC, name and bank mismatches are among the stated causes, which Shesh checks before filing.
 - **₹9,330.56 crore** in inoperative EPF accounts as of 31 Mar 2026 (Lok Sabha reply, as reported by Moneylife); ₹8,505.23 crore across 21.55 lakh accounts in 2023-24 (Lok Sabha reply, as reported by Business Standard).
 
-## 3. PassbookMatch on 4,500 simulated passbooks
+## 3. PassbookMatch: design rules checked under injected noise (simulation, not accuracy)
 
-`node tools/sim-passbook.mjs 1500 <seed>` generates passbooks with known answers: monthly salary, UPI noise, interest credits, exact / TDS / split / partial / bounced / pre-settlement credits, a salary equal to the claim (adversarial), and pages that end too early. Reading noise is injected: 15% unreadable descriptions, 3% misread digits, 5% dates off by a day. **These are simulated, not real accounts.**
+`node tools/sim-passbook.mjs 1500 <seed> [--adversarial]` generates passbooks with known answers. **These are simulated, not real accounts.** We wrote both the generator and the reconciler, so these runs check that the design rules hold. They are not an accuracy claim.
 
-| Seed | False "PF arrived" (dangerous) | False "not found" (dangerous) | PF found when it arrived | Asked instead |
-|---|---|---|---|---|
-| 7 | 0 / 900 | 0 / 600 | 96.3% | 7.2% |
-| 99 | 0 / 900 | 0 / 600 | 96.3% | 7.3% |
-| 2026 | 0 / 900 | 0 / 600 | 96.5% | 6.7% |
+**Standard set** (seed 99): monthly salary, UPI noise, exact / TDS / split / partial / bounced / pre-settlement credits, a salary equal to the claim, pages that end too early. Reading noise: 15% unreadable descriptions, 3% misread digits, 5% dates off by a day.
 
-Design rule behind the zeros: PassbookMatch never says "not found" when anything close to the claim arrived, and never says "found" when the best match also looks like salary or a second credit fits equally well. It asks instead. Both rules are covered by `tests/reconcile.test.mjs`, which also runs the simulation.
+**Adversarial set** (seed 41), built on assumptions the reconciler was not tuned for: the worker left the job (no salary pattern), an employer full-and-final payment near the PF date, an unrelated credit exactly equal to the claim, and two unrelated credits that add up to it.
 
-**Limits:** real passbooks and vision-reading errors may differ from the simulated noise. Real redacted pages are the next step.
+| | Standard | Adversarial |
+|---|---|---|
+| Said "PF arrived" when it did not (dangerous) | 0 / 900 | 0 / 800 |
+| Said "not found" when PF did arrive (dangerous) | 0 / 600 | 0 / 400 |
+| PF confirmed (EPF/EPFO in the description) | 45% of paid | 0% of paid |
+| "Probably PF, confirm the sender with your bank" | 54% of paid | 100% of paid |
+
+**What broke, and the fix:** the first adversarial run reported a look-alike credit (same amount, generic description) as "PF found" in 82% of cases, and two unrelated credits as a split PF payment in 92%. Amount and date alone cannot tell a PF credit from a look-alike. So "found" now requires an EPF/EPFO-type description; otherwise the answer is **LIKELY** with an instruction to confirm the sender with the bank. Shesh never tells a worker their money arrived on circumstantial evidence. The cost is more "confirm with your bank" answers. Both rules are covered by `tests/reconcile.test.mjs`.
+
+**Limits:** how often real EPFO credits carry an identifiable description, and how well vision reads real passbook photos, are unmeasured. Real redacted pages are the next step.
 
 ## 4. Two-reader gate on real complaint wording *(pending human labels)*
 

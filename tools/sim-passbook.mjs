@@ -3,8 +3,9 @@
 // real PF credits, and how often it asks instead. Usage: node tools/sim-passbook.mjs [n=1200] [seed=7]
 import { reconcile } from '../public/reconcile.js';
 
-const N = Number(process.argv[2] || 1200);
-let seed = Number(process.argv[3] || 7);
+const ADV = process.argv.includes('--adversarial');
+const N = Number(process.argv.filter(a => !a.startsWith('--'))[2] || 1200);
+let seed = Number(process.argv.filter(a => !a.startsWith('--'))[3] || 7); const seed0 = seed;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 const pick = a => a[Math.floor(rnd() * a.length)];
 const int = (a, b) => a + Math.floor(rnd() * (b - a + 1));
@@ -18,6 +19,7 @@ const NOISE_CR = ['UPI/FROM FRIEND', 'INT.CR SB', 'UPI/REFUND', 'IMPS/RENT SHARE
 const NOISE_DR = ['UPI/GROCERY', 'UPI/RECHARGE', 'ATM WDL', 'UPI/MEDICAL', 'UPI/ELECTRICITY', 'UPI/SCHOOL FEE'];
 
 function scenario(kind) {
+  if (ADV) return adversarial(kind);
   const S = day('2026-11-10') + int(-40, 40);
   const A = pick([12000, 18500, 26400, 33150, 48500, 61200, 75000, 92800, 1.2e5]);
   const tx = [];
@@ -38,6 +40,26 @@ function scenario(kind) {
   if (kind === 'before_settlement') { tx.push({ date: S - int(3, 20), desc: pick(GENERIC), credit: A }); truth = 'NOT_FOUND'; }
   return finish({ S, A, tx, truth, kind });
 }
+// Adversarial cases, built on assumptions the reconciler was NOT tuned for.
+function adversarial(kind) {
+  const S = day('2026-11-10') + int(-40, 40);
+  const A = pick([12000, 18500, 26400, 33150, 48500, 61200, 75000, 92800, 1.2e5]);
+  const tx = [];
+  for (let i = 0; i < int(6, 14); i++) tx.push({ date: S + int(-35, 25), desc: pick(NOISE_DR), debit: int(50, 3000) });
+  for (let i = 0; i < int(0, 3); i++) tx.push({ date: S + int(-35, 25), desc: pick(NOISE_CR), credit: int(50, 9000) });
+  let truth = 'NOT_FOUND';
+  // left the job: no salary at all; PF either arrives (no description) or not
+  if (kind === 'no_salary_paid') { tx.push({ date: S + int(0, 9), desc: '', credit: A }); truth = 'FOUND'; }
+  if (kind === 'no_salary_unpaid') truth = 'NOT_FOUND';
+  // employer full-and-final / gratuity near the PF date with a generic description
+  if (kind === 'fnf_and_pf') { tx.push({ date: S + int(-5, 10), desc: pick(GENERIC), credit: Math.round(A * (0.4 + rnd() * 1.4)) }, { date: S + int(0, 8), desc: '', credit: A }); truth = 'FOUND'; }
+  if (kind === 'fnf_only') { tx.push({ date: S + int(-5, 10), desc: pick(GENERIC), credit: Math.round(A * (0.4 + rnd() * 1.4)) }); truth = 'NOT_FOUND'; }
+  // the hardest: an unrelated credit EXACTLY equal to the claim, no PF (indistinguishable without a description)
+  if (kind === 'lookalike_exact') { tx.push({ date: S + int(0, 8), desc: pick(GENERIC), credit: A }); truth = 'NOT_FOUND'; }
+  // two unrelated generic credits that happen to add up to the claim, no PF
+  if (kind === 'unrelated_sum') { const p = Math.round(A * (0.3 + rnd() * 0.4)); tx.push({ date: S + int(0, 10), desc: pick(GENERIC), credit: p }, { date: S + int(0, 10), desc: pick(GENERIC), credit: A - p }); truth = 'NOT_FOUND'; }
+  return finish({ S, A, tx, truth, kind });
+}
 function finish({ S, A, tx, truth, kind }) {
   // reading noise, as a phone photo + vision model might produce
   const noisy = tx.map(t => {
@@ -52,8 +74,9 @@ function finish({ S, A, tx, truth, kind }) {
   return { claim: { amount: A, settledDate: iso(S) }, transactions: noisy, truth, kind };
 }
 
-const KINDS = ['full', 'full', 'tds', 'split', 'partial', 'bounced', 'bounced', 'salary_equals_claim', 'early_page', 'before_settlement'];
-const FAMILY = v => (['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(v) ? 'FOUND' : v);
+const KINDS = ADV ? ['no_salary_paid', 'no_salary_unpaid', 'fnf_and_pf', 'fnf_only', 'lookalike_exact', 'unrelated_sum']
+  : ['full', 'full', 'tds', 'split', 'partial', 'bounced', 'bounced', 'salary_equals_claim', 'early_page', 'before_settlement'];
+const FAMILY = v => (['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(v) ? 'FOUND' : v === 'LIKELY' ? 'AMBIGUOUS' : v);
 const rows = []; const byKind = {};
 for (let i = 0; i < N; i++) {
   const sc = scenario(KINDS[i % KINDS.length]);
@@ -68,9 +91,10 @@ const paid = rows.filter(r => r.truth === 'FOUND');
 const found = paid.filter(r => r.got === 'FOUND').length;
 const missedAsNotFound = paid.filter(r => r.got === 'NOT_FOUND').length;
 const nf = rows.filter(r => r.truth === 'NOT_FOUND');
-console.log(`SIMULATED passbooks: ${N} (seed ${process.argv[3] || 7})\n`);
+console.log(`SIMULATED passbooks${ADV ? ' (ADVERSARIAL set)' : ''}: ${N} (seed ${seed0})\n`);
 console.log(`False "PF arrived" when it did not (dangerous): ${falsePF}/${notPaid.length} (${(100 * falsePF / notPaid.length).toFixed(1)}%)`);
-console.log(`PF found when it did arrive:                     ${found}/${paid.length} (${(100 * found / paid.length).toFixed(1)}%)`);
+console.log(`PF confirmed when it did arrive:                 ${found}/${paid.length} (${(100 * found / paid.length).toFixed(1)}%)`);
+console.log(`PF arrived and Shesh said "likely / ask the bank": ${paid.filter(r => r.got === 'AMBIGUOUS').length}/${paid.length}`);
 console.log(`PF arrived but reported "not found":             ${missedAsNotFound}/${paid.length} (${(100 * missedAsNotFound / paid.length).toFixed(1)}%)`);
 console.log(`"Not found" correct when nothing arrived:        ${nf.filter(r => r.got === 'NOT_FOUND').length}/${nf.length}`);
 console.log(`Asked instead (ambiguous):                       ${rows.filter(r => r.got === 'AMBIGUOUS').length}/${N}\n`);

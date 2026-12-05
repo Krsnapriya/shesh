@@ -427,7 +427,7 @@ async function shareCase(){
 }
 
 /* ---------- PassbookMatch ---------- */
-const VERDICT_UI={MATCH_FULL:['found','PF found in your passbook'],MATCH_TDS:['found','PF found (after TDS)'],MATCH_SPLIT:['found','PF arrived in parts'],PARTIAL:['unsure','Only part of the PF arrived'],NOT_FOUND:['missing','No PF credit in this passbook'],INSUFFICIENT:['unsure','This page does not cover the settlement'],AMBIGUOUS:['unsure','Two readings fit: ask the bank']};
+const VERDICT_UI={MATCH_FULL:['found','PF found in your passbook'],MATCH_TDS:['found','PF found (after TDS)'],MATCH_SPLIT:['found','PF arrived in parts'],PARTIAL:['unsure','Only part of the PF arrived'],NOT_FOUND:['missing','No PF credit in this passbook'],LIKELY:['unsure','Probably your PF: confirm the sender with your bank'],INSUFFICIENT:['unsure','This page does not cover the settlement'],AMBIGUOUS:['unsure','Two readings fit: ask the bank']};
 function claimForMatch(){const d=state.document;if(d?.amount&&d?.settledDate)return {amount:d.amount,settledDate:d.settledDate};const s=activeCase?.summary;if(s?.claimAmount&&s?.settledDate)return {amount:s.claimAmount,settledDate:s.settledDate};return null;}
 function renderPassbook(r){
   const out=$('#passbookOut');out.replaceChildren();$('#passbookPanel').classList.add('ready');

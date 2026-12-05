@@ -9,6 +9,7 @@
 //   PARTIAL      a PF-labelled credit exists but falls short of the claim
 //   NOT_FOUND    the passbook covers the settlement window and nothing plausible arrived (evidence for the grievance)
 //   INSUFFICIENT the passbook doesn't cover the settlement window
+//   LIKELY       amount and date fit but nothing says EPF/EPFO: probably PF, confirm the sender with the bank
 //   AMBIGUOUS    candidates exist but the evidence can't separate them (Shesh asks instead of guessing)
 // Every credit is also labelled (pf / pf-part / salary / other) with reasons, so the worker's
 // "a payment came yesterday, PF or salary?" can be answered from evidence instead of memory.
@@ -134,6 +135,11 @@ export function reconcile({ claim, transactions, observedDate = null }) {
     verdict = 'AMBIGUOUS'; confidence = 0.5;
     explainEn = rival ? `Two credits fit the claim equally well (${inr(best.credit)} and ${inr(pfCredits[1].credit)}). Ask the bank which one came from EPFO.` : `${inr(best.credit)} on ${best.date} fits the claim, but it also looks like your monthly salary.`;
     explainHi = 'पासबुक में एक से ज़्यादा रकम मेल खाती है। पक्का करने के लिए बैंक से भेजने वाले का नाम पूछना होगा।';
+  } else if (best && (best.fit === 'full' || best.fit?.startsWith('tds')) && !PF_NARR.test(best.desc || '')) {
+    // Amount and date fit, but nothing on the passbook says EPF/EPFO. A look-alike credit is possible, so don't assert it.
+    verdict = 'LIKELY'; confidence = Math.min(0.7, best.pPF);
+    explainEn = `${inr(best.credit)} on ${best.date} is probably your PF (${best.reasons.join(', ')}), but the passbook doesn't say who sent it. Ask your bank for the sender before treating it as PF.`;
+    explainHi = `${hiDate(best.date)} को आए ${inr(best.credit)} शायद आपका PF हैं, पर पासबुक में भेजने वाले का नाम नहीं है। बैंक से पक्का कर लीजिए।`;
   } else if (best && best.fit === 'full') {
     verdict = 'MATCH_FULL'; confidence = best.pPF;
     explainEn = `${inr(best.credit)} on ${best.date} is very likely your PF: ${best.reasons.join(', ')}.`;
@@ -142,6 +148,11 @@ export function reconcile({ claim, transactions, observedDate = null }) {
     verdict = 'MATCH_TDS'; confidence = best.pPF * 0.9;
     explainEn = `${inr(best.credit)} on ${best.date} matches the claim after TDS. Ask EPFO for the TDS certificate (Form 16A).`;
     explainHi = `${inr(best.credit)} टैक्स (TDS) कटने के बाद की रकम से मेल खाता है। EPFO से TDS का ब्योरा माँगिए।`;
+  } else if (split && !split.parts.some(p => PF_NARR.test(p.desc || ''))) {
+    // Unrelated credits can add up to the claim by chance. Without an EPF/EPFO description on any part, only "likely".
+    verdict = 'LIKELY'; confidence = 0.5;
+    explainEn = `${split.parts.map(p => `${inr(p.credit)} (${p.date})`).join(' + ')} add up to ${inr(A)}, which may be your PF paid in parts, but neither says EPFO. Ask your bank who sent them.`;
+    explainHi = `${split.parts.map(p => inr(p.credit)).join(' और ')} मिलकर ${inr(A)} बनते हैं। यह PF हो सकता है, पर भेजने वाले का नाम नहीं है। बैंक से पूछिए।`;
   } else if (split) {
     verdict = 'MATCH_SPLIT'; confidence = 0.75;
     explainEn = `${split.parts.map(p => `${inr(p.credit)} (${p.date})`).join(' + ')} add up to ${inr(A)}: the claim was probably paid in parts.`;
@@ -173,7 +184,7 @@ export function reconcile({ claim, transactions, observedDate = null }) {
   let observed = null;
   if (observedDate) {
     const near = credits.filter(c => Math.abs(daysBetween(observedDate, c.date)) <= 1).sort((a, b) => Math.max(b.pPF, b.pSalary) - Math.max(a.pPF, a.pSalary))[0];
-    if (near) observed = { ...near, proposal: near.label === 'pf' && verdict !== 'AMBIGUOUS' ? 'pf' : near.label === 'salary' ? 'salary' : 'unknown' };
+    if (near) observed = { ...near, proposal: near.label === 'pf' && ['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(verdict) ? 'pf' : near.label === 'salary' ? 'salary' : 'unknown' };
   }
   return { verdict, confidence: Math.round(confidence * 100) / 100, claim: { amount: A, settledDate: S }, coverage, credits, split, best, observed, explainEn, explainHi };
 }

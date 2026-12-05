@@ -25,19 +25,21 @@ test('exact EPFO credit after settlement is found', () => {
   assert.equal(r.verdict, 'MATCH_FULL'); assert.equal(r.best.credit, 48500); assert.equal(r.observed.proposal, 'pf');
 });
 
-test('an exact amount with no description is still found, by amount and date', () => {
+test('an exact amount with no EPF description is only LIKELY (look-alikes exist), never asserted', () => {
   const r = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 48500 }] });
-  assert.equal(r.verdict, 'MATCH_FULL');
+  assert.equal(r.verdict, 'LIKELY'); assert.match(r.explainEn, /Ask your bank/);
 });
 
 test('PF and pension paid separately: two credits add up to the claim', () => {
   const r = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR 1', credit: 35000 }, { date: '2026-11-15', desc: 'NEFT CR 2', credit: 13500 }] });
-  assert.equal(r.verdict, 'MATCH_SPLIT'); assert.equal(r.split.parts.length, 2);
+  assert.equal(r.verdict, 'LIKELY', 'generic credits that sum to the claim are not proof');
+  const r2 = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF', credit: 35000 }, { date: '2026-11-15', desc: 'NEFT CR 2', credit: 13500 }] });
+  assert.equal(r2.verdict, 'MATCH_SPLIT');
 });
 
 test('TDS: only considered above ₹50,000', () => {
   const big = { amount: 80000, settledDate: '2026-11-10' };
-  assert.equal(reconcile({ claim: big, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 72000 }] }).verdict, 'MATCH_TDS');
+  assert.equal(reconcile({ claim: big, transactions: [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF', credit: 72000 }] }).verdict, 'MATCH_TDS');
   // ₹43,650 is 90% of ₹48,500 but TDS can't apply below ₹50,000, so it must not "match".
   assert.notEqual(reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 43650 }] }).verdict, 'MATCH_TDS');
 });
@@ -86,7 +88,7 @@ test('never declares non-payment when something close to the claim arrived', () 
   const p = reconcile({ claim, transactions: [...base, { date: '2026-11-13', desc: 'NEFT CR', credit: 20000 }] });
   assert.equal(p.verdict, 'AMBIGUOUS');
   // a week-late exact credit with no description is still found
-  assert.equal(reconcile({ claim, transactions: [...base, { date: '2026-11-17', desc: '', credit: 48500 }] }).verdict, 'MATCH_FULL');
+  assert.equal(reconcile({ claim, transactions: [...base, { date: '2026-11-17', desc: 'NEFT EPFO', credit: 48500 }] }).verdict, 'MATCH_FULL');
 });
 
 test('simulation: zero false "PF arrived" and zero false "not found" on 1,500 generated passbooks', async () => {
