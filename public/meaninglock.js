@@ -14,7 +14,9 @@ const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तन�
 const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ/i);
 const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha/i);
 const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)/i);
-const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i);
+const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
+  // Hindi often puts the negation AFTER the verb: "पैसा आया नहीं", "paise aaye hi nahi", "paisa mila nahi".
+  ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i);
 const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
 const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b/i);
@@ -212,6 +214,8 @@ export function stepSession(state,raw,opts={}){
    const pend=s.pending;s.pending=null;
    if(intent.kind==='yes'){evt(s,'reading_confirmed',{kind:pend.intent.kind},source);return stepSession(s,raw,{intent:pend.intent,reader:{...(opts.reader||{}),mode:'confirmed',agreed:true,why:'worker confirmed the read-back'}});}
    if(intent.kind==='no'||intent.kind==='ambiguous_no'){evt(s,'reading_rejected',{kind:pend.intent.kind},source);return reply(`ठीक है, वह नहीं मानूँगी। ${pend.question||''}`.trim(),'ASK_AGAIN','READBACK_REJECTED');}
+   // "dobara", language switches and silence keep the read-back armed.
+   if(['repeat','empty','english','hindi','copy','readout','short','edit_draft'].includes(intent.kind))s.pending=pend;
  }
  if(intent.kind==='confirm_reading'){
    s.pending={intent:intent.proposed,question:s.lastReply||''};
@@ -301,7 +305,7 @@ export function stepSession(state,raw,opts={}){
      s.worker.amountReceived=am;
      const claimed=Number(s.document?.amount||48500);
      // Closing the case is consequential (a dropped "nahi" would end a real complaint), so it is read back first.
-     if(am===claimed){s.phase=PHASES.FULL_CONFIRM;return reply(`आपने कहा पूरे ${rupees(am)} PF के आ गए। तब मैं कोई शिकायत नहीं बनाऊँगी। क्या यह सही है?`,'CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
+     if(am===claimed){s.phase=PHASES.FULL_CONFIRM;return reply(`आपने कहा कि PF की पूरी रकम ${rupees(am)} आपके खाते में आ गई। इसलिए मैं शिकायत नहीं बनाऊँगी। क्या यह सही है?`,'CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
      s.phase=PHASES.CONSENT;
      return reply(am<claimed?`आपने ${rupees(am)} PF पेमेंट बताया, जबकि क्लेम ${rupees(claimed)} है। बाकी राशि स्पष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?`:`आपने ${rupees(am)} बताया, जो क्लेम की राशि से अलग है। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','PARTIAL_OR_MISMATCHED_AMOUNT_ISSUE_OPEN');
    }
@@ -348,7 +352,9 @@ export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repea
 const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft']);
 const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);
 
-/* Dual-reader MeaningLock gate.
+/* v1 gate (confidence thresholds). NOT used by the app since MeaningLock v2 (lockIntent below);
+   kept only so the Breaker and tests can compare against it. See docs/BREAKER.md.
+   Dual-reader MeaningLock gate.
    Two independent readers interpret each utterance: deterministic rules and a language model (Sarvam-105B).
    - Agreement → commit.
    - Rules found nothing, the model is confident and unambiguous → commit the model's reading.
@@ -432,13 +438,15 @@ export function lockIntent(state,raw,llm){
     return {intent:{kind:'confirm_reading',proposed:chosen},reader:{...base,agreed:true,why:'only the model understood this, so Shesh reads it back before committing'}};
   return {intent:chosen,reader:{...base,agreed:true,why:H.length>1?`every reading leads to the same action (${support})`:`${outs[0].src} reading (${support})`}};
 }
+// Read-backs are explicit sentences (subject, object, negation spelled out) so they survive translation.
+// The exact wording is keyed in public/readback-i18n.js; change both together.
 function readbackText(intent,s){
-  if(intent.kind==='pf'||(intent.kind==='correct_origin'&&intent.origin==='pf'))return 'वह पेमेंट PF का था';
-  if(intent.kind==='salary'||(intent.kind==='correct_origin'&&intent.origin==='salary'))return 'वह पेमेंट सैलरी थी';
-  if(intent.kind==='amount')return intent.amount===-1?`पूरे ${rupees(Number(s.document?.amount||48500))} आए`:`${rupees(Number(intent.amount))} आए`;
-  if(intent.kind==='payment_observed')return 'आपके खाते में कोई पेमेंट आया था';
+  if(intent.kind==='pf'||(intent.kind==='correct_origin'&&intent.origin==='pf'))return 'आपके खाते में आया पेमेंट PF का पैसा था';
+  if(intent.kind==='salary'||(intent.kind==='correct_origin'&&intent.origin==='salary'))return 'आपके खाते में आया पेमेंट आपकी सैलरी थी, PF नहीं';
+  if(intent.kind==='amount')return intent.amount===-1?`आपके खाते में PF की पूरी रकम ${rupees(Number(s.document?.amount||48500))} आई`:`आपके खाते में ${rupees(Number(intent.amount))} की रकम आई`;
+  if(intent.kind==='payment_observed')return 'आपके खाते में एक पेमेंट आया था';
   if(intent.kind==='yes'||intent.kind==='draft_request')return 'आप चाहते हैं कि मैं शिकायत का संदेश बनाऊँ';
-  if(intent.kind==='correct_nonreceipt')return 'आप अपनी पिछली बात बदलकर कह रहे हैं कि पैसा नहीं आया';
+  if(intent.kind==='correct_nonreceipt')return 'PF का पैसा आपके खाते में नहीं आया';
   return 'आपने अपनी बात बदली है';
 }
 

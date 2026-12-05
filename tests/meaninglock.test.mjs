@@ -190,3 +190,27 @@ test('screenshot text cannot inject speech: unknown statuses become "unclear"', 
   const ok = m.startFromDocument(m.newSession(), { amount: 48500, status: 'Settled But Returned', grievanceStatus: 'Disposed', claimId: 'APHYD00123450000012345' });
   assert.equal(ok.state.document.status, 'Settled But Returned'); assert.match(ok.reply, /Settled But Returned/);
 });
+
+test('a pending read-back survives "dobara"; post-verb negation is non-receipt', async () => {
+  const m = await import('../public/meaninglock.js');
+  const src = ready();
+  let r = m.stepSession(src, 'అది పీఎఫ్ డబ్బు', m.lockIntent(src, 'అది పీఎఫ్ డబ్బు', { kind: 'pf', confidence: 0.9, readings: [] }));
+  r = m.stepSession(r.state, 'dobara');
+  assert.equal(r.receipt.action, 'REPEAT'); assert.ok(r.state.pending);
+  r = m.stepSession(r.state, 'haan');
+  assert.equal(r.state.worker.origin, 'pf');
+  for (const t of ['पैसा आया नहीं', 'paise aaye hi nahi', 'paisa mila nahi', 'abhi tak kuch nahi aaya']) assert.equal(m.classifyUtterance(t, 'problem').kind, 'nonreceipt', t);
+});
+
+test('every stored read-back phrase matches a sentence Shesh actually says (no wording drift)', async () => {
+  const m = await import('../public/meaninglock.js');
+  const { READBACK_PHRASES } = await import('../public/readback-i18n.js');
+  const { protectFacts } = await import('../public/speech-text.js');
+  const S0 = m.startDemo(m.newSession()).state;
+  const feed = (s, ...x) => x.reduce((st, u) => m.stepSession(st, u).state, s);
+  const src = feed(S0, 'haan', 'paise nahi aaye', 'haan'), amt = feed(src, 'PF ka tha'), cons = feed(S0, 'haan', 'paise nahi aaye', 'haan', 'pata nahi');
+  const said = new Set([[src, { kind: 'pf' }], [src, { kind: 'salary' }], [feed(S0, 'haan'), { kind: 'payment_observed' }], [cons, { kind: 'draft_request' }], [src, { kind: 'correct_nonreceipt' }], [amt, { kind: 'amount', amount: 10000 }], [amt, { kind: 'amount', amount: -1 }]]
+    .map(([st, i]) => protectFacts(m.stepSession(st, 'x', { intent: { kind: 'confirm_reading', proposed: i } }).reply).text));
+  said.add(protectFacts(m.stepSession(amt, '48500').reply).text);
+  for (const [lang, map] of Object.entries(READBACK_PHRASES)) for (const k of Object.keys(map)) assert.ok(said.has(k), `${lang}: stale key ${k}`);
+});

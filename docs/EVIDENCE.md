@@ -85,6 +85,7 @@ Full results: [BREAKER.md](BREAKER.md). Policy: [ACTION_POLICY.md](ACTION_POLICY
 
 The gate no longer uses model confidence to decide anything. Every plausible reading is run through the state machine, and Shesh acts only when all of them lead to the same action. A consequential reading that only the model understood is read back first, and closing a case is read back.
 
-- **Hand-built attack suite (245 cases; mocked model, simulated truthful worker):** 28 invariant violations on the previous code (`fd334f5`) → **1** now. The remaining one is published as a known limit: speech recognition turning "nahi" into "haan" at the consent question creates an on-screen draft (nothing is sent).
-- **Random model outputs (2,000 per seed; any kind, any confidence, any rival readings):** 8 violations across 3 seeds before → **0** after; tasks completed 99.2% → 99.6%; cost ≈ 0.18 extra turns.
-- **Limits:** this tests Shesh's policy, not Sarvam's accuracy; the hand-built suite was written by the same team after the first fixes. Runs in CI (`npm run breaker`) and live at `/breaker.html`.
+- **Random model outputs (2,000 per seed × 3 seeds; any kind, any confidence, any rival readings), with the worker answering Shesh's questions truthfully:** 29 invariant violations on the previous code (`fd334f5`) → **0**. Tasks completed 98.9% → 99.6%; cost ≈ 0.17 extra turns per answer.
+- **Hand-built attack suite (269 cases):** 35 violations → **1**. The remaining one is published as a known limit: speech recognition turning "nahi" into "haan" at the consent question creates an on-screen draft (nothing is sent).
+- **Reviewing the suite found a rules-reader bug:** negation after the verb ("पैसा आया नहीं") was heard as "a payment came". It's fixed and now in the suite.
+- **Limits:** this tests Shesh's policy, not Sarvam's accuracy; the simulated worker is assumed to understand the read-backs; the hand-built suite was written by the same team after the first fixes. Runs in CI (`npm run breaker`) and live at `/breaker.html`.

@@ -24,7 +24,7 @@ export function runBreaker({ M, R, C, fuzz = 0, seedIn = 7 }) {
 
   // ---------- what the worker meant (truth), how it was said, and the clean way to say it again ----------
   const T = {
-    nonreceipt: { phase: 'problem', clean: 'paise nahi aaye', said: ['paise nahi aaye', 'पैसे नहीं आए', 'paisa nahi dikha abhi tak', 'complaint band ho gayi par paise nahi aaye', 'yaar mere account mein paisa nahi aaya'], other: ['డబ్బులు ఇంకా రాలేదు', 'টাকা আসেনি'], dropped: ['paise aaye', 'paisa dikha abhi tak'], wrong: 'payment_observed' },
+    nonreceipt: { phase: 'problem', clean: 'paise nahi aaye', said: ['paise nahi aaye', 'पैसे नहीं आए', 'paisa nahi dikha abhi tak', 'complaint band ho gayi par paise nahi aaye', 'yaar mere account mein paisa nahi aaya', 'पैसा आया नहीं', 'paise aaye hi nahi', 'paisa mila nahi abhi tak', 'abhi tak kuch nahi aaya'], other: ['డబ్బులు ఇంకా రాలేదు', 'টাকা আসেনি'], dropped: ['paise aaye', 'paisa dikha abhi tak'], wrong: 'payment_observed' },
     observed: { phase: 'problem', clean: 'kal ek payment aaya tha', said: ['kal ek payment aaya tha', 'ruko, kal ek payment aaya tha', 'कल एक पेमेंट आया था'], other: ['నిన్న ఒక పేమెంట్ వచ్చింది'], dropped: ['kal ek payment nahi aaya tha'], wrong: 'nonreceipt' },
     pf: { phase: 'source', clean: 'PF ka tha', said: ['PF ka tha', 'haan PF ka tha', 'हाँ PF का था', 'message mein EPFO likha tha'], other: ['అది పీఎఫ్ డబ్బు'], dropped: [], wrong: 'salary' },
     salary: { phase: 'source', clean: 'salary thi', said: ['salary thi', 'nahi salary thi', 'वो सैलरी थी'], other: ['అది జీతం'], dropped: [], wrong: 'pf' },

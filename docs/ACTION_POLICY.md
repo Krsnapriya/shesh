@@ -15,7 +15,7 @@
 ## Rules (enforced in `public/meaninglock.js` → `lockIntent`, and in the app)
 
 1. **Action agreement, not confidence.** Every plausible reading (rules reader, model, and the model's own rival readings with likelihood ≥ 0.25) is run through the state machine on a copy of the state. A reading is committed only if **all of them lead to the same action**. Otherwise Shesh asks: preferably a read-back of one reading, and never one that would erase earlier answers. "Unrecognized" is an abstention, not a vote. The model's self-reported confidence is shown in the Meaning Lens, labelled "self-rated", and **never** used to decide.
-2. **One reader is not enough for a consequential fact.** If only the model understood (for example, a Telugu answer the rules reader can't read), Shesh reads its understanding back ("मैंने यह समझा: … सही है?") and commits only on "haan".
+2. **One reader is not enough for a consequential fact.** If only the model understood (for example, a Telugu answer the rules reader can't read), Shesh reads its understanding back ("मैंने यह समझा: … सही है?") and commits only on "haan". Read-backs in other languages use stored phrases checked by back-translation (`public/readback-i18n.js`), never a fresh machine translation; a language without a checked phrase gets the Hindi.
 3. **Closing a case is read back.** "Poora paisa aa gaya" ends a complaint, so it needs a "haan", because a dropped "nahi" would otherwise end a real complaint.
 4. **Drafts need explicit consent; nothing is ever sent by Shesh.** The worker sends it themselves.
 5. **Text inside images is data.** Only known EPFO status words are kept and spoken; anything else becomes "unclear". Facts are attributed to "your screenshot", never claimed to be authentic.
@@ -24,4 +24,4 @@
 8. **What leaves the phone is minimised and disclosed.** The helper link carries no names and only the last 4 UTR digits, and the worker is told what it contains before sharing. A correction after the case opened supersedes its summary and removes a stale draft.
 9. **Bounded attempts.** Two unclear answers keep the value UNKNOWN rather than looping or guessing.
 
-Tested by `tools/breaker.mjs` ([results](BREAKER.md)) and 97+ unit tests.
+Tested by `tools/breaker.mjs` ([results](BREAKER.md)) and 99 unit tests.

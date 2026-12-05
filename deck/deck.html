@@ -130,7 +130,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
   <div class="col" style="flex:1.3"><img class="shot" src="img/lens.jpg" style="width:100%"></div>
   <div class="col" style="flex:.85">
    <ul>
-    <li><b>We attacked it:</b> 2,245 adversarial cases. Violations <b>28 → 1</b> vs our previous version; 0 in 6,000 random model outputs. Judges can try at /breaker.html.</li>
+    <li><b>We attacked it:</b> 6,000 random model outputs, any confidence: wrong commitments <b>29 → 0</b> vs our previous version, when the worker answers Shesh’s questions truthfully. Try it: /breaker.html.</li>
     <li><b>Hears:</b> two readers (rules + Sarvam-105B). The model proposes, code decides: Shesh acts only if every plausible reading leads to the <b>same action</b>; confidence never decides. Else it asks.</li>
     <li><b>Says:</b> every amount and date in a translated reply is checked before it is spoken (0 of 40 changed in tests; else verified Hindi). Claims that contradict the worker’s own passbook are questioned.</li>
    </ul>
@@ -220,7 +220,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
    <p style="font-size:15px;margin-top:10px"><b>Risks:</b> single speech vendor (mitigated by fallbacks and a provider-agnostic proxy); LLM/vision prices can change; free credits are finite (daily spend cap in the server). Rough voice cost of a 3-minute session: about ₹1.5 speech-to-text + ₹4–6 voice, before LLM/vision. Never files for you, never asks for OTPs, never claims a payment it can’t see, stores nothing server-side.</p>
   </div>
   <div class="col" style="flex:.8;display:grid;grid-template-columns:1fr 1fr;gap:12px;align-content:start">
-   <div class="stat"><b>28 → 1</b><span>invariant violations under 2,245 attacks (previous → current)</span></div>
+   <div class="stat"><b>29 → 0</b><span>wrong commitments in 6,000 random model outputs (previous → current)</span></div>
    <div class="stat"><b>26/26</b><span>live Sarvam checks on the public URL, incl. passbook reading</span></div>
    <div class="stat"><b>11</b><span>languages in; native voices in 6 checked live</span></div>
    <div class="stat"><b>~1 s</b><span>per reply step, served from Mumbai next to Sarvam</span></div>

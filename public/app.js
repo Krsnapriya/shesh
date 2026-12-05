@@ -1,6 +1,7 @@
 import {newSession, startDemo, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, reconcileIntent, lockIntent, setDocumentField, finalizeEditedDraft, explainState, getCards, PHASES} from './meaninglock.js';
 import {rupees, spokenDate} from './fixture.js';
 import {toSpoken, extractFacts, sameFacts, protectFacts, restoreFacts} from './speech-text.js';
+import {READBACK_PHRASES} from './readback-i18n.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, sharedFields, syncCase, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
@@ -190,6 +191,8 @@ async function speak(text,lang,{onDone}={}){
 let sayToken=0;
 // Output gate: Shesh never speaks a translation whose amounts, dates or IDs differ from the verified Hindi.
 async function gatedTranslate(hindiText,target){
+  // Safety questions (read-backs) use phrases checked for meaning, not a fresh machine translation.
+  {const {text:locked,vals}=protectFacts(hindiText);const fixed=READBACK_PHRASES[target]?.[locked];if(fixed)return {text:restoreFacts(fixed,vals),checked:true,reviewed:true};}
   const t1=(await api('/api/translate',{text:hindiText,target},{timeout:9000})).text||'';
   if(t1&&sameFacts(t1,hindiText))return {text:t1,checked:true};
   const {text:locked,vals}=protectFacts(hindiText);   // retry with facts locked as ⟦n⟧ placeholders
@@ -202,7 +205,7 @@ function say(hindiText,{followUp}={}){
   (async()=>{
     let shown=hindiText,sub='',gate=null;const target=replyLang;const nFacts=extractFacts(hindiText).length;
     if(caps.sarvamConfigured&&target!=='hi-IN'){try{gate=await gatedTranslate(hindiText,target);shown=gate.text;sub=gate.fellBack?'':hindiText;}catch{shown=hindiText;}}
-    const tag=nFacts?(gate?.fellBack?` · ⚠ translation changed a number, so this is spoken in Hindi`:` · ✓ ${nFacts} fact${nFacts>1?'s':''} checked`):'';
+    const tag=gate?.reviewed?' · ✓ checked phrase':nFacts?(gate?.fellBack?` · ⚠ translation changed a number, so this is spoken in Hindi`:` · ✓ ${nFacts} fact${nFacts>1?'s':''} checked`):'';
     logMsg('shesh',shown,sub);
     if(my!==sayToken)return;
     els.caption.textContent=shown;els.captionSub.textContent=(sub||'')+(sub&&tag?'':'')+tag;
