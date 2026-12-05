@@ -208,7 +208,9 @@ export function reconcileLedger({ expected, transactions }) {
   // EPFO documents repeat the same payout in several places (passbook row + claims table): merge duplicates first.
   const parts = [];
   for (const e of (expected || []).filter(e => Number(e.amount) > 0).map(e => ({ ...e, amount: Number(e.amount) }))) {
-    const dup = parts.find(p => Math.abs(p.amount - e.amount) <= 1 && ((!p.settledDate && !e.settledDate) || (p.settledDate && e.settledDate && Math.abs(daysBetween(p.settledDate, e.settledDate)) <= 3)));
+    const kindOf = l => /pension|10\s*c|\beps\b/i.test(l) ? 'pension' : /\bpf\b|form\s*19|provident|withdrawal|settlement/i.test(l) ? 'pf' : 'other';
+    const sameKind = (a, b) => kindOf(a) === kindOf(b) || kindOf(a) === 'other' || kindOf(b) === 'other';
+    const dup = parts.find(p => sameKind(p.label, e.label) && Math.abs(p.amount - e.amount) <= 1 && ((!p.settledDate && !e.settledDate) || (p.settledDate && e.settledDate && Math.abs(daysBetween(p.settledDate, e.settledDate)) <= 3)));
     if (dup) { if (String(e.label).length < String(dup.label).length) dup.label = e.label; continue; }
     parts.push(e);
   }
