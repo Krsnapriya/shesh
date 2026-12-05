@@ -18,14 +18,15 @@ const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैस�
 const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
 const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b/i);
-const repeat=s=>has(norm(s),/dobara|दुबारा|दोबारा|repeat|phir\s*sunao|फिर\s*सुनाओ/i);
-const english=s=>has(norm(s),/english|अंग्रेज़ी|अंग्रेजी|inglish/i);
-const hindi=s=>has(norm(s),/hindi|हिंदी|हिन्दी/i);
-const short=s=>has(norm(s),/short|छोटा|संक्षिप्त|chhota|कम\s*शब्द/i);
-const edit=s=>has(norm(s),/badlo|बदलो|edit|सुधार|correction|change|बदल/i);
+// Latin command words are whole-word only: "already" must not read as "read", nor "credited" as "edit".
+const repeat=s=>has(norm(s),/\b(dobara|repeat|phir\s*sunao)\b|दुबारा|दोबारा|फिर\s*सुनाओ/i);
+const english=s=>has(norm(s),/\b(english|inglish|angrezi)\b|अंग्रेज़ी|अंग्रेजी/i);
+const hindi=s=>has(norm(s),/\bhindi\b|हिंदी|हिन्दी/i);
+const short=s=>has(norm(s),/\b(short|chhota)\b|छोटा|संक्षिप्त|कम\s*शब्द/i);
+const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बदलो|सुधार|बदल\s*(दो|दीजिए)/i);
 const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao/i);
-const copy=s=>has(norm(s),/copy|कॉपी/i);
-const readout=s=>has(norm(s),/sunao|सुनाओ|पढ़ो|padho|read/i);
+const copy=s=>has(norm(s),/\bcopy\b|कॉपी/i);
+const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो/i);
 const amounts=s=>{
  const cleaned=String(s||'').replace(/,/g,'').replace(/(\d)\s+(?=\d{3}(?!\d))/g,'$1');
  const devanagari='०१२३४५६७८९';
@@ -68,13 +69,17 @@ export function classifyUtterance(input,phase){
  const s=norm(input);
  // Distinguish a bare no from a statement that the deposit was salary.
  if(!s)return {kind:'empty'};
- if(isStop(s))return {kind:'stop'};
- if(repeat(s))return {kind:'repeat'};
- if(copy(s))return {kind:'copy'};
- if(english(s))return {kind:'english'};
- if(hindi(s))return {kind:'hindi'};
- if(short(s))return {kind:'short'};
- if(readout(s))return {kind:'readout'};
+ // Spoken commands are short. A long story that happens to contain "read" or "copy" is not a command.
+ const commandLike=phase===PHASES.REVIEW||s.split(' ').length<=8;
+ if(isStop(s)&&commandLike)return {kind:'stop'};
+ if(commandLike){
+  if(repeat(s))return {kind:'repeat'};
+  if(copy(s))return {kind:'copy'};
+  if(english(s))return {kind:'english'};
+  if(hindi(s))return {kind:'hindi'};
+  if(short(s))return {kind:'short'};
+  if(readout(s))return {kind:'readout'};
+ }
  if(phase===PHASES.REVIEW&&makeDraft(s))return {kind:'edit_draft'};
  if(phase===PHASES.REVIEW&&edit(s))return {kind:'edit_draft'};
  if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(s);return {kind:'evidence_edit',amount};}
@@ -345,7 +350,7 @@ export function reconcileIntent(rules,llm){
     if(specificContent&&conf>=0.85&&!commandRival)return {intent:llm,reader:{...base,agreed:true,why:'sentence meaning outranks a command keyword'}};
     return {intent:rules,reader:{...base,agreed:true,why:'explicit command'}};
   }
-  const same=llm.kind===rules.kind||(llm.kind==='no'&&rules.kind==='ambiguous_no');
+  const same=llm.kind===rules.kind||(llm.kind==='no'&&rules.kind==='ambiguous_no')||(llm.kind==='nonreceipt'&&rules.kind==='nonreceipt_unconfirmed');
   if(same){
     if(llm.kind==='amount'&&typeof rules.amount==='number'&&typeof llm.amount==='number'&&rules.amount!==llm.amount&&!(rules.amount===-1||llm.amount===-1))
       return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'readers heard different amounts'}};

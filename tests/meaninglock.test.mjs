@@ -130,3 +130,15 @@ test('a command keyword never overrides a confident reading of the whole sentenc
   const cmd = m.reconcileIntent({ kind:'english' }, { kind:'yes', confidence:0.9, readings:[] });
   assert.equal(cmd.intent.kind, 'english');
 });
+
+test('real forum phrasings: "already" is not "read", "credited" is not "edit"', async () => {
+  const m = await import('../public/meaninglock.js');
+  for (const said of ['My PF already settled but amount not credited', 'Mera pf bar bar already settled dikhta hai', 'amount not credited in my bank account', 'claim settled but not yet credited, bank account changed last year'])
+    assert.ok(!['readout', 'edit', 'copy', 'short', 'repeat'].includes(m.classifyUtterance(said, m.PHASES.PROBLEM).kind), said);
+  for (const [said, kind] of [['read it', 'readout'], ['dobara sunao', 'repeat'], ['English mein', 'english'], ['short karo', 'short'], ['copy karo', 'copy']])
+    assert.equal(m.classifyUtterance(said, m.PHASES.REVIEW).kind, kind, said);
+  const r = m.reconcileIntent({ kind:'nonreceipt_unconfirmed' }, { kind:'nonreceipt', confidence:0.9, readings:[] });
+  assert.ok(['nonreceipt','nonreceipt_unconfirmed'].includes(r.intent.kind)); assert.equal(r.reader.agreed, true);
+  for (const said of ['Hello sir My status read as Payment sent on 04-MAY-19 via NEFT. Amount is still not credited to my account', 'I sent the passbook copy and cancelled cheque but amount is not credited yet'])
+    assert.ok(!['readout','copy'].includes(m.classifyUtterance(said, m.PHASES.PROBLEM).kind), said);
+});

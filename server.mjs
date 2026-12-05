@@ -220,9 +220,10 @@ export async function handler(req,res){
       const body=await readJSON(req,8000);
       const text=String(body.text||'').slice(0,1000);const target=String(body.target||'');
       if(!text||!LANGS.includes(target))return json(res,400,{error:'text and a supported target are required'});
-      if(target==='hi-IN')return json(res,200,{text});
-      const ck=`${target}|${text}`;const hit=translateCache.get(ck);if(hit)return json(res,200,hit);
-      const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:'hi-IN',target_language_code:target,model:'mayura:v1',mode:'modern-colloquial',speaker_gender:'Female',numerals_format:'international'})},12000);
+      if(target==='hi-IN'&&body.source!=='en-IN')return json(res,200,{text});
+      const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return json(res,200,hit);
+      const source=['hi-IN','en-IN'].includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
+      const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
       const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
       translateCache.set(ck,out);return json(res,200,out);
     }
