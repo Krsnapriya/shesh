@@ -130,3 +130,10 @@ test('two-ledger: the same payout listed twice (passbook row + claims table) cou
   const L = reconcileLedger({ expected: [{ label: 'Withdrawal: PF final settlement (Form 19)', amount: 31200, settledDate: '2026-11-10' }, { label: 'Form 19 (PF)', amount: 31200, settledDate: '2026-11-10' }, { label: 'Form 10C (Pension)', amount: 17300, settledDate: '2026-11-12' }], transactions: tx });
   assert.equal(L.parts.length, 2); assert.equal(L.arrived, 31200); assert.equal(L.missing, 17300); assert.equal(L.parts[0].label, 'Form 19 (PF)');
 });
+
+test('two-ledger: a misread EPFO amount never turns an arrived part into "missing"; totals are cross-checked', () => {
+  const tx = [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF', credit: 31200 }, { date: '2026-11-14', desc: 'NEFT CR', credit: 17300 }];
+  const L = reconcileLedger({ expected: [{ label: 'PF', amount: 31200, settledDate: '2026-11-10' }, { label: 'Pension', amount: 17800, settledDate: '2026-11-12' }], transactions: tx, claimTotal: 48500 });
+  assert.notEqual(L.parts[1].verdict, 'NOT_FOUND');
+  assert.ok(L.mismatch && L.mismatch.read === 49000); assert.match(L.explainEn, /Check the amounts/);
+});

@@ -489,7 +489,7 @@ async function runLedger(epfoBlobOrPromise,bankBlobOrPromise){
     const [e,bnk]=await Promise.all([api('/api/read-epfo',{image:await fileToDataUrl(epfoBlob,2000)},{timeout:45000}),bankBlob?api('/api/read-statement',{image:await fileToDataUrl(bankBlob,2000)},{timeout:45000}):Promise.resolve({transactions:[]})]);
     const expected=(e.payouts||[]).filter(x=>x.type!=='advance'||x.settledDate).map(x=>({label:x.label,amount:x.amount,settledDate:x.settledDate}));
     if(!expected.length)throw new Error('No payouts found on the EPFO document.');
-    const L=reconcileLedger({expected,transactions:bnk.transactions||[]});
+    const L=reconcileLedger({expected,transactions:bnk.transactions||[],claimTotal:state.document?.amount||activeCase?.summary?.claimAmount||null});
     setMode('idle');await renderLedger(L);
     if(activeCase){activeCase=store.save(withPassbook(activeCase,{verdict:L.missing?'NOT_FOUND':L.unsure?'AMBIGUOUS':'MATCH_FULL',confidence:0.8,claim:{amount:expected.reduce((s,x)=>s+x.amount,0),settledDate:expected[0].settledDate},coverage:L.parts[0]?.coverage||{},explainEn:L.explainEn,evidence:L.evidence}));renderCase();}
     passbookResult={...L,verdict:L.missing?'NOT_FOUND':'LEDGER',explainEn:L.explainEn,evidence:L.evidence};

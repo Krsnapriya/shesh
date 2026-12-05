@@ -54,15 +54,14 @@ The finding is the last row: nearly 9 in 10 workers in this situation cannot say
 
 EPFO pays PF (Form 19) and pension (Form 10C) as separate claims, so a worker who expected the total sees a "missing" amount that may be a pending claim, or a part that really did not arrive. Shesh reads the EPFO document's payouts (merging repeats across sections) and matches each part separately; a bank credit can be used for only one part.
 
-`node tools/sim-passbook.mjs 1200 5 --ledger` (simulated, 2,400 parts: both arrived, pension missing, pension not yet paid, both missing, a look-alike next to a missing pension, a PF credit with a generic description):
+`node tools/sim-passbook.mjs 1500 <seed> --ledger` (simulated; both arrived, pension missing, pension not yet paid, both missing, a look-alike next to a missing pension, a PF credit with a generic description; plus EPFO-side reading noise: 10% misread part amounts, 5% of payouts read twice with a slightly different amount). Seeds 5, 77 and 2026:
 
 | | Result |
 |---|---|
-| Said a part arrived when it did not (dangerous) | 0 / 1,000 |
-| Said a part is missing when it arrived (dangerous) | 0 / 1,200 |
-| Arrived parts confirmed / "confirm with bank" | 1,000 / 200 of 1,200 |
+| Said a part arrived when it did not (dangerous) | 0 / 1,250 on each seed |
+| Said a part is missing when it arrived (dangerous) | 0 / 1,500 on each seed |
 
-The live check runs Vision on fictional samples and must give PF ₹31,200 arrived and pension ₹17,300 missing. The first live run failed because Vision listed the PF payout twice (passbook row + claims table); repeated payouts of the same kind are now merged.
+Adding EPFO-side noise first broke this (up to 24 false "arrived" and 14 false "missing" per 1,500 cases), because a payout read twice with a slightly different amount grabbed the real credit. Fixes: same-kind payouts within 2% merge; a part is never called missing when an unused non-salary credit within 5% arrived after its settlement; and if the parts don't add up to the total on the claim screen, Shesh says the EPFO page may not have been read cleanly. The live check runs Vision on fictional samples and must give PF ₹31,200 arrived and pension ₹17,300 missing. The first live run failed because Vision listed the PF payout twice (passbook row + claims table); repeated payouts of the same kind are now merged.
 
 ## 4. Two-reader gate on real complaint wording *(pending human labels)*
 

@@ -88,15 +88,20 @@ if (LEDGER) {
     if (pfArrives) tx.push({ date: plus(int(1, 6)), desc: kind === 'pf_generic_desc' ? pick(GENERIC) : pick(PF_NARR), credit: pf, debit: null });
     if (penArrives) tx.push({ date: plus(int(2, 8)), desc: pick(PF_NARR), credit: pen, debit: null });
     if (kind === 'pension_lookalike') tx.push({ date: plus(int(2, 8)), desc: pick(GENERIC), credit: pen, debit: null });
-    const expected = [{ label: 'PF', amount: pf, settledDate: S }, { label: 'Pension', amount: pen, settledDate: kind === 'pension_pending' ? null : plus(2) }];
+    let expected = [{ label: 'PF', amount: pf, settledDate: S }, { label: 'Pension', amount: pen, settledDate: kind === 'pension_pending' ? null : plus(2) }];
+    // EPFO-side reading noise: misread digits, a part read twice with a slightly different amount
+    if (rnd() < 0.10) { const k = int(0, 1); expected[k] = { ...expected[k], amount: expected[k].amount + pick([-500, 500, -100, 100, 1000]) }; }
+    if (rnd() < 0.05) expected.push({ ...expected[0], label: 'PF (Form 19)', amount: expected[0].amount + pick([0, 100]) });
     const L = reconcileLedger({ expected, transactions: tx });
     const truth = { PF: pfArrives, Pension: penArrives };
     for (const part of L.parts) {
+      part.label = /pension/i.test(part.label) ? 'Pension' : 'PF';
       tally.parts++; const arrivedSaid = ['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(part.verdict); const missingSaid = part.verdict === 'NOT_FOUND';
       if (part.verdict === 'NOT_SETTLED') continue;
       if (truth[part.label]) { tally.arrivedParts++; if (missingSaid) tally.falseMissing++; if (arrivedSaid) tally.confirmed++; else tally.asked++; }
       else { tally.notArrivedParts++; if (arrivedSaid) tally.falseArrived++; }
       (per[kind] ||= { right: 0, asked: 0, wrong: 0 });
+      if (process.env.DEBUG && ((truth[part.label] && missingSaid) || (!truth[part.label] && arrivedSaid))) console.log('ERR', kind, part.label, part.verdict, JSON.stringify(expected), JSON.stringify(tx.filter(t => t.credit && t.credit > 5000).map(t => [t.date, t.desc, t.credit])));
       const right = truth[part.label] ? arrivedSaid : missingSaid; const wrong = truth[part.label] ? missingSaid : arrivedSaid;
       per[kind][right ? 'right' : wrong ? 'wrong' : 'asked']++;
     }
