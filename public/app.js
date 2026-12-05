@@ -3,7 +3,7 @@ import {rupees, spokenDate} from './fixture.js';
 import {toSpoken} from './speech-text.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
-import {reconcile, parseStatementText} from './reconcile.js';
+import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
 
 const $ = s => document.querySelector(s);
 const els = {
@@ -461,6 +461,43 @@ function finishPassbook(txs){
   }
   say(`पासबुक देख ली। ${r.explainHi}`);
 }
+/* ---------- Two-ledger check: EPFO passbook ↔ bank passbook ---------- */
+const LEDGER_TAG={MATCH_FULL:['ok','arrived'],MATCH_TDS:['ok','arrived (TDS)'],MATCH_SPLIT:['ok','arrived in parts'],LIKELY:['unsure','probably · confirm'],PARTIAL:['unsure','part only'],NOT_FOUND:['miss','NOT in account'],AMBIGUOUS:['unsure','unclear · ask bank'],INSUFFICIENT:['unsure','page too short'],NOT_SETTLED:['pending','not paid yet']};
+async function renderLedger(L){
+  const out=$('#passbookOut');out.replaceChildren();$('#passbookPanel').classList.add('ready');
+  const head=document.createElement('div');head.className=`pb-verdict ${L.missing?'missing':L.unsure?'unsure':'found'}`;
+  const b=document.createElement('b');b.textContent=L.missing?`₹${L.missing.toLocaleString('en-IN')} paid by EPFO is not in your account`:L.unsure?'Some parts need confirming with your bank':'Everything EPFO paid has arrived';
+  const p=document.createElement('p');p.textContent=L.explainEn;head.append(b,p);out.appendChild(head);
+  const t=document.createElement('table');t.className='ledger';t.innerHTML='<tr><th>EPFO says it paid</th><th>Amount</th><th>Bank</th><th></th></tr>';out.appendChild(t);
+  for(const part of L.parts){ // parts tick off one by one: the stage moment
+    await new Promise(r=>setTimeout(r,700));
+    const tr=document.createElement('tr');tr.className='reveal';
+    const a=document.createElement('td');a.textContent=`${part.label}${part.settledDate?` · ${part.settledDate}`:''}`;
+    const n=document.createElement('td');n.className='n';n.textContent=`₹${part.amount.toLocaleString('en-IN')}`;
+    const bk=document.createElement('td');bk.textContent=part.match?`₹${part.match.credit.toLocaleString('en-IN')} · ${part.match.date}`:part.split?part.split.parts.map(x=>`₹${x.credit.toLocaleString('en-IN')}`).join(' + '):'—';
+    const tg=document.createElement('td');const [cls,lab]=LEDGER_TAG[part.verdict]||['unsure',part.verdict];const sp=document.createElement('span');sp.className=`lg ${cls}`;sp.textContent=lab;tg.appendChild(sp);
+    tr.append(a,n,bk,tg);t.appendChild(tr);
+  }
+}
+async function runLedger(epfoBlobOrPromise,bankBlobOrPromise){
+  let done;docReading=new Promise(r=>done=r);
+  try{
+    if(!caps.sarvamConfigured)throw new Error('The two-ledger check needs Sarvam Vision.');
+    setMode('thinking');status('Reading both passbooks','Sarvam Vision → two-ledger match');
+    $('#passbookOut').innerHTML='<div class="pb-verdict unsure"><b>Reading both documents…</b><p>EPFO side: what was paid, part by part. Bank side: what arrived.</p></div>';
+    const [epfoBlob,bankBlob]=await Promise.all([epfoBlobOrPromise,bankBlobOrPromise]);
+    const [e,bnk]=await Promise.all([api('/api/read-epfo',{image:await fileToDataUrl(epfoBlob,2000)},{timeout:45000}),bankBlob?api('/api/read-statement',{image:await fileToDataUrl(bankBlob,2000)},{timeout:45000}):Promise.resolve({transactions:[]})]);
+    const expected=(e.payouts||[]).filter(x=>x.type!=='advance'||x.settledDate).map(x=>({label:x.label,amount:x.amount,settledDate:x.settledDate}));
+    if(!expected.length)throw new Error('No payouts found on the EPFO document.');
+    const L=reconcileLedger({expected,transactions:bnk.transactions||[]});
+    setMode('idle');await renderLedger(L);
+    if(activeCase){activeCase=store.save(withPassbook(activeCase,{verdict:L.missing?'NOT_FOUND':L.unsure?'AMBIGUOUS':'MATCH_FULL',confidence:0.8,claim:{amount:expected.reduce((s,x)=>s+x.amount,0),settledDate:expected[0].settledDate},coverage:L.parts[0]?.coverage||{},explainEn:L.explainEn,evidence:L.evidence}));renderCase();}
+    passbookResult={...L,verdict:L.missing?'NOT_FOUND':'LEDGER',explainEn:L.explainEn,evidence:L.evidence};
+    say(`दोनों पासबुक मिला लीं। ${L.explainHi}`);
+  }catch(err){setMode('idle');$('#passbookOut').innerHTML='';toast(err.message||'Could not read the documents.');}
+  finally{docReading=null;done();}
+}
+
 async function runPassbookImage(blobOrPromise){
   let done;docReading=new Promise(res=>done=res);
   try{const blob=await blobOrPromise;setMode('thinking');status('Reading the passbook','Sarvam Vision → PassbookMatch');
@@ -540,6 +577,8 @@ function attach(){
   $('#explainDraftBtn').onclick=async()=>{try{const t=(await api('/api/translate',{text:els.draft.value.slice(0,1000),target:replyLang})).text;els.caption.textContent=t;speak(t,replyLang);}catch{toast('Translation unavailable right now.');}};
   $('#copyDraftBtn').onclick=async()=>{try{await navigator.clipboard.writeText(els.draft.value);toast('Copied. Only you decide where to send it.');}catch{els.draft.select();toast('Select and copy the text manually.');}};
   els.draft.onchange=()=>{if(state.phase===PHASES.REVIEW){state=finalizeEditedDraft(state,els.draft.value).state;render();toast('Your edit is kept.');}};
+  $('#sampleLedgerBtn').onclick=()=>runLedger(fetch('./sample-epfo.png').then(r=>r.blob()),fetch('./sample-passbook-2.png').then(r=>r.blob()));
+  $('#epfoInput').onchange=e=>{const f=e.target.files?.[0];if(!f)return;toast('Now add the bank passbook photo (or the sample is used if you cancel).');const pick=document.createElement('input');pick.type='file';pick.accept='image/*';pick.onchange=ev=>{const g=ev.target.files?.[0];runLedger(f,g||fetch('./sample-passbook-2.png').then(r=>r.blob()));};pick.click();};
   $('#samplePassbookBtn').onclick=()=>runPassbookImage(fetch('./sample-passbook.png').then(r=>r.blob()));
   $('#passbookInput').onchange=e=>{const f=e.target.files?.[0];if(f)runPassbookImage(f);};
   $('#smsToggle').onclick=()=>$('#smsBox').classList.toggle('hidden');

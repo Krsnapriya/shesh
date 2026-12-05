@@ -192,8 +192,51 @@ export function reconcile({ claim, transactions, observedDate = null }) {
 // One-line evidence for the grievance / RTI text.
 export function evidenceLine(r) {
   if (!r) return '';
+  if (r.evidence) return r.evidence;  // two-ledger evidence, already worded
   if (r.verdict === 'NOT_FOUND') return `My bank passbook from ${r.coverage.from} to ${r.coverage.to} shows no credit matching ${inr(r.claim.amount)} after the settlement date ${r.claim.settledDate}.`;
   if (r.verdict === 'PARTIAL') return r.explainEn;
   if (r.verdict === 'MATCH_SPLIT') return `My passbook shows ${r.split.parts.map(p => `${inr(p.credit)} on ${p.date}`).join(' and ')}; please confirm these are the full settlement.`;
   return '';
+}
+
+/* ---------- Two-ledger match: what EPFO says it paid  ↔  what the bank received ----------
+   expected: the payouts EPFO's own documents show, e.g.
+     [{ label:'PF (Form 19)', amount:31200, settledDate:'2026-11-10' }, { label:'Pension (Form 10C)', amount:17300, settledDate:'2026-11-12' }]
+   Each part is matched separately; a bank credit is used for at most one part. Every part gets its own verdict with the same
+   safety rules (never "found" without an EPF-type description, never "not found" when something close arrived). */
+export function reconcileLedger({ expected, transactions }) {
+  const parts = (expected || []).filter(e => Number(e.amount) > 0).map(e => ({ ...e, amount: Number(e.amount) }));
+  const used = new Set(); const results = [];
+  // match the largest parts first: they are the least likely to collide with ordinary credits
+  for (const part of [...parts].sort((a, b) => b.amount - a.amount)) {
+    if (!part.settledDate) { results.push({ ...part, verdict: 'NOT_SETTLED', explainEn: `${part.label}: EPFO does not show it as paid yet.`, explainHi: `${part.label}: EPFO में अभी भुगतान दर्ज नहीं है।` }); continue; }
+    const remaining = (transactions || []).filter((t, i) => !used.has(i)).map(t => ({ ...t }));
+    const index = (transactions || []).map((t, i) => i).filter(i => !used.has(i));
+    const r = reconcile({ claim: { amount: part.amount, settledDate: part.settledDate }, transactions: remaining });
+    const take = c => { const k = remaining.findIndex(t => t.date === c.date && Number(t.credit) === c.credit); if (k >= 0) used.add(index[k]); };
+    if (['MATCH_FULL', 'MATCH_TDS', 'LIKELY'].includes(r.verdict) && r.best) take(r.best);
+    if (['MATCH_SPLIT'].includes(r.verdict) || (r.verdict === 'LIKELY' && r.split && !r.best)) r.split?.parts.forEach(take);
+    const where = r.best ? ` (${inr(r.best.credit)} on ${r.best.date})` : '';
+    const en = { MATCH_FULL: `arrived${where}`, MATCH_TDS: `arrived after TDS${where}`, MATCH_SPLIT: 'arrived in parts', LIKELY: `probably arrived${where}; confirm the sender with your bank`,
+      PARTIAL: 'only part arrived', NOT_FOUND: 'NOT in this bank account', AMBIGUOUS: 'unclear: a close credit exists, ask your bank', INSUFFICIENT: 'this bank page does not cover its date' }[r.verdict] || r.verdict;
+    const hi = { MATCH_FULL: 'खाते में आ गया', MATCH_TDS: 'TDS कटकर आ गया', MATCH_SPLIT: 'हिस्सों में आ गया', LIKELY: 'शायद आ गया, बैंक से भेजने वाला पक्का कीजिए',
+      PARTIAL: 'सिर्फ़ कुछ हिस्सा आया', NOT_FOUND: 'इस खाते में नहीं आया', AMBIGUOUS: 'साफ़ नहीं, बैंक से पूछिए', INSUFFICIENT: 'यह पासबुक पेज उस तारीख़ तक नहीं है' }[r.verdict] || r.verdict;
+    results.push({ ...part, verdict: r.verdict, match: r.best || null, split: r.split || null, coverage: r.coverage,
+      explainEn: `${part.label} ${inr(part.amount)} (paid by EPFO ${part.settledDate}): ${en}.`, explainHi: `${part.label} ${inr(part.amount)}: ${hi}।` });
+  }
+  const order = new Map(parts.map((p, i) => [p.label + p.amount, i]));
+  results.sort((a, b) => order.get(a.label + a.amount) - order.get(b.label + b.amount));
+  const arrived = results.filter(p => ['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(p.verdict));
+  const missing = results.filter(p => p.verdict === 'NOT_FOUND');
+  const unsure = results.filter(p => !arrived.includes(p) && !missing.includes(p) && p.verdict !== 'NOT_SETTLED');
+  const pending = results.filter(p => p.verdict === 'NOT_SETTLED');
+  const sum = a => a.reduce((s, p) => s + p.amount, 0);
+  const lines = [];
+  if (arrived.length) lines.push([`Arrived: ${arrived.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}.`, `आ गया: ${arrived.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}।`]);
+  if (missing.length) lines.push([`Paid by EPFO but NOT in your account: ${missing.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}. Follow up on that claim specifically.`, `EPFO ने भेजा पर खाते में नहीं आया: ${missing.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}। शिकायत इसी हिस्से की करनी है।`]);
+  if (unsure.length) lines.push([`Unclear, confirm with your bank: ${unsure.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}.`, `बैंक से पक्का करें: ${unsure.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}।`]);
+  if (pending.length) lines.push([`Not paid by EPFO yet (separate claim, not missing): ${pending.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}.`, `EPFO ने अभी नहीं भेजा (अलग क्लेम है, गायब नहीं): ${pending.map(p => `${p.label} ${inr(p.amount)}`).join(', ')}।`]);
+  return { parts: results, arrived: sum(arrived), missing: sum(missing), unsure: sum(unsure), pending: sum(pending),
+    explainEn: lines.map(l => l[0]).join(' '), explainHi: lines.map(l => l[1]).join(' '),
+    evidence: missing.length ? `EPFO records show ${missing.map(p => `${p.label} of ${inr(p.amount)} paid on ${p.settledDate}`).join(' and ')}, but my bank passbook${missing[0].coverage?.to ? ` up to ${missing[0].coverage.to}` : ''} shows no matching credit.` : '' };
 }

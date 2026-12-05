@@ -72,5 +72,15 @@ await check('vision read-statement + PassbookMatch', false, async () => {
   if (out.verdict !== 'NOT_FOUND' || out.observed?.proposal !== 'salary') throw new Error(`verdict ${out.verdict}, observed ${out.observed?.proposal} :: ${JSON.stringify(r.j.transactions).slice(0, 300)}`);
   return `${r.ms}ms rows=${r.j.transactions.length} verdict=${out.verdict} observed=${out.observed.proposal}`;
 });
+await check('vision read-epfo + two-ledger match', false, async () => {
+  const [epfo, bank] = await Promise.all(['sample-epfo.png', 'sample-passbook-2.png'].map(f => readFile(new URL('../public/' + f, import.meta.url))));
+  const e = await post('/api/read-epfo', { image: 'data:image/png;base64,' + epfo.toString('base64') });
+  const b = await post('/api/read-statement', { image: 'data:image/png;base64,' + bank.toString('base64') });
+  if (e.status !== 200 || b.status !== 200) throw new Error(`${e.status}/${b.status} ${JSON.stringify(e.j).slice(0, 200)}`);
+  const { reconcileLedger } = await import('../public/reconcile.js');
+  const L = reconcileLedger({ expected: e.j.payouts.map(p => ({ label: p.label, amount: p.amount, settledDate: p.settledDate })), transactions: b.j.transactions });
+  if (L.arrived !== 31200 || L.missing !== 17300) throw new Error(`arrived ${L.arrived} missing ${L.missing} :: ${JSON.stringify(e.j.payouts)}`);
+  return `${e.ms + b.ms}ms payouts=${e.j.payouts.length} arrived=${L.arrived} missing=${L.missing}`;
+});
 console.log(results.join('\n'));
 if (coreFail) { console.error('Core Sarvam checks failed'); process.exit(1); }

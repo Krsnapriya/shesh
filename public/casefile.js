@@ -128,7 +128,7 @@ export const store = {
 };
 
 export function withPassbook(c, r) {
-  const slim = r ? { verdict: r.verdict, confidence: r.confidence, claim: r.claim, coverage: r.coverage, explainEn: r.explainEn,
+  const slim = r ? { verdict: r.verdict, confidence: r.confidence, claim: r.claim, coverage: r.coverage, explainEn: r.explainEn, evidence: r.evidence || null,
     split: r.split ? { parts: r.split.parts.map(p => ({ date: p.date, credit: p.credit })) } : null } : null;
   const n = { ...c, passbook: slim }; n.ladder = buildLadder(n); return n;
 }

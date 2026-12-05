@@ -97,3 +97,30 @@ test('simulation: zero false "PF arrived" and zero false "not found" on 1,500 ge
   assert.match(out, /False "PF arrived" when it did not \(dangerous\): 0\//);
   assert.match(out, /PF arrived but reported "not found":\s+0\//);
 });
+
+import { reconcileLedger } from '../public/reconcile.js';
+test('two-ledger: PF part arrived, pension part paid by EPFO but missing from the bank', () => {
+  const tx = [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF SETTL', credit: 31200 }];
+  const L = reconcileLedger({ expected: [{ label: 'PF (Form 19)', amount: 31200, settledDate: '2026-11-10' }, { label: 'Pension (Form 10C)', amount: 17300, settledDate: '2026-11-12' }], transactions: tx });
+  assert.equal(L.parts[0].verdict, 'MATCH_FULL'); assert.equal(L.parts[1].verdict, 'NOT_FOUND');
+  assert.equal(L.arrived, 31200); assert.equal(L.missing, 17300);
+  assert.match(L.evidence, /Pension \(Form 10C\) of ₹17,300/);
+});
+test('two-ledger: a pension claim EPFO has not paid yet is "pending", not missing', () => {
+  const tx = [...base, { date: '2026-11-13', desc: 'NEFT EPFO PF SETTL', credit: 31200 }];
+  const L = reconcileLedger({ expected: [{ label: 'PF', amount: 31200, settledDate: '2026-11-10' }, { label: 'Pension', amount: 17300, settledDate: null }], transactions: tx });
+  assert.equal(L.parts[1].verdict, 'NOT_SETTLED'); assert.equal(L.missing, 0); assert.match(L.explainEn, /separate claim, not missing/);
+});
+test('two-ledger: one bank credit is never used for two parts', () => {
+  const tx = [...base, { date: '2026-11-13', desc: 'NEFT EPFO', credit: 20000 }];
+  const L = reconcileLedger({ expected: [{ label: 'PF', amount: 20000, settledDate: '2026-11-10' }, { label: 'Pension', amount: 20000, settledDate: '2026-11-10' }], transactions: tx });
+  assert.equal(L.parts.filter(p => p.verdict === 'MATCH_FULL').length, 1);
+  assert.notEqual(L.parts[1].verdict, 'MATCH_FULL');
+});
+
+test('two-ledger simulation: zero dangerous errors per part', async () => {
+  const { execFileSync } = await import('node:child_process');
+  const out = execFileSync(process.execPath, [new URL('../tools/sim-passbook.mjs', import.meta.url).pathname, '600', '5', '--ledger']).toString();
+  assert.match(out, /ARRIVED when it did not \(dangerous\): 0\//);
+  assert.match(out, /MISSING when it arrived \(dangerous\): 0\//);
+});

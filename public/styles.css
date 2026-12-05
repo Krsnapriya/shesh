@@ -253,3 +253,17 @@ button,input,select,textarea{font:inherit;color:inherit}
 
 #demoCaption{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);max-width:80vw;background:rgba(5,5,11,.92);border:1px solid var(--pink);box-shadow:var(--glow-pink);border-radius:14px;padding:12px 20px;font-size:20px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;z-index:50;pointer-events:none}
 #demoCaption.on{opacity:1}
+
+/* Two-ledger check */
+.ledger-row{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+.ledger-row b{font-size:14px}
+.ledger{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.ledger td,.ledger th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.ledger th{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.ledger td.n{font-family:var(--mono);text-align:right;white-space:nowrap}
+.lg{font-family:var(--mono);font-size:11px;border-radius:6px;padding:2px 7px;border:1px solid var(--line);white-space:nowrap;display:inline-block}
+.lg.ok{color:var(--lime);border-color:rgba(198,255,61,.6);box-shadow:var(--glow-lime)}
+.lg.miss{color:var(--red);border-color:rgba(255,77,109,.7);box-shadow:0 0 12px rgba(255,77,109,.35)}
+.lg.unsure{color:var(--amber);border-color:rgba(255,176,32,.6)}
+.lg.pending{color:var(--cyan);border-color:rgba(34,240,255,.5)}
+.ledger tr.reveal{animation:flash 1.2s ease}

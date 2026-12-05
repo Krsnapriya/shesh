@@ -82,6 +82,9 @@
         <label class="ghost-btn" for="passbookInput">Photo of passbook</label><input type="file" id="passbookInput" accept="image/png,image/jpeg,image/webp" hidden/>
         <button type="button" class="ghost-btn" id="smsToggle">Paste bank SMS</button>
       </div>
+      <div class="ledger-row"><b>Two-ledger check</b><span class="muted">EPFO passbook (what EPFO paid, part by part) ↔ bank passbook (what arrived)</span>
+        <div class="doc-actions"><button type="button" class="neon-btn" id="sampleLedgerBtn">Try the two-ledger sample</button>
+        <label class="ghost-btn" for="epfoInput">Photo of EPFO passbook / claims</label><input type="file" id="epfoInput" accept="image/png,image/jpeg,image/webp" hidden/></div></div>
       <div id="smsBox" class="hidden"><textarea id="smsText" rows="4" placeholder="Paste credit/debit SMS here (account digits are ignored)"></textarea><button type="button" class="ghost-btn" id="smsCheckBtn">Check SMS</button></div>
       <div id="passbookOut" class="pb-out"></div>
     </section>

@@ -1,9 +1,10 @@
 // PassbookMatch simulation: generated passbooks with known ground truth (SIMULATED data, not real accounts).
 // Measures how often PassbookMatch claims PF arrived when it did not (the dangerous error), how often it finds
 // real PF credits, and how often it asks instead. Usage: node tools/sim-passbook.mjs [n=1200] [seed=7]
-import { reconcile } from '../public/reconcile.js';
+import { reconcile, reconcileLedger } from '../public/reconcile.js';
 
 const ADV = process.argv.includes('--adversarial');
+const LEDGER = process.argv.includes('--ledger');
 const N = Number(process.argv.filter(a => !a.startsWith('--'))[2] || 1200);
 let seed = Number(process.argv.filter(a => !a.startsWith('--'))[3] || 7); const seed0 = seed;
 const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
@@ -74,6 +75,40 @@ function finish({ S, A, tx, truth, kind }) {
   return { claim: { amount: A, settledDate: iso(S) }, transactions: noisy, truth, kind };
 }
 
+if (LEDGER) {
+  // Two-ledger scenarios: EPFO paid PF and pension as separate parts; each part is judged separately.
+  const LK = ['both_arrived', 'pension_missing', 'pension_pending', 'both_missing', 'pension_lookalike', 'pf_generic_desc'];
+  const tally = { falseArrived: 0, notArrivedParts: 0, falseMissing: 0, arrivedParts: 0, confirmed: 0, asked: 0, parts: 0 }; const per = {};
+  for (let i = 0; i < N; i++) {
+    const kind = LK[i % LK.length]; const base = scenario('bounced'); const S = base.claim.settledDate;
+    const pf = pick([18000, 26400, 31200, 45500]), pen = pick([9000, 12400, 17300, 22800]);
+    const plus = n => iso(day(S) + n);
+    const tx = base.transactions.slice();
+    const pfArrives = kind !== 'both_missing', penArrives = kind === 'both_arrived';
+    if (pfArrives) tx.push({ date: plus(int(1, 6)), desc: kind === 'pf_generic_desc' ? pick(GENERIC) : pick(PF_NARR), credit: pf, debit: null });
+    if (penArrives) tx.push({ date: plus(int(2, 8)), desc: pick(PF_NARR), credit: pen, debit: null });
+    if (kind === 'pension_lookalike') tx.push({ date: plus(int(2, 8)), desc: pick(GENERIC), credit: pen, debit: null });
+    const expected = [{ label: 'PF', amount: pf, settledDate: S }, { label: 'Pension', amount: pen, settledDate: kind === 'pension_pending' ? null : plus(2) }];
+    const L = reconcileLedger({ expected, transactions: tx });
+    const truth = { PF: pfArrives, Pension: penArrives };
+    for (const part of L.parts) {
+      tally.parts++; const arrivedSaid = ['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(part.verdict); const missingSaid = part.verdict === 'NOT_FOUND';
+      if (part.verdict === 'NOT_SETTLED') continue;
+      if (truth[part.label]) { tally.arrivedParts++; if (missingSaid) tally.falseMissing++; if (arrivedSaid) tally.confirmed++; else tally.asked++; }
+      else { tally.notArrivedParts++; if (arrivedSaid) tally.falseArrived++; }
+      (per[kind] ||= { right: 0, asked: 0, wrong: 0 });
+      const right = truth[part.label] ? arrivedSaid : missingSaid; const wrong = truth[part.label] ? missingSaid : arrivedSaid;
+      per[kind][right ? 'right' : wrong ? 'wrong' : 'asked']++;
+    }
+  }
+  console.log(`SIMULATED two-ledger cases: ${N} (seed ${seed0}), ${tally.parts} parts\n`);
+  console.log(`Said a part ARRIVED when it did not (dangerous): ${tally.falseArrived}/${tally.notArrivedParts}`);
+  console.log(`Said a part is MISSING when it arrived (dangerous): ${tally.falseMissing}/${tally.arrivedParts}`);
+  console.log(`Arrived parts confirmed: ${tally.confirmed}/${tally.arrivedParts} · asked to confirm with bank: ${tally.asked}/${tally.arrivedParts}\n`);
+  console.log('| Scenario | Right | Asked | Wrong |\n|---|---|---|---|');
+  for (const [k, v] of Object.entries(per)) console.log(`| ${k} | ${v.right} | ${v.asked} | ${v.wrong} |`);
+  process.exit(0);
+}
 const KINDS = ADV ? ['no_salary_paid', 'no_salary_unpaid', 'fnf_and_pf', 'fnf_only', 'lookalike_exact', 'unrelated_sum']
   : ['full', 'full', 'tds', 'split', 'partial', 'bounced', 'bounced', 'salary_equals_claim', 'early_page', 'before_settlement'];
 const FAMILY = v => (['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT'].includes(v) ? 'FOUND' : v === 'LIKELY' ? 'AMBIGUOUS' : v);

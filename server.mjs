@@ -154,6 +154,18 @@ async function readDocument(dataUrl){
   return {...JSON.parse(match[0]),model:VISION_MODEL};
 }
 
+async function readEpfo(dataUrl){
+  const prompt='This is a screenshot or photo of a PF / EPFO document: a member passbook, or a claim-status page that may list several claims. List every PAYOUT (withdrawal, settlement or claim) that is visibly written. Return JSON: {"payouts":[{"label": short name as written (e.g. "PF final settlement (Form 19)", "Pension (Form 10C)", "Advance"), "type": "pf"|"pension"|"advance"|"other", "amount": number (rupees, the amount paid or to be paid for this payout), "settledDate": "YYYY-MM-DD" or null if not yet paid/settled, "status": the status word as written or null}]}. Ignore monthly contribution rows. Never invent payouts. Use null for anything not clearly visible.';
+  const payload={model:VISION_MODEL,temperature:0,max_tokens:900,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
+  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},40000);
+  const text=reply?.choices?.[0]?.message?.content||'';const match=text.match(/\{[\s\S]*\}/);
+  if(!match)throw Object.assign(new Error('Could not read the EPFO document'),{status:502});
+  const out=JSON.parse(match[0]);
+  const payouts=(Array.isArray(out.payouts)?out.payouts:[]).slice(0,12).map(p=>({label:String(p.label||p.type||'Payout').slice(0,60),type:['pf','pension','advance','other'].includes(p.type)?p.type:'other',
+    amount:Number(p.amount)>0?Number(p.amount):null,settledDate:/^\d{4}-\d{2}-\d{2}$/.test(String(p.settledDate))?String(p.settledDate):null,status:p.status?String(p.status).slice(0,40):null})).filter(p=>p.amount);
+  return {payouts,model:VISION_MODEL};
+}
+
 async function readStatement(dataUrl){
   const prompt='This is a photo or screenshot of a bank passbook page, bank statement, or bank SMS messages. List every transaction that is visibly written. Return JSON: {"bank": string|null, "transactions": [{"date": "YYYY-MM-DD", "description": string (the narration, WITHOUT any account numbers), "credit": number|null, "debit": number|null}]}. Use the year shown on the page; if no year is shown, use 2026. Never invent rows. Never include full account numbers.';
   const payload={model:VISION_MODEL,temperature:0,max_tokens:1500,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
@@ -176,7 +188,7 @@ export async function handler(req,res){
     const url = new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
     if(url.pathname==='/healthz')return json(res,200,{ok:true});
     if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{sarvamConfigured:!!key,asrModel:key?'saaras:v4':null,ttsModel:key?'bulbul:v4-flash':null,llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null,languages:LANGS});
-    const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement'];
+    const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
       if(!key){
         const what=url.pathname==='/api/speak'?'Sarvam TTS not configured':url.pathname==='/api/transcribe'?'Sarvam is not configured. Use browser speech if available or the labelled typed demo.':'Sarvam is not configured';
@@ -226,6 +238,11 @@ export async function handler(req,res){
       const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
       const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
       translateCache.set(ck,out);return json(res,200,out);
+    }
+    if(url.pathname==='/api/read-epfo' && req.method==='POST'){
+      const body=await readJSON(req,6*1024*1024);const dataUrl=String(body.image||'');
+      if(!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl))return json(res,415,{error:'Send a PNG, JPEG or WebP image'});
+      return json(res,200,await readEpfo(dataUrl));
     }
     if(url.pathname==='/api/read-statement' && req.method==='POST'){
       const body=await readJSON(req,6*1024*1024);
