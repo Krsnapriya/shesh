@@ -26,7 +26,10 @@ function meter(endpoint, init, reply, audioBytes) {
 const LLM_MODEL = process.env.SARVAM_LLM_MODEL || 'sarvam-105b';
 const REASONING = process.env.SARVAM_REASONING || 'off';
 const VISION_MODEL = process.env.SARVAM_VISION_MODEL || 'gemma4';
-const types = {'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
+// One Content-Security-Policy for Vercel and for this server: tools/build-web.mjs writes it into vercel.json with exact hashes.
+let CSP="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+try{CSP=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url),'utf8')).headers.flatMap(h=>h.headers).find(h=>h.key==='Content-Security-Policy')?.value||CSP;}catch{}
+const types = {'.woff2':'font/woff2','.woff':'font/woff','.txt':'text/plain; charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 
 // Bulbul voice per language. v4-flash personas where Sarvam lists them, v3 otherwise.
 export const VOICES = {
@@ -322,7 +325,7 @@ export async function handler(req,res){
     const path=resolve(root,`.${pathname}`);
     if(path!==root&&!path.startsWith(root+sep))return json(res,403,{error:'Forbidden'});
     let bytes;try{await stat(path);bytes=await readFile(path);}catch{return json(res,404,{error:'Not found'});}
-    res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'"});
+    res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP});
     res.end(req.method==='HEAD'?undefined:bytes);
   }catch(e){json(res,e?.status||500,{error:e?.message||'Unexpected server error'});}
 }

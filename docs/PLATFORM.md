@@ -52,7 +52,7 @@ The web demo proved the decisions. This branch turns it into something that can 
 
 - A real WhatsApp number needs the owner's Meta developer account, a token and a verified business. The channel is built and tested in the simulator; no real phone has used it.
 - Voice replies go out as MP3 audio messages. WhatsApp shows a voice-note bubble only for OGG/Opus, and Sarvam's docs disagree on whether Opus output works on REST.
-- The web app still runs its own copy of the turn loop. It calls the same MeaningLock policy, but it is not yet a thin client over `conversation.js`. The controller has its own fuzz test (2,000 random model outputs, 0 bad actions, 99.95% of journeys completed).
+- The web app (`web/`, built into `public/`) is now a thin client over `conversation.js`: it loads the engine files at runtime and keeps no decision logic of its own. The older page stays at `/classic.html` and still runs its own turn loop. The controller has its own fuzz test (2,000 random model outputs, 0 bad actions, 99.95% of journeys completed).
 - A real WhatsApp deployment refuses to run without Upstash, `SESSION_KEY` and `PHONE_SALT`: Vercel runs many instances, so memory state would lose conversations.
 - Webhook signature verification has not been tested against Meta's real bytes on Vercel. If the platform has already consumed the body, the request fails loudly rather than skipping the check.
 - Graph API version `v23.0` is a configurable default (`WA_GRAPH_VERSION`), not checked against Meta's current docs.

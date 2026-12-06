@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const OUT = process.argv[2] || '/tmp/shesh-demo';
-const SITE = process.env.SITE || 'https://shesh-alpha.vercel.app/?demo=1';
+const SITE = process.env.SITE || 'https://shesh-alpha.vercel.app/classic.html?demo=1';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const W = 1440, H = 810, PORT = 9333;
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(join(OUT, 'frames'), { recursive: true }); mkdirSync(join(OUT, 'audio'), { recursive: true });

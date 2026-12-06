@@ -43,7 +43,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'"
+          "value": "default-src 'self'; script-src 'self' 'sha256-+q2sxJ+dvPendhKTJn9ZH4g5KbxORcwSGhW4xUHaXsw=' 'sha256-8IpCCx+e6a7NFV0lApqSPhe0L3QK1bkWJxSRDf6IpBY=' 'sha256-EyZdWDTkd7Yr+rc0DPnE8kvdrmXjiScryV0APtro0BM=' 'sha256-IAAznd4Fh7LC7O+JxSo6KNgexEQRL2HPzIKdcRzFj1g=' 'sha256-N/Z+HVLuU7jhvEI2QTwEL3Ye4qsuHZWgTJmKWHces9s=' 'sha256-OBTN3RiyCV4Bq7dFqZ5a2pAXjnCcCYeTJMO2I/LYKeo=' 'sha256-Pp49eXnLoRvW2yza03fgijtOvSw8M/XpqF6Qdmw/f3I=' 'sha256-vZlSoO4NOmuD+z5zheGrc0dK9yNqHCiRTFiKrlZ7rtc=' 'sha256-zcnzz/6fFIW4UrooH2GNt0wj2RYLHbBqHu52dKM9PHQ='; style-src 'self' 'unsafe-hashes' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-Z5XTK23DFuEMs0PwnyZDO9SWxemQ5HxcpVaBNuUJyWY=' 'sha256-5F9GrKBhqyaNOeYUtJnXqF6zx18El+yIK5QJdjPDOus=' 'sha256-62bzXi2UhdWpYgtGCqraCZs6PtBsZ0N+iYsYwCmJyFM=' 'sha256-B3Jk7Rws8l6DgOhoy0oMP4k8gk16joGygBpDXz05ZXo=' 'sha256-jKE6QZqne5OsrfemNvuLSNoud++NsCOiSlGuIsQns5o=' 'sha256-tdnkoSkLUgRhOgw6H8vgY/Cqyq1n8ju33p/Pple8Dyg=' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         }
       ]
     }

@@ -1,0 +1,20 @@
+{
+ "files": [
+  "404.html",
+  "__next.__PAGE__.txt",
+  "__next._full.txt",
+  "__next._tree.txt",
+  "_next",
+  "_not-found",
+  "_not-found.html",
+  "_not-found.txt",
+  "apple-icon.png",
+  "icon-dark-32x32.png",
+  "icon-light-32x32.png",
+  "icon.svg",
+  "index.html",
+  "index.txt"
+ ],
+ "scripts": 9,
+ "styleAttrs": 5
+}

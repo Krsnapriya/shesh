@@ -67,7 +67,10 @@ public/meaninglock.js   decision state machine + dual-reader gate (pure JS, test
 public/diagnose.js      merged-bank IFSC + cross-script Indic name matching
 public/reconcile.js     PassbookMatch: where did the PF money go
 public/casefile.js      case ladder, RTI, reminders, helper link, HR message, diary, SMS summary, help desk
-public/app.js           voice loop, orb, Meaning Lens, facts, draft
+public/conversation.js  shared conversation controller (web, WhatsApp, /api/turn)
+web/                    the app's interface (Next.js, static export); loads the engine above at runtime
+                        build: npm run build:web  (copies into public/ and writes the CSP hashes into vercel.json)
+public/classic.html     the earlier interface (public/app.js); also used by the demo recorder
 public/speech-text.js   text → natural spoken Hindi (amounts, dates, acronyms)
 server.mjs              zero-dependency server + Sarvam proxy (STT, TTS, LLM, translate, vision)
 tools/                  Sarvam live check, demo recorder, video finisher, sample screenshot source

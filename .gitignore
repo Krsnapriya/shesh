@@ -6,3 +6,8 @@ node_modules/
 .vercel
 .env*
 .env.local
+web/node_modules/
+web/.next/
+web/out/
+web/next-env.d.ts
+web/tsconfig.tsbuildinfo

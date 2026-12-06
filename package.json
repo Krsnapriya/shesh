@@ -8,8 +8,9 @@
     "start": "node server.mjs",
     "dev": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check public/app.js && node --check public/meaninglock.js && node --check server.mjs && npm test && npm run breaker",
-    "breaker": "node tools/breaker.mjs public --fuzz 2000 7"
+    "check": "node --check public/app.js && node --check public/conversation.js && node --check public/meaninglock.js && node --check server.mjs && npm test && npm run breaker",
+    "breaker": "node tools/breaker.mjs public --fuzz 2000 7",
+    "build:web": "node tools/build-web.mjs"
   },
   "engines": {
     "node": ">=20"
