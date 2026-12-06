@@ -14,7 +14,7 @@ import './globals.css'
 
 const fraunces = Fraunces({ subsets: ['latin'], axes: ['opsz', 'SOFT'], variable: '--font-fraunces', display: 'swap' })
 const hanken = Hanken_Grotesk({ subsets: ['latin'], variable: '--font-hanken', display: 'swap' })
-const anekDeva = Anek_Devanagari({ subsets: ['devanagari'], axes: ['wdth'], variable: '--font-anek-deva', display: 'swap' })
+const anekDeva = Anek_Devanagari({ subsets: ['devanagari'], variable: '--font-anek-deva', display: 'swap' })
 const anekTelugu = Anek_Telugu({ subsets: ['telugu'], variable: '--font-anek-telugu', display: 'swap', preload: false })
 const anekTamil = Anek_Tamil({ subsets: ['tamil'], variable: '--font-anek-tamil', display: 'swap', preload: false })
 const anekBangla = Anek_Bangla({ subsets: ['bengali'], variable: '--font-anek-bangla', display: 'swap', preload: false })

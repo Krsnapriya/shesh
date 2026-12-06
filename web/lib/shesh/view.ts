@@ -251,7 +251,7 @@ const CHIPS: Record<string, Chip[]> = {
   evidence: [['हाँ, सही है', 'haan'], ['नहीं, गलत है', 'nahi']],
   problem: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए']],
   problem_confirm: [['हाँ', 'haan'], ['रुको, कल एक payment आया था…', 'रुको, कल एक payment आया था, PF का था या salary का, पता नहीं']],
-  source: [['PF का था', 'haan EPFO likha tha'], ['Salary थी', 'nahi, salary thi'], ['पता नहीं', 'pata nahi']],
+  source: [['कोई पेमेंट नहीं आया', 'nahi, koi payment nahi aaya'], ['PF का था', 'haan EPFO likha tha'], ['Salary थी', 'nahi, salary thi'], ['पता नहीं', 'pata nahi']],
   amount: [['पूरे आए', 'poore aa gaye'], ['दस हज़ार', 'das hazaar'], ['पता नहीं', 'pata nahi']],
   consent: [['हाँ, बनाओ', 'haan bana do'], ['नहीं', 'nahi']],
   review: [['English में', 'English mein'], ['छोटा करो', 'short karo'], ['दोबारा सुनाओ', 'dobara sunao']],
@@ -270,7 +270,7 @@ const PENDING_YESNO: Chip[] = [['हाँ', 'haan'], ['नहीं', 'nahi']]
 
 export function chipsFor(conv: Conv | null): Chip[] {
   if (!conv) return CHIPS.welcome
-  if (conv.pendingCaseAction || conv.pendingConflict || conv.pendingEvidence || conv.session?.pending) return PENDING_YESNO
+  if (conv.pendingScope || conv.pendingCaseAction || conv.pendingConflict || conv.pendingEvidence || conv.session?.pending) return PENDING_YESNO
   if (conv.diag?.step) return DIAG_CHIPS[conv.diag.step] ?? []
   const phase = conv.session?.phase
   if (conv.activeCase && ['review', 'summary', 'welcome'].includes(phase)) return CASE_CHIPS

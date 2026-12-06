@@ -145,3 +145,17 @@ The gate no longer uses model confidence to decide anything. Every plausible rea
 - The labels are model-made; a human check is pending.
 
 **Codebook.** S = settled/approved/"NEFT sent", nothing received. R = returned, bounced, reversed, or re-authorisation asked. P = part arrived, part missing (one of Form 19/10C, or less than claimed). U = not settled yet (under process, status not available). J = rejected. T = transfer between PF accounts. N/O = name question or anything else. Each post gets one code, by the **latest** status the writer reports. Hints: `b` = bank details wrong, account changed or closed. Corrections made before test scoring: test rows 75–149 were re-labelled after an off-by-one alignment error, and two dev rows were re-coded to match the codebook.
+
+## 8. Field conditions without users (headless Chrome, local build, mock provider)
+
+Run with `node tools/field-check.mjs` (no dependencies). Results on 6 Dec 2026:
+
+| Condition | What was simulated | Result |
+|---|---|---|
+| Cheap phone, bad network | 360 px screen, CPU 4× slower, DevTools "Slow 3G" (2 s latency, 50 kB/s), empty cache | Usable after **29.5 s**, 1.29 MB (was 42 s and 1.93 MB before an unused font axis was removed). The classic page: 16.6 s, 503 kB |
+| Listen and tap only | No typing, no microphone: only the on-screen answer buttons | Case opened in **6 taps**. Before this check there was no "no payment came" button, so tap-only workers had to choose "don't know"; added |
+| Provider fails mid-conversation | Every `/api` call after the first turn answers "No credits available" | Conversation carries on; status switches to "Browser speech"; next answer buttons shown |
+| Microphone refused | `getUserMedia` and speech recognition both say "not allowed" | Worker is told the microphone is blocked and to type; the text box still works |
+| Screen reader's view | Chrome accessibility tree | 23 controls, **0 unnamed**; 0 unlabelled images; 3 live regions for Shesh's replies; 9 headings; page language `hi` |
+
+**Limits.** Emulated, not a real ₹6,000 phone. On Slow 3G the new interface is still slow; the classic page or WhatsApp is the better channel for that worker, and the web interface suits helpers and desks better. Screen-reader check is structural (names, roles, live regions), not a session with a blind user.

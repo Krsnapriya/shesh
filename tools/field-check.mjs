@@ -1,0 +1,128 @@
+// Field conditions, without users: a cheap phone on 3G, the speech provider failing mid-conversation, the microphone
+// refused, a screen reader's view, and a worker who only listens and taps. Headless Chrome over the DevTools protocol,
+// against a local server in credit-free mock mode. Usage: node tools/field-check.mjs [outDir]
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
+const OUT = process.argv[2] || '/tmp/shesh-field'; rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const APP = Number(process.env.APP_PORT || 3017), DBG = 9341, SITE = `http://localhost:${APP}/`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const server = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SARVAM_MOCK: '1' }, stdio: 'ignore' });
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${join(OUT, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
+const results = {}; let ws, seq = 0; const pending = new Map(); const events = [];
+async function connect() {
+  let t; for (let i = 0; i < 60 && !t; i++) { try { t = (await (await fetch(`http://127.0.0.1:${DBG}/json/list`)).json()).find((x) => x.type === 'page'); } catch {} if (!t) await sleep(200); }
+  ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+  ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); } else if (m.method) events.push(m); });
+}
+const send = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+const js = async (expr) => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'js error'); return r.result.value; };
+const shot = async (name) => writeFileSync(join(OUT, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+const text = () => js(`return document.body.innerText`);
+const clickText = (label) => js(`const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent!==null&&x.textContent.trim()===${JSON.stringify(label)}); if(!b) return false; b.click(); return true;`);
+const chipLabels = () => js(`return [...document.querySelectorAll('[aria-label="Talk to Shesh"] button:not([aria-label])')].filter(b=>b.offsetParent!==null).map(b=>b.textContent.trim()).filter(t=>t&&!/^Conversation/.test(t))`);
+async function fresh({ mobile = true, script = '' } = {}) {
+  await send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  await send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  await send('Emulation.setDeviceMetricsOverride', mobile ? { width: 360, height: 740, deviceScaleFactor: 2, mobile: true } : { width: 1366, height: 800, deviceScaleFactor: 1, mobile: false });
+  if (script) await send('Page.addScriptToEvaluateOnNewDocument', { source: script });
+  await send('Page.navigate', { url: 'about:blank' }); await sleep(200);
+  await send('Page.navigate', { url: SITE }); await js(`localStorage.clear(); return 1`).catch(() => {});
+  await send('Page.navigate', { url: SITE });
+  for (let i = 0; i < 100; i++) { if (await js(`return !!document.querySelector('#shesh-composer, [aria-label="Talk to Shesh"]')`).catch(() => false)) break; await sleep(200); }
+  await sleep(800);
+}
+
+await connect();
+for (let i = 0; i < 50; i++) { try { if ((await fetch(SITE)).ok) break; } catch {} await sleep(200); }
+await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
+
+// 1. Cheap phone on 3G: 4x slower CPU, DevTools "Slow 3G" (2 s latency, 50 kB/s), cold cache.
+{
+  await send('Network.clearBrowserCache');
+  await send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+  await send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await send('Network.emulateNetworkConditions', { offline: false, latency: 2000, downloadThroughput: 50 * 1024, uploadThroughput: 50 * 1024 });
+  events.length = 0; const t0 = Date.now();
+  await send('Page.navigate', { url: SITE });
+  let ready = null; for (let i = 0; i < 300; i++) { if (await js(`return !!document.querySelector('[aria-label="Talk to Shesh"] button') && document.readyState==='complete'`).catch(() => false)) { ready = Date.now() - t0; break; } await sleep(200); }
+  const bytes = events.filter((e) => e.method === 'Network.loadingFinished').reduce((a, e) => a + (e.params.encodedDataLength || 0), 0);
+  const fonts = events.filter((e) => e.method === 'Network.requestWillBeSent' && /fonts\.(googleapis|gstatic)/.test(e.params.request.url)).length;
+  results.slowPhone = { readyMs: ready, transferredKB: Math.round(bytes / 1024), externalFontRequests: fonts };
+  // The classic page (plain JS, no framework) on the same phone, for comparison.
+  await send('Network.clearBrowserCache'); events.length = 0; const t1 = Date.now();
+  await send('Page.navigate', { url: SITE + 'classic.html' });
+  let readyClassic = null; for (let i = 0; i < 300; i++) { if (await js(`return document.readyState==='complete'`).catch(() => false)) { readyClassic = Date.now() - t1; break; } await sleep(200); }
+  results.slowPhone.classic = { readyMs: readyClassic, transferredKB: Math.round(events.filter((e) => e.method === 'Network.loadingFinished').reduce((a, e) => a + (e.params.encodedDataLength || 0), 0) / 1024) };
+  await shot('1-slow-3g');
+}
+
+// 2. Listen and tap only: no typing, no microphone. Can a worker reach a case with the on-screen buttons alone?
+{
+  await fresh();
+  const path = []; let reachedCase = false;
+  for (let step = 0; step < 14; step++) {
+    const chips = await chipLabels(); if (!chips.length) break;
+    // choose the answer a worker whose money never came would tap
+    const pick = ['Complaint बंद हो गई, पर पैसे नहीं आए', 'हाँ', 'कोई पेमेंट नहीं आया', 'हाँ, बनाओ', 'छोड़ें', 'पता नहीं'].find((c) => chips.includes(c)) || chips[0];
+    path.push(pick); await clickText(pick); await sleep(1500);
+    reachedCase = (await chipLabels()).includes('आगे क्या करूँ?');   // shown only once a case is open
+    if (reachedCase) break;
+  }
+  results.tapOnly = { reachedCase, taps: path.length, path };
+  await shot('2-tap-only');
+}
+
+// 3. Provider fails mid-conversation (credits run out): every /api call after the first turn answers "no credits".
+{
+  await fresh();
+  await clickText('Complaint बंद हो गई, पर पैसे नहीं आए'); await sleep(1500);
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*/api/*', requestStage: 'Request' }] });
+  const failing = (ev) => ev.method === 'Fetch.requestPaused';
+  const pump = setInterval(async () => { for (const e of events.splice(0).filter(failing)) {
+    const url = e.params.request.url;
+    if (/capabilities/.test(url)) await send('Fetch.continueRequest', { requestId: e.params.requestId }).catch(() => {});
+    else await send('Fetch.fulfillRequest', { requestId: e.params.requestId, responseCode: 429, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ error: 'No credits available', providerDown: true })).toString('base64') }).catch(() => {});
+  } }, 50);
+  const before = await text(); await clickText('हाँ'); await sleep(2500);
+  const after = await text();
+  const chipsNow = await chipLabels();
+  clearInterval(pump); await send('Fetch.disable');
+  results.providerFails = { conversationContinued: after !== before && chipsNow.length > 0, browserSpeechShown: /Browser speech|browser/i.test(after), nextChips: chipsNow };
+  await shot('3-provider-down');
+}
+
+// 4. Microphone refused: getUserMedia and speech recognition both say "not allowed".
+{
+  await fresh({ script: `navigator.mediaDevices&&(navigator.mediaDevices.getUserMedia=()=>Promise.reject(new DOMException('denied','NotAllowedError')));
+    for(const k of ['SpeechRecognition','webkitSpeechRecognition']){ if(window[k]) window[k]=class{start(){setTimeout(()=>this.onerror&&this.onerror({error:'not-allowed'}),50)} stop(){} abort(){} }; }` });
+  const talk = await js(`const b=[...document.querySelectorAll('button[aria-label]')].find(x=>x.offsetParent!==null&&/talk|listen|mic/i.test(x.getAttribute('aria-label'))); if(!b) return 'no talk button'; b.click(); return b.getAttribute('aria-label')`);
+  await sleep(800); await clickText('Turn on the mic'); await sleep(1500);
+  const t = await text();
+  const typed = await js(`const i=document.querySelector('#shesh-composer input, input[aria-label], #shesh-composer'); return !!i && !i.disabled`);
+  results.micDenied = { talkButton: talk, toldToType: /Microphone is blocked|type instead/i.test(t), canStillType: typed };
+  await shot('4-mic-denied');
+}
+
+// 5. Screen reader's view: unnamed controls, images without text, a live region for Shesh's replies, headings, keyboard reach.
+{
+  await fresh({ mobile: false });
+  await send('Accessibility.enable');
+  const { nodes } = await send('Accessibility.getFullAXTree');
+  const named = (n) => (n.name?.value || '').trim().length > 0;
+  const role = (n) => n.role?.value;
+  const controls = nodes.filter((n) => !n.ignored && ['button', 'link', 'textbox', 'combobox', 'switch', 'checkbox'].includes(role(n)));
+  const unnamed = controls.filter((n) => !named(n)).map((n) => role(n));
+  const images = nodes.filter((n) => !n.ignored && role(n) === 'image' && !named(n)).length;
+  const live = await js(`return document.querySelectorAll('[aria-live], [role=status], [role=log], [role=alert]').length`);
+  const headings = nodes.filter((n) => !n.ignored && role(n) === 'heading').length;
+  const tabStops = await js(`const seen=[]; document.body.focus(); for(let i=0;i<40;i++){ const ev=new KeyboardEvent('keydown',{key:'Tab'}); document.activeElement?.dispatchEvent(ev);} return [...document.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')].filter(e=>e.tabIndex>=0&&e.offsetParent!==null).length`);
+  const lang = await js(`return document.documentElement.lang`);
+  results.screenReader = { controls: controls.length, unnamedControls: unnamed.length, unnamedRoles: unnamed, unlabelledImages: images, liveRegions: live, headings, focusableControls: tabStops, pageLang: lang };
+}
+
+writeFileSync(join(OUT, 'field-check.json'), JSON.stringify(results, null, 1));
+console.log(JSON.stringify(results, null, 1));
+ws.close(); chrome.kill(); server.kill();
