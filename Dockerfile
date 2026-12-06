@@ -3,6 +3,7 @@ FROM node:20-alpine
 WORKDIR /app
 COPY package.json server.mjs sarvam-mock.mjs vercel.json ./
 COPY channels ./channels
+COPY providers ./providers
 COPY public ./public
 ENV NODE_ENV=production PORT=3000
 EXPOSE 3000

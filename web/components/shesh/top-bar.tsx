@@ -1,5 +1,6 @@
 'use client'
 
+import { names } from '@/lib/shesh/provider-names'
 import { LifeBuoy, RotateCcw, Users } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import type { LangCode } from '@/lib/shesh/types'
@@ -66,7 +67,7 @@ export function TopBar() {
             className={cn('size-2 rounded-full', loading ? 'bg-muted-foreground' : sarvamLive ? 'pulse-dot bg-sage' : 'bg-warn')}
             aria-hidden="true"
           />
-          {loading ? 'checking…' : sarvamLive ? 'Sarvam live' : state.speechDowngraded ? 'Browser speech' : 'Sarvam key not set'}
+          {loading ? 'checking…' : sarvamLive ? `${names.provider} live` : state.speechDowngraded ? 'Browser speech' : `${names.provider} key not set`}
         </span>
 
         <button

@@ -18,6 +18,8 @@ const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecogni
 const LANG_NAMES = {'hi-IN':'हिंदी','te-IN':'తెలుగు','ta-IN':'தமிழ்','bn-IN':'বাংলা','mr-IN':'मराठी','kn-IN':'ಕನ್ನಡ','gu-IN':'ગુજરાતી','ml-IN':'മലയാളം','pa-IN':'ਪੰਜਾਬੀ','od-IN':'ଓଡ଼ିଆ','en-IN':'English'};
 
 let caps = {sarvamConfigured:false};
+// Provider names come from the server (Sarvam or Google Gemini); nothing below hard-codes a vendor.
+let PN={provider:'Sarvam',asr:'Sarvam Saaras v4',tts:'Sarvam Bulbul',llm:'Sarvam-105B',vision:'Sarvam Vision'};
 let sarvamDown = false; // set when Sarvam refuses (credits, limit, outage): switch everything to the browser
 let state = newSession();
 let replyLang = 'hi-IN', handsFree = true, consent = false, consentAsked = false;
@@ -39,11 +41,11 @@ function status(title,hint=''){els.status.textContent=title;els.hint.textContent
 function setMode(m){mode=m;els.mic.classList.toggle('listening',m==='listening');els.mic.classList.toggle('thinking',m==='thinking');
   els.orbState.textContent={idle:handsFree&&consent?'hands-free · tap to talk':'tap to talk',listening:'listening…',thinking:'understanding…',speaking:'speaking · talk to interrupt'}[m];
   els.mic.setAttribute('aria-label',m==='listening'?'Stop and send':'Start speaking');}
-function markSarvamDown(why){if(sarvamDown)return;sarvamDown=true;caps={...caps,sarvamConfigured:false};els.badge.textContent='Browser voice (Sarvam unavailable)';els.badge.classList.remove('live');els.badge.title=why||'';}
+function markSarvamDown(why){if(sarvamDown)return;sarvamDown=true;caps={...caps,sarvamConfigured:false};els.badge.textContent=`Browser voice (${PN.provider} unavailable)`;els.badge.classList.remove('live');els.badge.title=why||'';}
 async function api(path,body,{timeout=15000,raw=false,headers}={}){
   const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),timeout);
   try{const r=await fetch(path,{method:'POST',headers:headers||{'Content-Type':'application/json'},body:raw?body:JSON.stringify(body),signal:ctrl.signal});
-    const j=await r.json().catch(()=>({}));if(!r.ok){const msg=j.error||`HTTP ${r.status}`;if(/no credits|credit|daily demo limit/i.test(msg))markSarvamDown(msg);throw new Error(msg);}return j;}
+    const j=await r.json().catch(()=>({}));if(!r.ok){const msg=j.error||`HTTP ${r.status}`;if(j.providerDown||/no credits|credit|quota|daily demo limit/i.test(msg))markSarvamDown(msg);throw new Error(msg);}return j;}
   finally{clearTimeout(t);}
 }
 function sanitize(raw){
@@ -113,11 +115,11 @@ async function listen(){
   recorder.onstop=async()=>{
     clearInterval(vadTimer);const blob=new Blob(chunks,{type:(recorder?.mimeType||'audio/webm').split(';')[0]});recorder=null;
     if(!heard||blob.size<1200){setMode('idle');status('Didn’t catch anything','Tap the mic and speak, or type below.');els.interim.classList.add('hidden');return;}
-    setMode('thinking');status('Transcribing','Sarvam Saaras v4');
+    setMode('thinking');status('Transcribing',PN.asr);
     try{
       const lang=els.lang.value;const j=await api(`/api/transcribe?lang=${encodeURIComponent(lang)}`,blob,{raw:true,headers:{'Content-Type':blob.type},timeout:20000});
       if(!j.transcript?.trim()){setMode('idle');status('No words recognised','Try again a little closer to the mic.');return;}
-      await handleUtterance(j.transcript,{lang:j.language_code,prob:j.language_probability,via:'Sarvam Saaras v4'});
+      await handleUtterance(j.transcript,{lang:j.language_code,prob:j.language_probability,via:PN.asr});
     }catch(e){setMode('idle');
       if(/credit|limit|429|50\d|not configured/i.test(e.message)){markSarvamDown(e.message);toast('Sarvam is unavailable right now: switched to your browser’s speech. Tap the mic again.');}
       else{status('Could not transcribe',e.message);toast('Speech service hiccup. Try again or type.');}}
@@ -167,14 +169,14 @@ async function speak(text,lang,{onDone}={}){
   const display=splitSentences(text);
   const spoken=(lang==='hi-IN'||lang==='en-IN')?splitSentences(toSpoken(text)):display.map(s=>s.replace(/[“”"‘’*_#]/g,''));
   const highlight=i=>{if(display.length!==spoken.length)return;els.caption.replaceChildren(...display.map((s,j)=>{const sp=document.createElement('span');sp.className=j<i?'done':j===i?'now':'';sp.textContent=s+' ';return sp;}));};
-  setMode('speaking');status('Speaking',lang==='hi-IN'?'Sarvam Bulbul · Hindi':`Sarvam Bulbul · ${LANG_NAMES[lang]||lang}`);
+  setMode('speaking');status('Speaking',lang==='hi-IN'?`${PN.tts} · Hindi`:`${PN.tts} · ${LANG_NAMES[lang]||lang}`);
   const finish=()=>{if(token!==speechToken)return;setMode('idle');status('Your turn',handsFree&&consent?'Listening starts automatically':'Tap the mic');highlight(display.length);onDone?.();};
   if(caps.sarvamConfigured){
     const jobs=spoken.map(s=>api('/api/speak',{text:s,lang},{timeout:20000}).catch(()=>null));
     let played=0;
     for(let i=0;i<jobs.length;i++){
       const j=await jobs[i];if(token!==speechToken)return;if(!j)continue;highlight(i);played++;
-      await new Promise(res=>{const a=new Audio(`data:audio/mpeg;base64,${j.audio}`);currentAudio=a;
+      await new Promise(res=>{const a=new Audio(`data:audio/${j.codec||'mpeg'};base64,${j.audio}`);currentAudio=a;
         try{const c=ctx();const src=c.createMediaElementSource(a);src.connect(outAn);}catch{}
         a.onended=res;a.onerror=res;a.play().catch(res);});
       if(token!==speechToken)return;
@@ -258,7 +260,7 @@ async function handleUtteranceNow(raw,meta={}){
   if(diag.step)return handleDiag(text);
   if(activeCase&&caseCommand(text))return;
   if(state.phase===PHASES.WELCOME){state=startVoiceOnly(state).state;}
-  setMode('thinking');status('Understanding','Rules + Sarvam-105B read it independently');
+  setMode('thinking');status('Understanding',`Rules + ${PN.llm} read it independently`);
   const baseState=state;
   let rules=classifyUtterance(text,state.phase);
   let llm=null;
@@ -315,7 +317,7 @@ function renderLens(){
     const mk=(name,val,cls)=>{const d=document.createElement('div');d.className=`reader ${cls}`;const b=document.createElement('b');b.textContent=name;const s=document.createElement('span');s.textContent=val;d.append(b,s);return d;};
     const ok=rd.agreed!==false;
     els.readers.append(mk('Rules reader',rd.rulesKind||'—',ok?'ok':'clash'));
-    els.readers.append(mk('Sarvam-105B',rd.llmKind?`${rd.llmKind} · self-rated ${Math.round((rd.confidence||0)*100)}% (shown, never used to decide)`:'offline',rd.llmKind?(ok?'ok':'clash'):''));
+    els.readers.append(mk(PN.llm,rd.llmKind?`${rd.llmKind} · self-rated ${Math.round((rd.confidence||0)*100)}% (shown, never used to decide)`:'offline',rd.llmKind?(ok?'ok':'clash'):''));
     const v=document.createElement('div');v.className=`verdict ${ok?'ok':'clash'}`;v.textContent=ok?`✓ ${rd.why||'committed'}`:`⚠ ${rd.why}: Shesh asked again instead of guessing`;els.readers.appendChild(v);
   }
   if(!lensMem)return;
@@ -339,7 +341,7 @@ function renderDraft(){
 function renderTrace(){
   els.trace.replaceChildren();
   for(const r of state.receipts.slice(-10).reverse()){const d=document.createElement('div');d.className='row';const b=document.createElement('b');b.textContent=r.action;d.append(b,document.createTextNode(` · ${r.reason}`));els.trace.appendChild(d);}
-  const rd=state.reader;if(rd?.gloss){const d=document.createElement('div');d.className='row';d.textContent=`last heard (Sarvam gloss): “${rd.gloss}”`;els.trace.prepend(d);}
+  const rd=state.reader;if(rd?.gloss){const d=document.createElement('div');d.className='row';d.textContent=`last heard (${PN.llm} gloss): “${rd.gloss}”`;els.trace.prepend(d);}
 }
 const CHIPS={full_confirm:[['हाँ, पूरे आ गए','haan'],['नहीं, पूरे नहीं','nahi']],welcome:[['📄 Try the sample screenshot','__sample'],['🎙 Just talk','__talk']],evidence:[['हाँ, सही है','haan'],['नहीं, गलत है','nahi']],problem:[['Complaint close… paise nahi aaye','Complaint close ho gayi, par mere paise nahi aaye']],
   problem_confirm:[['हाँ','haan'],['Ruko, kal ek payment aaya…','Ruko, kal ek payment aaya tha, PF ka tha ya salary ka, pata nahi']],
@@ -451,7 +453,7 @@ async function voiceNote(){
   try{let text=`शेष केस ${activeCase.id.replaceAll('-',' ')}। अगला कदम: ${n.hi}`;const lang=replyLang;
     if(lang!=='hi-IN'){text=(await api('/api/translate',{text,target:lang})).text||text;}
     const j=await api('/api/speak',{text:lang==='hi-IN'?toSpoken(text):text,lang});
-    const a=document.createElement('a');a.href=`data:audio/mpeg;base64,${j.audio}`;a.download=`shesh-${activeCase.id}-next-step.mp3`;a.click();
+    const a=document.createElement('a');a.href=`data:audio/${j.codec||'mpeg'};base64,${j.audio}`;a.download=`shesh-${activeCase.id}-next-step.${j.codec==='wav'?'wav':'mp3'}`;a.click();
     toast('Voice note saved. Forward it on WhatsApp to someone without a smartphone.');}catch{toast('Could not make the voice note.');}
 }
 function showRti(){const t=$('#rtiText');t.value=rtiDraft(activeCase);t.classList.remove('hidden');t.scrollIntoView({behavior:'smooth',block:'nearest'});}
@@ -527,7 +529,7 @@ async function runLedger(epfoBlobOrPromise,bankBlobOrPromise){
   let done;docReading=new Promise(r=>done=r);
   try{
     if(!caps.sarvamConfigured)throw new Error('The two-ledger check needs Sarvam Vision.');
-    setMode('thinking');status('Reading both passbooks','Sarvam Vision → two-ledger match');
+    setMode('thinking');status('Reading both passbooks',`${PN.vision} → two-ledger match`);
     $('#passbookOut').innerHTML='<div class="pb-verdict unsure"><b>Reading both documents…</b><p>EPFO side: what was paid, part by part. Bank side: what arrived.</p></div>';
     const [epfoBlob,bankBlob]=await Promise.all([epfoBlobOrPromise,bankBlobOrPromise]);
     const [e,bnk]=await Promise.all([api('/api/read-epfo',{image:await fileToDataUrl(epfoBlob,2000)},{timeout:45000}),bankBlob?api('/api/read-statement',{image:await fileToDataUrl(bankBlob,2000)},{timeout:45000}):Promise.resolve({transactions:[]})]);
@@ -544,8 +546,8 @@ async function runLedger(epfoBlobOrPromise,bankBlobOrPromise){
 
 async function runPassbookImage(blobOrPromise){
   let done;docReading=new Promise(res=>done=res);
-  try{const blob=await blobOrPromise;setMode('thinking');status('Reading the passbook','Sarvam Vision → PassbookMatch');
-    $('#passbookOut').innerHTML='<div class="pb-verdict unsure"><b>Reading…</b><p>Sarvam Vision is reading every line.</p></div>';
+  try{const blob=await blobOrPromise;setMode('thinking');status('Reading the passbook',`${PN.vision} → PassbookMatch`);
+    $('#passbookOut').innerHTML=`<div class="pb-verdict unsure"><b>Reading…</b><p>${PN.vision} is reading every line.</p></div>`;
     if(!caps.sarvamConfigured)throw new Error('Sarvam is offline: paste the bank SMS instead.');
     const j=await api('/api/read-statement',{image:await fileToDataUrl(blob,2000)},{timeout:45000});
     setMode('idle');finishPassbook(j.transactions||[]);
@@ -567,11 +569,11 @@ function showDoc(thumb,doc,note,scanning=false){
 async function readScreenshot(blobOrPromise,opts){let done;docReading=new Promise(r=>done=r);try{await readScreenshotInner(await blobOrPromise,opts);}catch{toast('Could not load the image.');}finally{docReading=null;done();}}
 async function readScreenshotInner(blob,{sample=false}={}){
   reset(false);docSource=sample?'sample':'upload';
-  const thumb=URL.createObjectURL(blob);showDoc(thumb,null,'Reading with Sarvam Vision…',true);setMode('thinking');status('Reading the screenshot','Sarvam Vision');
+  const thumb=URL.createObjectURL(blob);showDoc(thumb,null,`Reading with ${PN.vision}…`,true);setMode('thinking');status('Reading the screenshot',PN.vision);
   try{
     if(!caps.sarvamConfigured)throw new Error('offline');
     const doc=await api('/api/read-document',{image:await fileToDataUrl(blob)},{timeout:40000});
-    showDoc(thumb,doc,`Read by Sarvam Vision (${doc.model}) · confirm by voice`);
+    showDoc(thumb,doc,`Read by ${PN.vision} (${doc.model}) · confirm by voice`);
     const ret=detectReturned(doc.status,doc.remarks,doc.grievanceStatus);
     if(ret){diag.returned=ret;toast('EPFO’s own status says the payment was RETURNED.');}
     const r=startFromDocument(newSession(),doc);apply(r);
@@ -660,8 +662,9 @@ function attach(){
 async function init(){
   attach();render();setMode('idle');requestAnimationFrame(drawOrb);
   try{caps=await (await fetch('/api/capabilities')).json();}catch{caps={sarvamConfigured:false};}
+  if(caps.provider==='gemini')PN={provider:caps.providerName,asr:caps.providerName,tts:caps.providerName,llm:caps.llmLabel||caps.providerName,vision:caps.visionLabel||caps.providerName};
   if(caps.sarvamConfigured){els.badge.textContent='Sarvam live';els.badge.classList.add('live');els.badge.title=`Saaras v4 · Bulbul · ${caps.llmModel} · Vision ${caps.visionModel}`;}
-  else{els.badge.textContent='Sarvam key not set';els.badge.title=SpeechRecognition?'Using browser speech and the rules reader until SARVAM_API_KEY is set':'Text mode until SARVAM_API_KEY is set';}
+  else{els.badge.textContent=`${PN.provider} key not set`;els.badge.title=SpeechRecognition?'Using browser speech and the rules reader until SARVAM_API_KEY is set':'Text mode until SARVAM_API_KEY is set';}
   const shared=readShared(location.hash);
   if(shared){helperMode=true;activeCase=shared;renderCase();renderChips();const n=nextStep(shared);
     const bn=$('#helperBanner');bn.textContent=`Helper view · case ${shared.id} was shared with you. It lives only in this link: nothing is stored on a server.`;bn.classList.remove('hidden');
@@ -686,15 +689,15 @@ init().then(()=>{
     phase:()=>state.phase,
     async worker(text,speaker){
       const j=await api('/api/speak',{text,speaker},{timeout:20000});
-      const src=`data:audio/mpeg;base64,${j.audio}`;const bin=atob(j.audio);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blob=new Blob([bytes],{type:'audio/mpeg'});
+      const src=`data:audio/${j.codec||'mpeg'};base64,${j.audio}`;const bin=atob(j.audio);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blob=new Blob([bytes],{type:'audio/mpeg'});
       stopSpeaking();setMode('listening');els.interim.textContent='● '+text;els.interim.classList.remove('hidden');
       await new Promise(res=>{const a=new Audio(src);a.onended=res;a.onerror=res;a.play().catch(res);});
-      setMode('thinking');status('Transcribing','Sarvam Saaras v4');
+      setMode('thinking');status('Transcribing',PN.asr);
       const t=await api('/api/transcribe?lang=auto',blob,{raw:true,headers:{'Content-Type':'audio/mpeg'},timeout:20000});
-      await handleUtterance(t.transcript,{lang:t.language_code,prob:t.language_probability,via:'Sarvam Saaras v4 (demo voice)'});
+      await handleUtterance(t.transcript,{lang:t.language_code,prob:t.language_probability,via:PN.asr+' (demo voice)'});
       return t;
     },
-    async narrate(text){const j=await api('/api/speak',{text,speaker:'simran_en_customer'},{timeout:20000});await new Promise(res=>{const a=new Audio(`data:audio/mpeg;base64,${j.audio}`);a.onended=res;a.onerror=res;a.play().catch(res);});},
+    async narrate(text){const j=await api('/api/speak',{text,speaker:'simran_en_customer'},{timeout:20000});await new Promise(res=>{const a=new Audio(`data:audio/${j.codec||'mpeg'};base64,${j.audio}`);a.onended=res;a.onerror=res;a.play().catch(res);});},
     click:(sel)=>document.querySelector(sel)?.click(),
     scroll:(sel)=>document.querySelector(sel)?.scrollIntoView({behavior:'smooth',block:'start'}),
     reset:()=>reset(),

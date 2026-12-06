@@ -27,9 +27,9 @@ async function request<T>(path: string, init: RequestInit & { timeoutMs?: number
   try {
     const res = await fetch(path, { ...init, signal: controller.signal })
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string }
+      const body = (await res.json().catch(() => ({}))) as { error?: string; providerDown?: boolean }
       const msg = body.error || `HTTP ${res.status}`
-      if (/no credits|credit|daily demo limit|daily limit/i.test(msg)) onSarvamDown(msg)
+      if (body.providerDown || /no credits|credit|quota|daily demo limit|daily limit/i.test(msg)) onSarvamDown(msg)
       throw new ApiError(`${path} → ${msg}`, res.status)
     }
     const type = res.headers.get('content-type') ?? ''

@@ -54,8 +54,8 @@ async function sendButtons(to, body, buttons) {
 }
 
 // ---------- consent and deletion (DPDP-style: informed, specific, revocable) ----------
-const CONSENT = 'नमस्ते, मैं शेष हूँ। मैं आपके PF का अटका पैसा ढूँढने में मदद करती हूँ।\n\n' +
-  'शुरू करने से पहले: आपकी आवाज़ और भेजी गई फ़ोटो समझने के लिए Sarvam AI को भेजी जाती है। आपकी बातचीत और केस ' + store.retentionDays + ' दिन तक रखा जाता है, फिर अपने-आप मिट जाता है। आपका फ़ोन नंबर हम सीधे नहीं रखते।\n' +
+const consentText = (p = { providerName: 'Sarvam', trainsOnData: false }) => 'नमस्ते, मैं शेष हूँ। मैं आपके PF का अटका पैसा ढूँढने में मदद करती हूँ।\n\n' +
+  `शुरू करने से पहले: आपकी आवाज़ और भेजी गई फ़ोटो समझने के लिए ${p.providerName} को भेजी जाती है।${p.trainsOnData ? ` इस डेमो के मुफ़्त प्लान में ${p.providerName} इसे अपने AI को बेहतर बनाने के लिए रख सकता है और लोग इसे पढ़ सकते हैं, इसलिए असली जानकारी मत भेजिए।` : ''}` + ' आपकी बातचीत और केस ' + store.retentionDays + ' दिन तक रखा जाता है, फिर अपने-आप मिट जाता है। आपका फ़ोन नंबर हम सीधे नहीं रखते।\n' +
   'कभी भी "मेरा डेटा हटाओ" लिखिए या बोलिए, सब तुरंत मिट जाएगा।\n\nOTP, पासवर्ड या पूरा खाता नंबर कभी मत भेजिए।';
 const DELETE = /(data|डेटा|डाटा)\s*(hatao|हटाओ|mitao|मिटाओ|delete|डिलीट)|delete my data|forget me/i;
 const STOP = /^(stop|बंद करो|band karo)$/i;
@@ -73,7 +73,7 @@ export async function handleMessage(msg, services) {
     // Nothing is transcribed or read before consent: a voice note sent first is not sent to Sarvam.
     if (typed === 'consent_no' || (rec?.asked && typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'no')) { await store.forget(from); return sendText(from, 'ठीक है। आपका कुछ भी नहीं रखा गया। जब चाहें "नमस्ते" भेजकर शुरू कर सकते हैं।'); }
     const yes = typed === 'consent_yes' || (typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'yes' && rec?.asked);
-    if (!yes) { await store.save(from, { asked: true }); return sendButtons(from, CONSENT, [['consent_yes', 'हाँ, शुरू करें'], ['consent_no', 'नहीं']]); }
+    if (!yes) { await store.save(from, { asked: true }); return sendButtons(from, consentText(services.providerInfo?.()), [['consent_yes', 'हाँ, शुरू करें'], ['consent_no', 'नहीं']]); }
     rec = { consentAt: new Date().toISOString().slice(0, 10), conv: newConversation({ today: today() }) };
     await store.save(from, rec);
     return reply(from, rec, { replies: ['धन्यवाद। अपने PF क्लेम का स्क्रीनशॉट भेजिए, या बोलकर बताइए कि क्या हुआ। आवाज़ वाला संदेश भेजने के लिए माइक दबाकर बोलिए।'], effects: [] }, services);
@@ -135,7 +135,8 @@ async function reply(to, rec, o, services) {
     const g = await gateTranslate(hindi, conv.replyLang, async (t, target) => (await services.translateText(t, target)).text, READBACK_PHRASES);
     try {
       const chunks = g.lang === 'hi-IN' ? speechChunks(toSpoken(g.text), 450) : speechChunks(g.text, 450);
-      const parts = []; for (const c of chunks) parts.push(Buffer.from((await services.speakText(c, g.lang)).audio, 'base64'));
+      // WhatsApp plays MP3; a provider that returns WAV (Gemini) gets text replies only.
+      const parts = []; for (const c of chunks) { const a = await services.speakText(c, g.lang); if (a.codec && a.codec !== 'mpeg') throw new Error('not mp3'); parts.push(Buffer.from(a.audio, 'base64')); }
       await sendVoice(to, Buffer.concat(parts));
     } catch { /* text still goes out */ }
     await sendText(to, g.text + (g.fellBack && conv.replyLang !== 'hi-IN' ? '\n(अनुवाद में एक अंक बदल गया था, इसलिए हिंदी में भेजा है)' : ''));
@@ -143,7 +144,7 @@ async function reply(to, rec, o, services) {
   for (const e of o.effects) {
     if (e.type === 'draft') await sendText(to, `📝 आपका शिकायत संदेश (EPFiGMS पर चिपकाने के लिए):\n\n${e.draft}`);
     if (e.type === 'case' && conv.activeCase && !conv.diag?.step && o.replies.some(r => /केस .* तैयार/.test(r))) await sendText(to, ladderText(conv.activeCase));
-    if (e.type === 'read_draft') { try { const a = await services.speakText(toSpoken(e.draft).slice(0, 2000), 'hi-IN'); await sendVoice(to, Buffer.from(a.audio, 'base64')); } catch { await sendText(to, e.draft); } }
+    if (e.type === 'read_draft') { try { const a = await services.speakText(toSpoken(e.draft).slice(0, 2000), 'hi-IN'); if (a.codec && a.codec !== 'mpeg') throw new Error('not mp3'); await sendVoice(to, Buffer.from(a.audio, 'base64')); } catch { await sendText(to, e.draft); } }
     if (e.type === 'rti' && conv.activeCase) await sendText(to, rtiDraft(conv.activeCase));
     if (e.type === 'hr' && conv.activeCase) await sendText(to, hrMessage(conv.activeCase, 'hi'));
     if (e.type === 'share' && conv.activeCase) await sendText(to, `मदद करने वाले (यूनियन, NGO, परिवार) को यह लिंक भेजिए। इसमें नाम और पूरा UTR नहीं है:\n${shareLink(conv.activeCase, ORIGIN)}`);

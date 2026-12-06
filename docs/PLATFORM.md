@@ -58,3 +58,14 @@ The web demo proved the decisions. This branch turns it into something that can 
 - Graph API version `v23.0` is a configurable default (`WA_GRAPH_VERSION`), not checked against Meta's current docs.
 - Opt-in reminders need the number stored, encrypted, and an approved Meta utility template.
 - A missed-call/IVR line for feature phones would use the same controller behind a telephony provider.
+
+## Speech and language provider
+
+Shesh's decisions never depend on a vendor: the engine (`public/*.js`) only sees transcripts and readings. The server talks to one provider at a time, chosen by `SPEECH_PROVIDER`:
+
+- **Sarvam** (default): Saaras (listening), Bulbul (speaking, MP3), Sarvam-105B (understanding), Mayura (translation), Sarvam Vision.
+- **Google Gemini** (`providers/gemini.mjs`): one key for listening, speaking (WAV), understanding, translation and reading images. On the free tier Google may use and human-review what is sent, so the consent text says so and only fictional data should be used; set `GEMINI_PAID=1` on a paid project. WhatsApp plays only MP3/OGG, so with Gemini WhatsApp replies are text only.
+
+`/api/capabilities` reports the provider and its model labels, and every interface takes its wording from there. Any refusal that means the provider is unusable (credits, quota, invalid key) comes back with `providerDown: true`, and every channel switches to the browser's speech and the rules reader. The live check (`tools/sarvam-smoke.mjs`) runs against either provider: `.github/workflows/sarvam.yml` and `.github/workflows/gemini.yml` (manual, needs the `GEMINI_API_KEY` secret, and saves spoken samples to listen to).
+
+A Wispr adapter would be one more file in `providers/` with the same five functions.

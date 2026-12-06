@@ -1,5 +1,6 @@
 'use client'
 
+import { names } from '@/lib/shesh/provider-names'
 import { AlertTriangle, Headphones, Mic } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useShesh } from '../shesh-provider'
@@ -14,7 +15,7 @@ export function ConsentDialog() {
           <DialogTitle className="text-lg">Turn on the microphone?</DialogTitle>
           <DialogDescription className="text-base leading-relaxed text-foreground">
             {sarvamLive
-              ? 'Shesh sends your voice to Sarvam AI to understand it. Nothing is stored on our server.'
+              ? `Shesh sends your voice to ${names.provider} to understand it. Nothing is stored on our server.${names.trainsOnData ? ` On this demo's free plan, ${names.provider} may keep it and people at ${names.provider === 'Google Gemini' ? 'Google' : names.provider} may read it to improve their AI: use only fictional details.` : ''}`
               : "Your browser's own speech service (Google, in Chrome) hears your voice. Nothing is stored on our server."}
           </DialogDescription>
         </DialogHeader>

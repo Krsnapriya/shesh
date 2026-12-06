@@ -10,6 +10,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import useSWR from 'swr'
 import { toast } from 'sonner'
 import * as api from '@/lib/shesh/api'
+import { names, setProviderNames } from '@/lib/shesh/provider-names'
 import { type Conv, type Engine, type Reader as EngineReader, type TurnOut, loadEngine } from '@/lib/shesh/engine'
 import { splitSentences } from '@/lib/shesh/speech-text'
 import { OPENING, createInitialState, reducer, uid, type SheshState, type TextArtifact } from '@/lib/shesh/state'
@@ -89,7 +90,7 @@ export function downloadText(filename: string, text: string, type = 'text/plain'
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const SAMPLE_NOTE = 'Sample values (Sarvam Vision is offline) · confirm by voice'
+const sampleNote = () => `Sample values (${names.vision} is offline) · confirm by voice`
 
 export function SheshProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState)
@@ -115,6 +116,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
   const shareArmedAt = useRef(0)
 
   const { data: caps } = useSWR('capabilities', api.getCapabilities, { revalidateOnFocus: false })
+  setProviderNames(caps)
   const sarvamLive = Boolean(caps?.sarvamConfigured) && !state.speechDowngraded
   const sarvamRef = useRef(sarvamLive)
   sarvamRef.current = sarvamLive
@@ -123,7 +125,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     if (stateRef.current.speechDowngraded) return
     sarvamRef.current = false
     dispatch({ type: 'set', patch: { speechDowngraded: true } })
-    toast.warning("Sarvam is unavailable right now, so Shesh switched to your browser's speech.", { description: why })
+    toast.warning(`${names.provider} is unavailable right now, so Shesh switched to your browser's speech.`, { description: why })
   }, [])
   useEffect(() => api.whenSarvamDown((why) => downgrade(why)), [downgrade])
 
@@ -263,7 +265,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
               ? { tone: 'warn', text: '⚠ translation changed a number, so this is spoken in Hindi' }
               : factsTag
         } else {
-          gate = { tone: 'warn', text: '⚠ translation needs Sarvam, so this is spoken in Hindi' }
+          gate = { tone: 'warn', text: `⚠ translation needs ${names.provider}, so this is spoken in Hindi` }
         }
       }
       if (my !== sayToken.current) return
@@ -479,14 +481,14 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
           try {
             const doc = await api.readDocument(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 1600))
             fields = doc as unknown as Record<string, unknown>
-            note = `Read by Sarvam Vision${(doc as { model?: string }).model ? ` (${(doc as { model?: string }).model})` : ''} · confirm by voice`
+            note = `Read by ${names.vision}${(doc as { model?: string }).model ? ` (${(doc as { model?: string }).model})` : ''} · confirm by voice`
           } catch {
             /* fall through */
           }
         }
         if (!fields && source === 'sample') {
           fields = { ...E.fixture.SAMPLE_READS.document }
-          note = SAMPLE_NOTE
+          note = sampleNote()
         }
         if (!fields) {
           dispatch({
@@ -494,8 +496,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             patch: {
               status: 'error',
               error: sarvamRef.current
-                ? 'Sarvam could not read this screenshot. Try a clearer photo, or just talk.'
-                : 'Reading a screenshot needs Sarvam Vision, which is offline. Try the sample, or just talk.',
+                ? `${names.vision} could not read this screenshot. Try a clearer photo, or just talk.`
+                : `Reading a screenshot needs ${names.vision}, which is offline. Try the sample, or just talk.`,
             },
           })
           dispatch({ type: 'set', patch: { orb: 'idle' } })
@@ -544,7 +546,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         if (sarvamRef.current) {
           try {
             const res = await api.readStatement(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 2000))
-            finish(res.transactions || [], res.bank ?? null, 'Read by Sarvam Vision')
+            finish(res.transactions || [], res.bank ?? null, `Read by ${names.vision}`)
             return
           } catch {
             /* fall through */
@@ -552,13 +554,13 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         }
         if (source === 'sample') {
           const p = E.fixture.SAMPLE_READS.passbook1
-          finish(p.transactions, p.bank, 'Sample values (Sarvam Vision is offline)')
+          finish(p.transactions, p.bank, `Sample values (${names.vision} is offline)`)
           return
         }
         dispatch({ type: 'set', patch: { orb: 'idle' } })
         dispatch({
           type: 'passbook',
-          patch: { status: 'error', error: 'Reading a passbook photo needs Sarvam Vision, which is offline. Paste the bank SMS instead.' },
+          patch: { status: 'error', error: `Reading a passbook photo needs ${names.vision}, which is offline. Paste the bank SMS instead.` },
         })
       })
     },
@@ -575,7 +577,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       void runEvidence(async () => {
         let payouts: unknown[] | null = null
         let txns: unknown[] | null = null
-        let note = 'Read by Sarvam Vision'
+        let note = `Read by ${names.vision}`
         if (sarvamRef.current) {
           try {
             if (source === 'sample') {
@@ -596,7 +598,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         if (!payouts && source === 'sample') {
           payouts = E.fixture.SAMPLE_READS.epfo.payouts
           txns = E.fixture.SAMPLE_READS.passbook2.transactions
-          note = 'Sample values (Sarvam Vision is offline)'
+          note = `Sample values (${names.vision} is offline)`
         }
         if (!payouts || !txns) {
           dispatch({ type: 'set', patch: { orb: 'idle' } })
@@ -605,7 +607,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             patch: {
               status: 'error',
               error: !payouts
-                ? 'Reading the EPFO passbook needs Sarvam Vision, which is offline. Try the two-ledger sample.'
+                ? `Reading the EPFO passbook needs ${names.vision}, which is offline. Try the two-ledger sample.`
                 : 'Show your bank passbook first (above), then the EPFO passbook.',
             },
           })
@@ -677,7 +679,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       const target = convRef.current?.replyLang || 'hi-IN'
       const my = ++sayToken.current
       if (target === 'hi-IN' || !sarvamRef.current) {
-        void play(hiText, 'hi-IN', '', target === 'hi-IN' ? null : { tone: 'warn', text: '⚠ translation needs Sarvam, so this is spoken in Hindi' }, my)
+        void play(hiText, 'hi-IN', '', target === 'hi-IN' ? null : { tone: 'warn', text: `⚠ translation needs ${names.provider}, so this is spoken in Hindi` }, my)
         return
       }
       dispatch({ type: 'set', patch: { orb: 'thinking' } })
@@ -774,7 +776,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     const n = c && E?.casefile.nextStep(c)
     if (!E || !c || !n) return
     if (!sarvamRef.current) {
-      toast('Voice notes need Sarvam, which is offline. Send the SMS text instead.')
+      toast(`Voice notes need ${names.provider}, which is offline. Send the SMS text instead.`)
       return
     }
     try {
@@ -783,8 +785,9 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       if (lang !== 'hi-IN') text = (await E.speech.gateTranslate(text, lang, (t, tg) => api.translate(t, tg, 'hi-IN').then((j) => j.text))).text
       const j = await api.speak(lang === 'hi-IN' ? E.speech.toSpoken(text) : text, lang)
       const a = document.createElement('a')
-      a.href = `data:audio/mpeg;base64,${j.audio}`
-      a.download = `shesh-${c.id}-next-step.mp3`
+      const codec = (j as { codec?: string }).codec || 'mpeg'
+      a.href = `data:audio/${codec};base64,${j.audio}`
+      a.download = `shesh-${c.id}-next-step.${codec === 'wav' ? 'wav' : 'mp3'}`
       a.click()
       toast.success('Voice note saved. Forward it on WhatsApp to someone without a smartphone.')
     } catch {

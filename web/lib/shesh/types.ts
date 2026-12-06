@@ -20,6 +20,12 @@ export type AsyncStatus = 'empty' | 'loading' | 'done' | 'error'
 
 export interface Capabilities {
   sarvamConfigured: boolean
+  configured?: boolean
+  provider?: string
+  providerName?: string
+  llmLabel?: string
+  visionLabel?: string
+  trainsOnData?: boolean
   asrModel?: string
   ttsModel?: string
   llmModel?: string

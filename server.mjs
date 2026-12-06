@@ -11,7 +11,15 @@ try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8'))
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
 const MOCK = process.env.SARVAM_MOCK === '1';
-const key = process.env.SARVAM_API_KEY || process.env.API_KEY || (MOCK ? 'mock' : '');
+const sarvamKey = process.env.SARVAM_API_KEY || process.env.API_KEY || (MOCK ? 'mock' : '');
+// Speech and language provider: Sarvam (default) or Google Gemini (SPEECH_PROVIDER=gemini, or only a Gemini key is set).
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const PROVIDER = !MOCK && (process.env.SPEECH_PROVIDER === 'gemini' || (GEMINI_KEY && !sarvamKey && process.env.SPEECH_PROVIDER !== 'sarvam')) ? 'gemini' : 'sarvam';
+const gem = PROVIDER === 'gemini' && GEMINI_KEY ? (await import('./providers/gemini.mjs')).createGemini({ key: GEMINI_KEY, model: process.env.GEMINI_MODEL || undefined, ttsModel: process.env.GEMINI_TTS_MODEL || undefined, voice: process.env.GEMINI_VOICE || undefined, revision: process.env.GEMINI_API_REVISION ?? undefined }) : null;
+const key = PROVIDER === 'gemini' ? GEMINI_KEY : sarvamKey;   // "a provider is configured"
+const PROVIDER_INFO = PROVIDER === 'gemini'
+  ? { provider: 'gemini', providerName: 'Google Gemini', asrModel: gem?.models.asr, ttsModel: gem?.models.tts, llmModel: gem?.models.llm, visionModel: gem?.models.vision, llmLabel: 'Gemini', visionLabel: 'Gemini', trainsOnData: process.env.GEMINI_PAID !== '1' }
+  : { provider: 'sarvam', providerName: 'Sarvam', asrModel: 'saaras:v4', ttsModel: 'bulbul:v4-flash', llmModel: null, visionModel: null, llmLabel: 'Sarvam-105B', visionLabel: 'Sarvam Vision', trainsOnData: false };
 const mockSarvam = MOCK ? (await import('./sarvam-mock.mjs')).mockSarvam : null;
 // Usage meter, in the units Sarvam bills, so cost per case is measured, not guessed. Per server instance.
 export const usage = { asrSeconds: 0, ttsChars: 0, translateChars: 0, llmIn: 0, llmOut: 0, llmCalls: 0, visionIn: 0, visionOut: 0, visionCalls: 0, calls: 0 };
@@ -139,58 +147,57 @@ async function understand(body){
   const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
   const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
   const payload={model:LLM_MODEL,temperature:0.1,max_tokens:REASONING==='off'?700:2500,...(REASONING==='off'?{reasoning_effort:null}:{reasoning_effort:REASONING}),messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:ctx}],response_format:{type:'json_schema',json_schema:{name:'intent',schema:INTENT_SCHEMA,strict:true}}};
+  let out;
+  if(gem){out=await gem.understand(SYSTEM_PROMPT+`\nJSON fields: kind, confidence, amount (number or null), origin ("pf", "salary" or null), date (YYYY-MM-DD or null), readings (array of {kind, likelihood, meaning}), gloss, language.`,ctx);}
+  else{
   const reply=await sarvamFetch('/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},12000);
   const text=reply?.choices?.[0]?.message?.content||'';
   const match=text.match(/\{[\s\S]*\}/);
   if(!match)throw Object.assign(new Error('Model returned no JSON'),{status:502});
-  const out=JSON.parse(match[0]);
+  out=JSON.parse(match[0]);}
   if(phase==='source'&&(out.kind==='yes'||out.kind==='correct_origin')&&(out.origin==='pf'||out.origin==='salary'))out.kind=out.origin;
   if(phase==='consent'&&out.kind==='draft_request')out.kind='yes';
   if(!allowed.includes(out.kind))out.kind='unrecognized';
-  return {...out,model:LLM_MODEL,reasoning:REASONING};
+  return {...out,model:gem?gem.models.llm:LLM_MODEL,reasoning:gem?null:REASONING};
 }
 
+async function visionJSON(prompt,dataUrl,maxTokens,timeoutMs,what){
+  if(gem)return gem.readImage(prompt,dataUrl,timeoutMs);
+  const payload={model:VISION_MODEL,temperature:0,max_tokens:maxTokens,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
+  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},timeoutMs);
+  const text=reply?.choices?.[0]?.message?.content||'';const match=text.match(/\{[\s\S]*\}/);
+  if(!match)throw Object.assign(new Error(`Could not read ${what}`),{status:502});
+  return JSON.parse(match[0]);
+}
+const visionModel=()=>gem?gem.models.vision:VISION_MODEL;
 async function readDocument(dataUrl){
   const prompt='This is a screenshot of a PF/EPFO claim or grievance status. Extract only what is visibly written. Return JSON: {"amount": number|null (claimed/settled rupee amount), "status": string|null (claim status word, e.g. Settled), "settledDate": "YYYY-MM-DD"|null, "grievanceStatus": string|null, "disposedDate": "YYYY-MM-DD"|null, "claimId": string|null, "remarks": string|null (any status remarks, copied word for word, e.g. "Payment sent via NEFT has been returned on 18.04.2019"), "fictional": boolean (true if the image says sample/fictional/demo)}. Use null for anything not clearly visible. Never guess.';
-  const payload={model:VISION_MODEL,temperature:0,max_tokens:400,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
-  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},30000);
-  const text=reply?.choices?.[0]?.message?.content||'';
-  const match=text.match(/\{[\s\S]*\}/);
-  if(!match)throw Object.assign(new Error('Could not read the screenshot'),{status:502});
-  return {...JSON.parse(match[0]),model:VISION_MODEL};
+  return {...await visionJSON(prompt,dataUrl,400,30000,'the screenshot'),model:visionModel()};
 }
 
 async function readEpfo(dataUrl){
   const prompt='This is a screenshot or photo of a PF / EPFO document: a member passbook, or a claim-status page that may list several claims. List every PAYOUT (withdrawal, settlement or claim) that is visibly written. Return JSON: {"payouts":[{"label": short name as written (e.g. "PF final settlement (Form 19)", "Pension (Form 10C)", "Advance"), "type": "pf"|"pension"|"advance"|"other", "amount": number (rupees, the amount paid or to be paid for this payout), "settledDate": "YYYY-MM-DD" or null if not yet paid/settled, "status": the status word as written or null}]}. Ignore monthly contribution rows. Never invent payouts. Use null for anything not clearly visible.';
-  const payload={model:VISION_MODEL,temperature:0,max_tokens:900,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
-  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},40000);
-  const text=reply?.choices?.[0]?.message?.content||'';const match=text.match(/\{[\s\S]*\}/);
-  if(!match)throw Object.assign(new Error('Could not read the EPFO document'),{status:502});
-  const out=JSON.parse(match[0]);
+  const out=await visionJSON(prompt,dataUrl,900,40000,'the EPFO document');
   const payouts=(Array.isArray(out.payouts)?out.payouts:[]).slice(0,12).map(p=>({label:String(p.label||p.type||'Payout').slice(0,60),type:['pf','pension','advance','other'].includes(p.type)?p.type:'other',
     amount:Number(p.amount)>0?Number(p.amount):null,settledDate:/^\d{4}-\d{2}-\d{2}$/.test(String(p.settledDate))?String(p.settledDate):null,status:p.status?String(p.status).slice(0,40):null})).filter(p=>p.amount);
-  return {payouts,model:VISION_MODEL};
+  return {payouts,model:visionModel()};
 }
 
 async function readStatement(dataUrl){
   const prompt='This is a photo or screenshot of a bank passbook page, bank statement, or bank SMS messages. List every transaction that is visibly written. Return JSON: {"bank": string|null, "transactions": [{"date": "YYYY-MM-DD", "description": string (the narration, WITHOUT any account numbers), "credit": number|null, "debit": number|null}]}. Use the year shown on the page; if no year is shown, use 2026. Never invent rows. Never include full account numbers.';
-  const payload={model:VISION_MODEL,temperature:0,max_tokens:1500,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
-  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},40000);
-  const text=reply?.choices?.[0]?.message?.content||'';
-  const match=text.match(/\{[\s\S]*\}/);
-  if(!match)throw Object.assign(new Error('Could not read the passbook'),{status:502});
-  const out=JSON.parse(match[0]);
+  const out=await visionJSON(prompt,dataUrl,1500,40000,'the passbook');
   const tx=(Array.isArray(out.transactions)?out.transactions:[]).slice(0,120).map(t=>({
     date:/^\d{4}-\d{2}-\d{2}$/.test(String(t.date))?String(t.date):null,
     description:String(t.description||'').replace(/\d{9,18}/g,'XXXX').slice(0,90),
     credit:Number(t.credit)>0?Number(t.credit):null, debit:Number(t.debit)>0?Number(t.debit):null,
   })).filter(t=>t.date&&(t.credit||t.debit));
-  return {bank:out.bank?String(out.bank).slice(0,60):null,transactions:tx,model:VISION_MODEL};
+  return {bank:out.bank?String(out.bank).slice(0,60):null,transactions:tx,model:visionModel()};
 }
 
 
 // ---------- Sarvam services, shared by the web API and every other channel (WhatsApp, phone) ----------
 export async function transcribeAudio(audio,contentType,lang){
+  if(gem)return {...await gem.transcribe(audio,contentType,lang,LANGS),provider:`Gemini ${gem.models.asr}`};
   const format=contentType.includes('ogg')?'ogg':contentType.includes('mp4')?'mp4':contentType.includes('wav')?'wav':contentType.includes('mpeg')?'mp3':'webm';
   const form=new FormData();form.append('file',new Blob([audio],{type:contentType.split(';')[0]}),`shesh-clip.${format}`);form.append('model','saaras:v4');
   form.append('mode',(!lang||lang==='auto'||lang==='hi-IN')?'codemix':'transcribe');
@@ -201,6 +208,9 @@ export async function transcribeAudio(audio,contentType,lang){
 const sharedStore=async()=>process.env.UPSTASH_REDIS_REST_URL?await import('./channels/store.mjs'):null;
 export const ttsStats={hits:0,misses:0,hitChars:0};
 export async function speakText(text,reqLang,speaker){
+  if(gem){const ck=`gemini|${gem.models.tts}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
+    const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;if(shared){const o=JSON.parse(shared);ttsCache.set(ck,o);ttsStats.hits++;return o;}
+    ttsStats.misses++;const o={...await gem.speak(text),provider:`Gemini ${gem.models.tts}`};ttsCache.set(ck,o);if(st)st.cacheSet(ck,JSON.stringify(o));return o;}
   const extra=EXTRA_VOICES[speaker];const lang=extra||(LANGS.includes(reqLang)?reqLang:'hi-IN');const voice=extra?{model:'bulbul:v4-flash',speaker}:VOICES[lang];
   const ck=`${lang}|${voice.speaker}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
   const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;
@@ -218,6 +228,7 @@ export async function translateText(text,target,reqSource,reqMode){
   const body={source:reqSource,mode:reqMode};
   const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return hit;
   const source=LANGS.includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
+  if(gem){const o={text:await gem.translate(text,source,target),provider:'Gemini'};translateCache.set(ck,o);return o;}
   const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
   const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
   translateCache.set(ck,out);return out;
@@ -233,7 +244,7 @@ function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)re
 let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mjs'));
 const conversation=()=>import('./public/conversation.js');
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(...a)=>speakText(...a), translateText:(...a)=>translateText(...a),
-  understand:b=>key?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
+  providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 
 export async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
@@ -268,16 +279,16 @@ export async function handler(req,res){
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
       return json(res,200,o);
     }
-    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{sarvamConfigured:!!key,asrModel:key?'saaras:v4':null,ttsModel:key?'bulbul:v4-flash':null,llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null,languages:LANGS});
+    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{configured:!!key,sarvamConfigured:!!key,...PROVIDER_INFO,...(PROVIDER==='sarvam'?{llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null}:{}),...(key?{}:{asrModel:null,ttsModel:null,llmModel:null,visionModel:null}),languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
       if(!key){
-        const what=url.pathname==='/api/speak'?'Sarvam TTS not configured':url.pathname==='/api/transcribe'?'Sarvam is not configured. Use browser speech if available or the labelled typed demo.':'Sarvam is not configured';
+        const what=url.pathname==='/api/speak'?'Voice provider not configured':url.pathname==='/api/transcribe'?'Speech provider not configured. Use browser speech if available or the labelled typed demo.':'Speech provider not configured';
         return json(res,503,{error:what});
       }
       const cost=url.pathname.startsWith('/api/read-')?10:1;
       if(!allow(ip,cost))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-      if(!withinDailyBudget(ip,cost))return json(res,429,{error:'Daily demo limit reached. Shesh falls back to browser voice and the rules reader.'});
+      if(!withinDailyBudget(ip,cost))return json(res,429,{error:'Daily demo limit reached. Shesh falls back to browser voice and the rules reader.',providerDown:true});
     }
     if(url.pathname==='/api/transcribe' && req.method==='POST') {
       const contentType = String(req.headers['content-type']||'');
@@ -327,10 +338,10 @@ export async function handler(req,res){
     let bytes;try{await stat(path);bytes=await readFile(path);}catch{return json(res,404,{error:'Not found'});}
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP});
     res.end(req.method==='HEAD'?undefined:bytes);
-  }catch(e){json(res,e?.status||500,{error:e?.message||'Unexpected server error'});}
+  }catch(e){const msg=e?.message||'Unexpected server error';json(res,e?.status||500,{error:msg,providerDown:!!e?.providerDown||/no credits|credit|quota|RESOURCE_EXHAUSTED|daily demo limit/i.test(msg)});}
 }
 export default handler;
 // Run as a normal server (Docker, npm start); on Vercel the same handler runs as a function (api/index.js).
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  createServer(handler).listen(port,'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · Sarvam: ${key?'configured':'not configured (browser voice / typed demo)'}`));
+  createServer(handler).listen(port,'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · ${PROVIDER_INFO.providerName}: ${key?'configured':'not configured (browser voice / typed demo)'}`));
 }

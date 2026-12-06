@@ -1,5 +1,6 @@
 'use client'
 
+import { names } from '@/lib/shesh/provider-names'
 import { cn } from '@/lib/utils'
 import { PanelShell } from '../panel-shell'
 import { useShesh } from '../shesh-provider'
@@ -22,7 +23,7 @@ export function MeaningLensPanel() {
               !r.kind && 'border-border',
             )}
           >
-            <p className="text-xs text-muted-foreground">{r.label}</p>
+            <p className="text-xs text-muted-foreground">{r.id === 'llm' ? names.llm : r.label}</p>
             <p className="font-mono text-sm break-words text-foreground">
               {!r.available ? 'not connected' : r.kind ? r.kind : 'waiting…'}
               {r.available && r.kind && r.confidence != null && (
@@ -40,7 +41,7 @@ export function MeaningLensPanel() {
       )}
       {agree === null &&
         (readers.some((r) => r.available && r.kind) ? (
-          <MonoNote>{why || 'rules reader only (Sarvam offline)'}</MonoNote>
+          <MonoNote>{why || `rules reader only (${names.provider} offline)`}</MonoNote>
         ) : (
           <MonoNote>no reading yet · say something to Shesh</MonoNote>
         ))}

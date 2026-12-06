@@ -1,3 +1,4 @@
+import { names } from './provider-names'
 /**
  * View model: turns the engine's real state into what each panel draws. It decides nothing.
  * Every verdict, branch and fact shown here comes from the tested engine (public/*.js).
@@ -67,7 +68,7 @@ export function lensView(session: any, reader: EngineReader | null, mem: LensMem
       { id: 'rules', label: 'Rules reader', kind: reader?.rulesKind ?? null, available: true },
       {
         id: 'llm',
-        label: 'Sarvam-105B',
+        label: names.llm,
         kind: reader?.llmKind ?? null,
         confidence: reader?.llmKind ? reader?.confidence : undefined,
         available: llmAvailable || !!reader?.llmKind,
@@ -99,7 +100,7 @@ export function traceView(session: any, reader: EngineReader | null): TraceRow[]
     .slice(-14)
     .reverse()
     .map((r: any) => ({ id: r.id, action: r.action, reason: r.reason, at: 0 }))
-  if (reader?.gloss) rows.unshift({ id: 'gloss', action: 'LAST HEARD (Sarvam gloss)', reason: `“${reader.gloss}”`, at: 0 })
+  if (reader?.gloss) rows.unshift({ id: 'gloss', action: `LAST HEARD (${names.llm} gloss)`, reason: `“${reader.gloss}”`, at: 0 })
   return rows
 }
 

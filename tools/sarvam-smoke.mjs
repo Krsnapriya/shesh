@@ -1,4 +1,4 @@
-// Live integration check against Sarvam through the real server. Run in CI with the API_KEY secret.
+// Live integration check of the speech provider (Sarvam or Gemini) through the real server. Run in CI with the provider's key secret.
 // Usage: BASE=http://localhost:3000 node tools/sarvam-smoke.mjs
 import { readFile } from 'node:fs/promises';
 const BASE = process.env.BASE || 'http://localhost:3000';
@@ -11,18 +11,20 @@ const check = async (name, core, fn) => {
   try { const out = await fn(); results.push(`PASS ${name} ${out}`); }
   catch (e) { results.push(`FAIL ${name} :: ${e.message}`); if (core) coreFail = true; }
 };
-const audioOf = {};
+const audioOf = {}; const codecOf = {};
 for (const [lang, text] of [['hi-IN', 'कंप्लेंट बंद हो गई, पर मेरे पैसे नहीं आए।'], ['en-IN', 'My PF claim says settled but the money is not in my bank.'], ['te-IN', 'నా పీఎఫ్ డబ్బులు బ్యాంకులో రాలేదు.'], ['bn-IN', 'আমার পিএফের টাকা এখনও আসেনি।'], ['mr-IN', 'माझे पीएफचे पैसे अजून आले नाहीत.'], ['ta-IN', 'என் பிஎஃப் பணம் இன்னும் வரவில்லை.']]) {
   await check(`tts ${lang}`, lang === 'hi-IN', async () => {
     const r = await post('/api/speak', { text, lang });
     if (r.status !== 200 || !r.j.audio) throw new Error(`${r.status} ${JSON.stringify(r.j).slice(0, 200)}`);
-    audioOf[lang] = Buffer.from(r.j.audio, 'base64'); return `${r.ms}ms ${r.j.speaker} ${audioOf[lang].length}B`;
+    audioOf[lang] = Buffer.from(r.j.audio, 'base64'); codecOf[lang] = r.j.codec || 'mpeg';
+    if (process.env.SAVE_AUDIO) { const { mkdirSync, writeFileSync } = await import('node:fs'); mkdirSync(process.env.SAVE_AUDIO, { recursive: true }); writeFileSync(`${process.env.SAVE_AUDIO}/smoke-${lang}.${codecOf[lang] === 'wav' ? 'wav' : 'mp3'}`, audioOf[lang]); }
+    return `${r.ms}ms ${r.j.provider || ''} ${r.j.speaker || ''} ${audioOf[lang].length}B`;
   });
 }
 for (const lang of ['hi-IN', 'te-IN', 'en-IN']) {
   if (!audioOf[lang]) continue;
   await check(`stt roundtrip ${lang} (auto-detect)`, lang === 'hi-IN', async () => {
-    const r = await post('/api/transcribe?lang=auto', audioOf[lang], { 'Content-Type': 'audio/mpeg' });
+    const r = await post('/api/transcribe?lang=auto', audioOf[lang], { 'Content-Type': codecOf[lang] === 'wav' ? 'audio/wav' : 'audio/mpeg' });
     if (r.status !== 200) throw new Error(`${r.status} ${JSON.stringify(r.j).slice(0, 200)}`);
     return `${r.ms}ms lang=${r.j.language_code} p=${r.j.language_probability} "${r.j.transcript}"`;
   });
@@ -83,4 +85,4 @@ await check('vision read-epfo + two-ledger match', false, async () => {
   return `${e.ms + b.ms}ms payouts=${e.j.payouts.length} arrived=${L.arrived} missing=${L.missing}`;
 });
 console.log(results.join('\n'));
-if (coreFail) { console.error('Core Sarvam checks failed'); process.exit(1); }
+if (coreFail) { console.error('Core provider checks failed'); process.exit(1); }

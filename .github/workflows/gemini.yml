@@ -1,0 +1,69 @@
+name: Gemini live check
+# Manual only: runs the same live checks as the Sarvam workflow, with Google Gemini as the provider.
+# Needs the repository secret GEMINI_API_KEY. Saves the spoken samples so the voice can be heard before switching.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Gemini model for listening, understanding, translation and images
+        default: gemini-3.8-flash
+      tts_model:
+        description: Gemini text-to-speech model
+        default: gemini-3.8-flash-tts
+      voice:
+        description: Gemini voice name
+        default: Kore
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start server with the Gemini key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SPEECH_PROVIDER: gemini
+          GEMINI_MODEL: ${{ inputs.model }}
+          GEMINI_TTS_MODEL: ${{ inputs.tts_model }}
+          GEMINI_VOICE: ${{ inputs.voice }}
+        run: |
+          test -n "$GEMINI_API_KEY" || { echo "::error::Add the GEMINI_API_KEY repository secret first"; exit 1; }
+          nohup node server.mjs > server.log 2>&1 &
+          for i in $(seq 1 20); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
+      - name: Exercise every endpoint
+        env:
+          SAVE_AUDIO: voice-samples
+        run: node tools/sarvam-smoke.mjs
+      - name: Speak the demo lines (for listening)
+        if: always()
+        run: |
+          mkdir -p voice-samples
+          i=0
+          while IFS= read -r line; do
+            i=$((i+1))
+            curl -s -X POST http://localhost:3000/api/speak -H 'Content-Type: application/json' \
+              -d "$(node -e 'console.log(JSON.stringify({text:process.argv[1],lang:"hi-IN"}))' "$line")" \
+              | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.audio){console.error(JSON.stringify(j).slice(0,200));return}require("fs").writeFileSync(process.argv[1]+"."+(j.codec==="wav"?"wav":"mp3"),Buffer.from(j.audio,"base64"))})' "voice-samples/demo-$i"
+          done <<'LINES'
+          नमस्ते, मैं शेष हूँ। PF का पैसा सेटल्ड दिखता है पर खाते में नहीं आया? अपनी बात अपनी भाषा में बताइए।
+          आप कह रहे हैं कि पैसा खाते में नहीं दिखा। सेटल्ड से यह पक्का नहीं होता कि पैसा आया। मैं सही समझी?
+          कल एक पेमेंट आया, लेकिन किसका था, यह स्पष्ट नहीं है। क्या बैंक मैसेज में PF या EPFO लिखा है?
+          पासबुक देख ली। बारह तारीख का अठारह हज़ार दो सौ रुपये वाला पैसा हर महीने आता है, यह सैलरी लगती है।
+          दस नवंबर के सेटलमेंट के बाद इस पेज पर अड़तालीस हज़ार पाँच सौ रुपये से मेल खाती कोई रकम नहीं दिखी।
+          दोनों पासबुक मिला लीं। PF के इकतीस हज़ार दो सौ रुपये आ गए। पेंशन के सत्रह हज़ार तीन सौ रुपये EPFO ने भेजे, पर खाते में नहीं आए।
+          ध्यान दीजिए: सिंडिकेट बैंक अब केनरा बैंक है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।
+          आपने शिकायत भेज दी, यह दर्ज करूँ? हाँ या नहीं।
+          अगर अट्ठाईस नवंबर तक काम का जवाब न आए, तो रिमाइंडर भेजिए और चौदह चार सात शून्य पर फ़ोन कीजिए।
+          ఈ పాస్‌బుక్‌లో మీ PF డబ్బు కనిపించలేదు. ఇది మీ ఫిర్యాదుకు ఆధారం.
+          LINES
+          ls -la voice-samples
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gemini-voice-samples
+          path: voice-samples
+      - name: Server log
+        if: always()
+        run: cat server.log
