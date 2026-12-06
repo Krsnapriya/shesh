@@ -32,7 +32,7 @@ export function sanitize(raw) {
 function currentDiagnosis(c) {
   const d = {}; const g = c.diag;
   if (g.returned) d.returned = g.returned;
-  if (g.bank) d.bankName = { into: g.bank.into, name: g.bank.names[0] };
+  if (g.bank) d.bankName = { into: g.bank.into, name: g.bank.names[0], year: g.bank.year };
   if (c.saidBankIssue && !g.bank) d.bankIssue = true;
   if (g.nameA && g.nameB) { const r = matchNames(g.nameA, g.nameB); d.name = { verdict: r.verdict, score: r.score, a: g.nameA, b: g.nameB }; }
   return d;

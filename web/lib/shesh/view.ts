@@ -231,6 +231,7 @@ export function caseView(c: CaseFileData | null, E: Engine): CaseFile | null {
     what: r.what,
     when: r.when,
     link: r.link ? { href: r.link, label: new URL(r.link).hostname.replace(/^www\./, '') } : undefined,
+    source: r.src ? { label: r.src.label, href: r.src.url } : undefined,
     call: r.tel,
     state: r.done ? 'done' : i === nextIdx ? 'next' : 'upcoming',
   }))

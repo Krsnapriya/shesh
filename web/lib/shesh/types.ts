@@ -170,6 +170,7 @@ export interface Rung {
   what: string
   when: string
   link?: { href: string; label: string }
+  source?: { href: string; label: string }
   call?: string
   state: RungState
 }

@@ -17,10 +17,10 @@ export function buildLadder(c) {
   const rungs = [];
   if (d.returned) {
     rungs.push({ id: 'returned', title: 'EPFO says the payment was RETURNED',
-      where: 'UAN member portal → Manage → KYC (bank), then file the claim again',
-      who: 'Your employer approves the new bank details; EPFO pays again on the new claim',
-      what: `The money is not lost: the bank sent it back to EPFO${d.returned.date ? ` on ${d.returned.date}` : ''}. Usually the account was closed, or the IFSC/name did not match. Fix the bank details, then re-submit the claim.`,
-      when: 'Now: a grievance alone will not fix a returned payment', hi: 'EPFO के हिसाब से पैसा वापस लौट गया है, खोया नहीं। बैंक की जानकारी ठीक करवाइए और फिर से क्लेम कीजिए।' });
+      where: 'UAN member portal → Manage → KYC (bank), then EPFiGMS',
+      who: 'Your employer approves the new bank details; your EPFO office pays again',
+      what: `The money is not lost: the bank sent it back to EPFO${d.returned.date ? ` on ${d.returned.date}` : ''}. Usually the account was closed, or the IFSC/name did not match. Fix the bank details first, then ask EPFO on EPFiGMS to pay the returned amount again. Ask 14470 whether your office wants a fresh claim instead: offices differ.`,
+      when: 'Now: until the bank details are fixed, any payment can bounce again', src: { label: 'EPFiGMS, EPFO’s grievance portal', url: 'https://epfigms.gov.in/' }, hi: 'पैसा वापस लौटा है, खोया नहीं। पहले UAN में बैंक की जानकारी ठीक करवाइए, फिर EPFiGMS पर दोबारा भुगतान माँगिए। नया क्लेम चाहिए या नहीं, 14470 पर पूछ लीजिए।' });
   }
   if (d.bank?.status === 'retired' || d.bankName) {
     const into = d.bank?.bank?.into || d.bankName?.into || 'the new bank';
@@ -28,7 +28,7 @@ export function buildLadder(c) {
       where: 'UAN member portal → Manage → KYC (your employer approves)',
       who: 'Your employer approves; then EPFO uses the new IFSC',
       what: `Your bank merged into ${into}. Ask your branch for the new IFSC, update it in UAN KYC, and ask your HR to approve it.`,
-      when: 'Before or alongside the grievance', hi: `आपका बैंक ${into} में मिल चुका है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।` });
+      when: 'Before or alongside the grievance', src: (d.bank?.bank?.year || d.bankName?.year) === 2020 ? { label: 'PIB: 10 banks merged into 4 (1 Apr 2020)', url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=1605147' } : undefined, hi: `आपका बैंक ${into} में मिल चुका है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।` });
   } else if (d.bankIssue) {
     // The worker said the bank details were wrong, the account changed or closed (11.7% of real complaints mention this).
     rungs.push({ id: 'kyc-bank', title: 'Check and fix the bank details in your UAN first',
@@ -47,18 +47,18 @@ export function buildLadder(c) {
   rungs.push(
     { id: 'file', title: 'Send the follow-up on EPFiGMS', where: 'epfigms.gov.in (EPFO’s own grievance portal)',
       who: 'The grievance cell of your EPFO regional office', what: `Paste Shesh’s message.${c.passbook && ['NOT_FOUND','PARTIAL','MATCH_SPLIT'].includes(c.passbook.verdict) ? ' Attach the passbook page: it is your evidence.' : ''} You get a registration number by SMS; tell Shesh that number.`,
-      when: 'Today', link: 'https://epfigms.gov.in/', hi: 'आज EPFiGMS पर संदेश भेजिए और रजिस्ट्रेशन नंबर मुझे बताइए।' },
+      when: 'Today', link: 'https://epfigms.gov.in/', src: { label: 'EPFiGMS, EPFO’s grievance portal', url: 'https://epfigms.gov.in/' }, hi: 'आज EPFiGMS पर संदेश भेजिए और रजिस्ट्रेशन नंबर मुझे बताइए।' },
     { id: 'remind', title: 'No useful answer? Remind and call', where: 'EPFiGMS → View status → Send reminder · EPFO helpline 14470',
       who: 'Same grievance cell, plus EPFO’s helpline', what: 'Quote your registration number. Ask for the payment date, amount and UTR.',
-      when: `After 15 days (${enDate(addDays(c.filedOn || c.created, 15))})`, due: addDays(c.filedOn || c.created, 15), tel: '14470',
+      when: `After 15 days (${enDate(addDays(c.filedOn || c.created, 15))})`, due: addDays(c.filedOn || c.created, 15), tel: '14470', src: { label: 'DoT: short code 14470 allotted to EPFO', url: 'https://dotws.cdot.in/sites/default/files/Short%20code%2014470%20to%20EPFO.pdf' },
       hi: '15 दिन में जवाब न आए तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए।' },
     { id: 'rti', title: 'Ask for the facts under RTI', where: 'rtionline.gov.in → EPFO (₹10 fee)',
       who: 'EPFO’s Public Information Officer, who must reply within 30 days by law', what: 'Shesh drafts the RTI: payment date, account and IFSC used, UTR, whether it bounced and why.',
-      when: `If still stuck after ${enDate(addDays(c.filedOn || c.created, 21))}`, due: addDays(c.filedOn || c.created, 21), link: 'https://rtionline.gov.in/',
+      when: `If still stuck after ${enDate(addDays(c.filedOn || c.created, 21))}`, due: addDays(c.filedOn || c.created, 21), link: 'https://rtionline.gov.in/', src: { label: 'RTI Rules 2012: ₹10 fee (rule 3); RTI Act s.7(1): 30 days', url: 'https://ncte.gov.in/website/pdf/RTI/RTI_Rules_2012_31_07_2012.pdf' },
       hi: 'फिर भी न सुलझे तो RTI से भुगतान की पूरी जानकारी माँगिए।' },
     { id: 'escalate', title: 'Escalate', where: 'pgportal.gov.in (CPGRAMS), or your district’s monthly EPFO camp (Nidhi Aapke Nikat; ask 14470 for the date)',
       who: 'Officers above the grievance cell', what: 'Attach the EPFiGMS number, the RTI reply and Shesh’s case summary.',
-      when: `After ${enDate(addDays(c.filedOn || c.created, 30))}`, due: addDays(c.filedOn || c.created, 30), link: 'https://pgportal.gov.in/',
+      when: `After ${enDate(addDays(c.filedOn || c.created, 30))}`, due: addDays(c.filedOn || c.created, 30), link: 'https://pgportal.gov.in/', src: { label: 'DARPG guidelines (Aug 2024): grievances in 21 days', url: 'https://pgportal.gov.in/Home/Preview/Q29tcHJlaGVuc2l2ZUd1aWRlbGluZXNGb3JIYW5kbGluZ1RoZVB1YmxpY0dyaWV2YW5jZXMucGRm' },
       hi: 'तब भी न हो तो CPGRAMS पर या EPFO कैंप में मामला ऊपर ले जाइए।' },
   );
   if (c.utr) rungs.splice(rungs.findIndex(r => r.id === 'remind'), 0, { id: 'bank', title: 'Ask your bank to trace the UTR',

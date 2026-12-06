@@ -61,7 +61,7 @@ export function DocumentPanel() {
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-warn" aria-hidden="true" />
               <p className="text-sm leading-relaxed text-foreground">
                 <strong className="text-warn">EPFO says the payment was RETURNED — not lost.</strong> The bank sent it back, usually because of a
-                wrong account number or IFSC. Fix the bank details, then ask for a re-credit.
+                wrong account number or IFSC. Fix the bank details in UAN first, then ask EPFO on EPFiGMS to pay it again.
               </p>
             </div>
           )}

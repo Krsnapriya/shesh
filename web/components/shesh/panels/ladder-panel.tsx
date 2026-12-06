@@ -212,6 +212,11 @@ function RungItem({ rung, last }: { rung: Rung; last: boolean }) {
             <dd className="text-foreground">{rung.when}</dd>
           </dl>
         )}
+        {(isNext || rung.state === 'upcoming') && rung.source && (
+          <a href={rung.source.href} target="_blank" rel="noopener noreferrer" className="self-start text-xs text-muted-foreground underline underline-offset-2">
+            Source: {rung.source.label} ↗<span className="sr-only">(opens in a new tab)</span>
+          </a>
+        )}
         {isNext && (rung.link || rung.call) && (
           <div className="flex flex-wrap gap-2">
             {rung.link && (
