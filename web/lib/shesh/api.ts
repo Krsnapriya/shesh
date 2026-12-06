@@ -103,6 +103,17 @@ export function fileToDataUrl(file: File): Promise<string> {
 }
 
 /** Load an image (URL or data URL), shrink it so its longest side is at most `max` px, return a JPEG data URL (as the classic app did). */
+/** The bundled sample images go to Vision byte-for-byte, as in the classic page: no JPEG re-encode artefacts. */
+export async function sampleToDataUrl(path: string): Promise<string> {
+  const blob = await (await fetch(path)).blob()
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result))
+    r.onerror = () => reject(new Error('Could not load the sample'))
+    r.readAsDataURL(blob)
+  })
+}
+
 export function imageToDataUrl(src: string, max = 1600): Promise<string> {
   return new Promise((resolve, reject) => {
     const img = new Image()

@@ -477,7 +477,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         let note = ''
         if (sarvamRef.current) {
           try {
-            const doc = await api.readDocument(await api.imageToDataUrl(image, 1600))
+            const doc = await api.readDocument(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 1600))
             fields = doc as unknown as Record<string, unknown>
             note = `Read by Sarvam Vision${(doc as { model?: string }).model ? ` (${(doc as { model?: string }).model})` : ''} · confirm by voice`
           } catch {
@@ -543,7 +543,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       void runEvidence(async () => {
         if (sarvamRef.current) {
           try {
-            const res = await api.readStatement(await api.imageToDataUrl(image, 2000))
+            const res = await api.readStatement(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 2000))
             finish(res.transactions || [], res.bank ?? null, 'Read by Sarvam Vision')
             return
           } catch {
@@ -580,8 +580,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
           try {
             if (source === 'sample') {
               const [e, b] = await Promise.all([
-                api.readEpfo(await api.imageToDataUrl('/sample-epfo.png', 2000)),
-                api.readStatement(await api.imageToDataUrl('/sample-passbook-2.png', 2000)),
+                api.readEpfo(await api.sampleToDataUrl('/sample-epfo.png')),
+                api.readStatement(await api.sampleToDataUrl('/sample-passbook-2.png')),
               ])
               payouts = e.payouts
               txns = b.transactions

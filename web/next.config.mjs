@@ -7,6 +7,8 @@ const root = fileURLToPath(new URL('.', import.meta.url))
 const nextConfig = {
   output: dev ? undefined : 'export',
   images: { unoptimized: true },
+  // A fixed build id keeps the build reproducible, so CI can tell when the copy committed in public/ is stale.
+  generateBuildId: async () => 'shesh',
   turbopack: { root },
   outputFileTracingRoot: root,
   trailingSlash: false,
