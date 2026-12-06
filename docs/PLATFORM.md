@@ -1,0 +1,57 @@
+# Shesh as a platform: one engine, many channels
+
+The web demo proved the decisions. This branch turns it into something that can reach workers where they already are.
+
+## Architecture
+
+```
+ WhatsApp voice note / photo ─┐                       ┌─ Saaras (speech → text)
+ Web app (mic, screenshots)  ─┼─► public/conversation.js ─► MeaningLock (rules + Sarvam-105B, action agreement)
+ Phone line (planned)        ─┘   one controller,       ├─ PassbookMatch / two-ledger check
+                                  pure & testable       ├─ bank-merger + cross-script name checks
+                                                        └─ case ladder (EPFiGMS → 14470 → RTI → CPGRAMS)
+ Replies ◄── output gate (facts in every translation must match the verified Hindi) ◄── Bulbul voice + text
+```
+
+- `public/conversation.js`: the conversation controller. It takes a turn and returns replies plus effects (draft, case, ledger). It has no UI or audio and no storage; the model call is injected.
+- `channels/whatsapp.mjs`: Meta Cloud API webhook: voice notes, images, text and buttons. It handles consent, deletion, duplicate deliveries and signature checks.
+- `channels/store.mjs`: server state for channels without a browser. Keyed by a salted phone hash, AES-256-GCM, 30-day expiry. Upstash Redis or in-memory.
+- `POST /api/turn`: a stateless turn for any client that keeps its own state.
+- `sarvam-mock.mjs` + `tools/wa-sim.mjs` + `tools/cost.mjs`: the full journey runs with **zero API credits**.
+
+## What a worker sees on WhatsApp
+
+1. "Namaste", then a consent message with buttons. Nothing is transcribed before "हाँ, शुरू करें".
+2. A photo of the claim status. Shesh reads it back by voice note and text.
+3. Voice notes in Hindi, Hinglish or another language. Every reply is a voice note plus the same words as text, and every voice note is echoed back as "🎙 मैंने सुना: …" so a mishearing is visible.
+4. A bank passbook photo. PassbookMatch says which credit was salary and whether the PF amount arrived. An EPFO passbook photo captioned "epfo" plus a bank photo runs the two-ledger check.
+5. The complaint text to paste into EPFiGMS, the bank and name checks, then the full escalation ladder with dates and links.
+6. "file kar diya, number …", "UTR mila …", "aage kya karun?", "share" (a helper link with no names), "rti", "mera data hatao".
+
+## Measured cost per case (simulated, zero credits spent)
+
+`node tools/cost.mjs 300 [--no-cache]`: 300 simulated workers with different claim amounts, dates, banks and names. Each completes the WhatsApp journey (about 12 messages in, 35 out, 11.6 voice notes). Units are metered exactly as Sarvam bills them and priced at Sarvam's published list prices (docs.sarvam.ai/api/pricing, read 6 Dec 2026; excl. GST).
+
+| Per case (INR) | No speech cache | With speech cache |
+|---|---|---|
+| Speech-to-text (Saaras, ₹0.49/min, 16 s) | 0.13 | 0.13 |
+| Voice replies (Bulbul v4-flash, ₹2/1K chars) | 3.05 | 1.36 |
+| Understanding (Sarvam-105B, ₹10/₹25 per M tokens) | 0.06 | 0.06 |
+| Screenshot + passbook reading (gemma4, ₹35/₹90 per M tokens) | 0.08 | 0.08 |
+| **Total** | **3.33** | **1.63** |
+
+- **Voice is 90% of the cost.** 55% of what Shesh says is a fixed sentence ("आपका खाता किस बैंक में है?"), so the cache pays for those once: per instance, plus shared across instances through the store. It caches only Shesh's own sentences, never what a worker said.
+- **WhatsApp:** Meta does not charge for replies inside the 24-hour customer-service window, which covers this whole journey. Proactive reminders (day 15, day 21) would be paid utility templates; we have not built them yet.
+- **Limits:**
+  - Token counts in the simulation are estimates (about 3 characters per token, image input not modelled exactly).
+  - ASR seconds assume 2.2 words per second; real voice notes include pauses.
+  - Sarvam-105B is on "introductory" pricing through the end of 2026.
+  - Our own Round 2 spend was higher per session, because development and test runs were billed too.
+
+## Not done yet (honest list)
+
+- A real WhatsApp number needs the owner's Meta developer account, a token and a verified business. The channel is built and tested in the simulator; no real phone has used it.
+- Voice replies go out as MP3 audio messages. WhatsApp shows a voice-note bubble only for OGG/Opus, and Sarvam's docs disagree on whether Opus output works on REST.
+- The web app still runs its own copy of the turn logic. It uses the same MeaningLock, so the decisions are identical, but it is not yet a thin client over `conversation.js`.
+- Opt-in reminders need the number stored, encrypted, and an approved Meta utility template.
+- A missed-call/IVR line for feature phones would use the same controller behind a telephony provider.

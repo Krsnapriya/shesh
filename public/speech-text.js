@@ -111,3 +111,18 @@ export function sameFacts(a, b) { return JSON.stringify(extractFacts(a)) === JSO
 // Lock facts before translation so the translator can't touch them: "₹48,500 … 10 नवंबर" → "⟦1⟧ … ⟦2⟧ नवंबर".
 export function protectFacts(s) { const vals = []; const text = String(s).replace(/₹\s?\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?/g, m => { vals.push(m); return `⟦${vals.length}⟧`; }); return { text, vals }; }
 export function restoreFacts(s, vals) { return String(s).replace(/⟦\s*(\d+)\s*⟧/g, (m, i) => vals[Number(i) - 1] ?? m); }
+
+// Output gate as a pure function, so every channel (web, WhatsApp, phone) speaks only fact-checked translations.
+// translate: async (text, target) => translated text. phrases: checked read-back phrases keyed by locked Hindi.
+export async function gateTranslate(hindi, target, translate, phrases = {}) {
+  if (!target || target === 'hi-IN') return { text: hindi, lang: 'hi-IN', checked: true };
+  { const { text: locked, vals } = protectFacts(hindi); const fixed = phrases[target]?.[locked]; if (fixed) return { text: restoreFacts(fixed, vals), lang: target, checked: true, reviewed: true }; }
+  try {
+    const t1 = await translate(hindi, target);
+    if (t1 && sameFacts(t1, hindi)) return { text: t1, lang: target, checked: true };
+    const { text: locked, vals } = protectFacts(hindi);
+    const t2 = restoreFacts(await translate(locked, target) || '', vals);
+    if (t2 && !/⟦/.test(t2) && sameFacts(t2, hindi)) return { text: t2, lang: target, checked: true, retried: true };
+  } catch { /* fall through to verified Hindi */ }
+  return { text: hindi, lang: 'hi-IN', checked: false, fellBack: true };
+}

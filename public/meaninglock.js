@@ -99,6 +99,7 @@ export function classifyUtterance(input,phase){
    if(unsure(s))return {kind:'unknown'};
    if(salary(s))return {kind:'salary'};
    if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट/)))return {kind:'pf'};
+   if(neverReceived(s)||/(koi|कोई|kuch|कुछ)\s*(bhi\s*|भी\s*)?(payment|पेमेंट|paisa|पैसा|credit)?\s*(nahi|नहीं)/i.test(s))return {kind:'nonreceipt'};
    if((no(s)&&!salary(s))||s==='nahi')return {kind:'ambiguous_no'};
  }
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
@@ -159,7 +160,7 @@ export function buildDraft(state,lang=state.draftLanguage){
  d?`मेरे उपलब्ध क्लेम रिकॉर्ड में ${amount} की निकासी “Settled” दिखाई गई है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'मैं अपने PF निकासी भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।',
  source==='salary'?'मेरे अनुसार हाल का एक बैंक क्रेडिट वेतन का था; PF भुगतान की पहचान अभी नहीं हुई है।':
  part?`मेरे अनुसार PF के रूप में ${rupees(state.worker.amountReceived)} प्राप्त हुए हैं, जबकि दावा ${amount} का दिख रहा है। शेष राशि स्पष्ट नहीं है।`:
- 'मैंने बैंक में एक भुगतान देखा है, लेकिन अभी पुष्टि नहीं कर पा रहा/रही कि वह PF का है।',
+ state.worker.paymentObserved==='yes'?'मैंने बैंक में एक भुगतान देखा है, लेकिन अभी पुष्टि नहीं कर पा रहा/रही कि वह PF का है।':'यह राशि अभी तक मेरे बैंक खाते में जमा नहीं दिखी है।',
  'कृपया भुगतान आरंभ करने की तारीख, दर्ज भुगतान राशि और UTR/ट्रांज़ैक्शन रेफरेंस उपलब्ध कराएँ, ताकि बैंक रिकॉर्ड से मिलान किया जा सके।',
  '', 'धन्यवाद।'
  ]).join('\n');
@@ -168,7 +169,7 @@ export function buildDraft(state,lang=state.draftLanguage){
  d?`My available claim record reports a withdrawal of ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'I am requesting clarification of my PF withdrawal payment details.',
  source==='salary'?'I believe a recent credit was salary, and I have not identified the PF credit.':
  part?`I report receiving ${rupees(state.worker.amountReceived)} as PF against a reported claim amount of ${amount}; the remainder is unclear.`:
- 'I observed a bank credit but cannot confirm whether it was my PF payment.',
+ state.worker.paymentObserved==='yes'?'I observed a bank credit but cannot confirm whether it was my PF payment.':'This amount has not yet appeared in my bank account.',
  'Please provide the payment initiation date, recorded remitted amount and UTR/transaction reference so I can reconcile the bank entry.','', 'Thank you.'
  ]).join('\n');
  let value=lang==='en'?textEn:textHi;
@@ -276,6 +277,10 @@ export function stepSession(state,raw,opts={}){
    return reply('क्या आपने कहा पैसा नहीं दिखा? हाँ, नहीं, या पता नहीं।','CONFIRM_CRITICAL_NEGATION','REPEAT_CONFIRMATION');
  }
  if(s.phase===PHASES.SOURCE){
+   if(s.worker.paymentObserved!=='yes'&&(intent.kind==='nonreceipt'||intent.kind==='no'||intent.kind==='ambiguous_no')){
+     evt(s,'payment_observed',{observed:false,status:'citizen_report'},source);s.worker.paymentObserved='no';s.phase=PHASES.CONSENT;
+     return reply(`ठीक है, कोई पेमेंट नहीं आया। ${s.document?.amount?`यानी ${rupees(s.document.amount)} का कोई क्रेडिट नहीं दिखा। `:''}भुगतान की तारीख, राशि और UTR माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','NO_PAYMENT_REPORTED');
+   }
    if(intent.kind==='pf'){
      const old=s.events.findLast(e=>e.type==='payment_origin');evt(s,'payment_origin',{origin:'pf',status:'citizen_report'},source,old?.id||null);
      s.worker.paymentObserved='yes';s.worker.origin='pf';s.phase=PHASES.AMOUNT;

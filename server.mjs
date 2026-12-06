@@ -8,7 +8,19 @@ try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8'))
 
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
-const key = process.env.SARVAM_API_KEY || process.env.API_KEY || '';
+const MOCK = process.env.SARVAM_MOCK === '1';
+const key = process.env.SARVAM_API_KEY || process.env.API_KEY || (MOCK ? 'mock' : '');
+const mockSarvam = MOCK ? (await import('./sarvam-mock.mjs')).mockSarvam : null;
+// Usage meter, in the units Sarvam bills, so cost per case is measured, not guessed. Per server instance.
+export const usage = { asrSeconds: 0, ttsChars: 0, translateChars: 0, llmIn: 0, llmOut: 0, llmCalls: 0, visionIn: 0, visionOut: 0, visionCalls: 0, calls: 0 };
+function meter(endpoint, init, reply, audioBytes) {
+  usage.calls++;
+  if (endpoint === '/speech-to-text') usage.asrSeconds += reply?.mock?.seconds ?? (audioBytes ? audioBytes * 8 / 24000 : 0);   // live: estimate from ~24 kbps Opus
+  else if (endpoint === '/text-to-speech') usage.ttsChars += String(JSON.parse(init.body).text || '').length;
+  else if (endpoint === '/translate') usage.translateChars += String(JSON.parse(init.body).input || '').length;
+  else if (endpoint === '/v1/chat/completions') { usage.llmCalls++; usage.llmIn += reply?.usage?.prompt_tokens || 0; usage.llmOut += reply?.usage?.completion_tokens || 0; }
+  else if (endpoint === '/v2/chat/completions') { usage.visionCalls++; usage.visionIn += reply?.usage?.prompt_tokens || 0; usage.visionOut += reply?.usage?.completion_tokens || 0; }
+}
 const LLM_MODEL = process.env.SARVAM_LLM_MODEL || 'sarvam-105b';
 const REASONING = process.env.SARVAM_REASONING || 'off';
 const VISION_MODEL = process.env.SARVAM_VISION_MODEL || 'gemma4';
@@ -50,12 +62,14 @@ function readBody(req, maxBytes) {
   });
 }
 async function readJSON(req,max){const buf=await readBody(req,max);try{return JSON.parse(buf.toString('utf8'));}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}}
-async function sarvamFetch(endpoint, init, timeoutMs=20000) {
+async function sarvamFetch(endpoint, init, timeoutMs=20000, audioBytes=0) {
+  if (MOCK) { const r = await mockSarvam(endpoint, init); meter(endpoint, init, r, audioBytes); return r; }
   const ctrl = new AbortController(); const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
   try {
     const upstream=await fetch(`https://api.sarvam.ai${endpoint}`,{...init,headers:{...init.headers,'api-subscription-key':key},signal:ctrl.signal});
     const reply=await upstream.json().catch(()=>({error:{message:'Provider sent invalid JSON'}}));
     if(!upstream.ok) throw Object.assign(new Error(reply?.error?.message||reply?.message||`Speech provider HTTP ${upstream.status}`),{status:502,upstream:upstream.status});
+    meter(endpoint, init, reply, audioBytes);
     return reply;
   } catch(e){ if(e.name==='AbortError') throw Object.assign(new Error('Sarvam timed out'),{status:504}); throw e; }
   finally {clearTimeout(timer);}
@@ -63,7 +77,7 @@ async function sarvamFetch(endpoint, init, timeoutMs=20000) {
 
 // Small in-memory LRU caches and a per-IP rate limit, so a public demo link can't burn the API budget.
 function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=m.get(k);m.delete(k);m.set(k,v);return v;},set:(k,v)=>{m.set(k,v);if(m.size>max)m.delete(m.keys().next().value);}};}
-const ttsCache=lru(500), translateCache=lru(500);
+const ttsCache=lru(Number(process.env.TTS_CACHE_SIZE||500)), translateCache=lru(500);
 const buckets=new Map();
 // Daily budget so a public demo link can't drain the Sarvam credits (per server instance; resets at midnight UTC).
 const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||800);
@@ -183,11 +197,83 @@ async function readStatement(dataUrl){
   return {bank:out.bank?String(out.bank).slice(0,60):null,transactions:tx,model:VISION_MODEL};
 }
 
+
+// ---------- Sarvam services, shared by the web API and every other channel (WhatsApp, phone) ----------
+export async function transcribeAudio(audio,contentType,lang){
+  const format=contentType.includes('ogg')?'ogg':contentType.includes('mp4')?'mp4':contentType.includes('wav')?'wav':contentType.includes('mpeg')?'mp3':'webm';
+  const form=new FormData();form.append('file',new Blob([audio],{type:contentType.split(';')[0]}),`shesh-clip.${format}`);form.append('model','saaras:v4');
+  form.append('mode',(!lang||lang==='auto'||lang==='hi-IN')?'codemix':'transcribe');
+  form.append('language_code',lang&&LANGS.includes(lang)?lang:'unknown');
+  const upstream=await sarvamFetch('/speech-to-text',{method:'POST',body:form},20000,audio.length);
+  return {transcript:String(upstream.transcript||''),language_code:upstream.language_code||null,language_probability:upstream.language_probability??null,provider:'Sarvam Saaras v4'};
+}
+const sharedStore=async()=>process.env.UPSTASH_REDIS_REST_URL?await import('./channels/store.mjs'):null;
+export const ttsStats={hits:0,misses:0,hitChars:0};
+export async function speakText(text,reqLang,speaker){
+  const extra=EXTRA_VOICES[speaker];const lang=extra||(LANGS.includes(reqLang)?reqLang:'hi-IN');const voice=extra?{model:'bulbul:v4-flash',speaker}:VOICES[lang];
+  const ck=`${lang}|${voice.speaker}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
+  const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;
+  if(shared){const out=JSON.parse(shared);ttsCache.set(ck,out);ttsStats.hits++;ttsStats.hitChars+=text.length;return out;}
+  ttsStats.misses++;
+  const params={text,model:voice.model,speaker:process.env.SARVAM_SPEAKER&&lang==='hi-IN'?process.env.SARVAM_SPEAKER:voice.speaker,language_code:lang,pace:1.0,speech_sample_rate:24000,output_audio_codec:'mp3',enable_preprocessing:true};
+  if(voice.model==='bulbul:v4-flash')params.temperature=0.5;
+  const upstream=await sarvamFetch('/text-to-speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
+  if(!upstream.audios?.[0])throw Object.assign(new Error('Speech provider returned no audio'),{status:502});
+  const out={audio:upstream.audios[0],codec:'mpeg',provider:`Sarvam ${voice.model}`,speaker:params.speaker};
+  ttsCache.set(ck,out);if(st)st.cacheSet(ck,JSON.stringify(out));return out;
+}
+export async function translateText(text,target,reqSource,reqMode){
+  if(target==='hi-IN'&&reqSource!=='en-IN')return {text};
+  const body={source:reqSource,mode:reqMode};
+  const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return hit;
+  const source=LANGS.includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
+  const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
+  const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
+  translateCache.set(ck,out);return out;
+}
+export { understand, readDocument, readStatement, readEpfo, LANGS };
+
+
+// Raw bytes for webhook signatures: read the stream when the platform hasn't consumed it yet.
+function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)return new Promise((ok,bad)=>{const c=[];let n=0;req.on('data',d=>{n+=d.length;if(n>max){bad(Object.assign(new Error('too large'),{status:413}));req.destroy();}else c.push(d);});req.on('end',()=>ok(Buffer.concat(c)));req.on('error',bad);}); return readBody(req,max); }
+let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mjs'));
+const conversation=()=>import('./public/conversation.js');
+export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(...a)=>speakText(...a), translateText:(...a)=>translateText(...a),
+  understand:b=>key?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
+
 export async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
   try {
     const url = new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
     if(url.pathname==='/healthz')return json(res,200,{ok:true});
+    if(url.pathname==='/api/usage' && req.method==='GET' && (MOCK||process.env.USAGE_ENDPOINT==='1')) return json(res,200,{mock:MOCK,usage});
+    if(url.pathname==='/api/whatsapp'){
+      const W=await channel();
+      if(W.whatsappInfo().mock&&!MOCK&&process.env.WA_SIM_ENABLED!=='1')return json(res,404,{error:'WhatsApp channel not configured'});
+      if(req.method==='POST'&&(!allow(ip,3)||!withinDailyBudget(ip,3)))return json(res,200,{ok:true,dropped:'rate'});
+      if(req.method==='GET'){const ch=W.verifyWebhook(url);if(ch==null)return json(res,403,{error:'verification failed'});res.writeHead(200,{'Content-Type':'text/plain'});return res.end(String(ch));}
+      if(req.method==='POST'){
+        const raw=await readRaw(req,1024*1024);
+        if(!W.signatureOk(raw,req.headers['x-hub-signature-256']))return json(res,401,{error:'bad signature'});
+        let payload;try{payload=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{error:'invalid JSON'});}
+        try{await W.handleWebhook(payload,services);}catch(e){console.error('whatsapp',e?.message);}   // always 200, or Meta retries the whole batch
+        return json(res,200,{ok:true});
+      }
+    }
+    if(url.pathname==='/api/whatsapp/info'&&req.method==='GET')return json(res,200,(await channel()).whatsappInfo());
+    if(url.pathname==='/api/whatsapp/outbox'&&req.method==='GET'){const W=await channel();if(!W.whatsappInfo().mock)return json(res,404,{error:'Not found'});const out=W.outbox.splice(0);return json(res,200,{messages:out});}
+    // One conversation turn for any client that keeps its own state (stateless: nothing is stored server-side).
+    if(url.pathname==='/api/turn'&&req.method==='POST'){
+      if(!allow(ip,1)||!withinDailyBudget(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const C=await conversation();const body=await readJSON(req,200000);
+      const conv=body.conv&&typeof body.conv==='object'?body.conv:C.newConversation({lang:body.lang||'auto'});
+      let o;
+      if(body.document)o=C.startDocument(conv,body.document);
+      else if(Array.isArray(body.transactions)&&Array.isArray(body.payouts))o=C.addLedger(conv,body.payouts,body.transactions);
+      else if(Array.isArray(body.transactions))o=C.addStatement(conv,body.transactions);
+      else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
+      return json(res,200,o);
+    }
     if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{sarvamConfigured:!!key,asrModel:key?'saaras:v4':null,ttsModel:key?'bulbul:v4-flash':null,llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null,languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
@@ -204,26 +290,13 @@ export async function handler(req,res){
       if(!/audio\/(webm|ogg|wav|mp4|mpeg|x-wav)/i.test(contentType))return json(res,415,{error:'Unsupported recording format'});
       const audio=await readBody(req,5*1024*1024);
       if(!audio.length)return json(res,400,{error:'Recording was empty'});
-      const format=contentType.includes('ogg')?'ogg':contentType.includes('mp4')?'mp4':contentType.includes('wav')?'wav':'webm';
-      const lang=url.searchParams.get('lang');
-      const form=new FormData();form.append('file',new Blob([audio],{type:contentType.split(';')[0]}),`shesh-clip.${format}`);form.append('model','saaras:v4');
-      form.append('mode',(!lang||lang==='auto'||lang==='hi-IN')?'codemix':'transcribe');
-      form.append('language_code',lang&&LANGS.includes(lang)?lang:'unknown');
-      const upstream=await sarvamFetch('/speech-to-text',{method:'POST',body:form});
-      return json(res,200,{transcript:String(upstream.transcript||''),language_code:upstream.language_code||null,language_probability:upstream.language_probability??null,provider:'Sarvam Saaras v4'});
+      return json(res,200,await transcribeAudio(audio,contentType,url.searchParams.get('lang')));
     }
     if(url.pathname==='/api/speak' && req.method==='POST'){
       const body=await readJSON(req,12000);
       const text=String(body.text||'').slice(0,2400);
       if(!text)return json(res,400,{error:'Missing speech text'});
-      const extra=EXTRA_VOICES[body.speaker];const lang=extra||(LANGS.includes(body.lang)?body.lang:'hi-IN');const voice=extra?{model:'bulbul:v4-flash',speaker:body.speaker}:VOICES[lang];
-      const ck=`${lang}|${voice.speaker}|${text}`;const hit=ttsCache.get(ck);if(hit)return json(res,200,hit);
-      const params={text,model:voice.model,speaker:process.env.SARVAM_SPEAKER&&lang==='hi-IN'?process.env.SARVAM_SPEAKER:voice.speaker,language_code:lang,pace:1.0,speech_sample_rate:24000,output_audio_codec:'mp3',enable_preprocessing:true};
-      if(voice.model==='bulbul:v4-flash')params.temperature=0.5;
-      const upstream=await sarvamFetch('/text-to-speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
-      if(!upstream.audios?.[0])return json(res,502,{error:'Speech provider returned no audio'});
-      const out={audio:upstream.audios[0],codec:'mpeg',provider:`Sarvam ${voice.model}`,speaker:params.speaker};
-      ttsCache.set(ck,out);return json(res,200,out);
+      return json(res,200,await speakText(text,body.lang,body.speaker));
     }
     if(url.pathname==='/api/understand' && req.method==='POST'){
       const body=await readJSON(req,8000);
@@ -233,12 +306,7 @@ export async function handler(req,res){
       const body=await readJSON(req,8000);
       const text=String(body.text||'').slice(0,1000);const target=String(body.target||'');
       if(!text||!LANGS.includes(target))return json(res,400,{error:'text and a supported target are required'});
-      if(target==='hi-IN'&&body.source!=='en-IN')return json(res,200,{text});
-      const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return json(res,200,hit);
-      const source=LANGS.includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
-      const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
-      const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
-      translateCache.set(ck,out);return json(res,200,out);
+      return json(res,200,await translateText(text,target,body.source,body.mode));
     }
     if(url.pathname==='/api/read-epfo' && req.method==='POST'){
       const body=await readJSON(req,6*1024*1024);const dataUrl=String(body.image||'');

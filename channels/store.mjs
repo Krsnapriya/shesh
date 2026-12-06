@@ -1,0 +1,49 @@
+// Minimal server-side state for channels that have no browser (WhatsApp, phone).
+// - Keyed by a salted hash of the phone number: the number itself is never stored.
+// - Encrypted at rest with AES-256-GCM when SESSION_KEY is set.
+// - Expires after RETENTION_DAYS (default 30); "mera data hatao" deletes it immediately.
+// Backends: Upstash Redis REST (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) or in-memory (single instance, dev/demo only).
+import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+
+const SALT = process.env.PHONE_SALT || 'shesh-dev-salt-change-me';
+const RETENTION_DAYS = Number(process.env.RETENTION_DAYS || 30);
+const KEY = process.env.SESSION_KEY ? createHash('sha256').update(process.env.SESSION_KEY).digest() : null;
+export const retentionDays = RETENTION_DAYS;
+export const userKey = phone => 'u:' + createHash('sha256').update(SALT + ':' + String(phone).replace(/\D/g, '')).digest('hex').slice(0, 32);
+
+function seal(obj) {
+  const txt = JSON.stringify(obj); if (!KEY) return txt;
+  const iv = randomBytes(12); const c = createCipheriv('aes-256-gcm', KEY, iv); const enc = Buffer.concat([c.update(txt, 'utf8'), c.final()]);
+  return 'g1:' + Buffer.concat([iv, c.getAuthTag(), enc]).toString('base64');
+}
+function open(raw) {
+  if (raw == null) return null; if (!String(raw).startsWith('g1:')) return JSON.parse(raw);
+  if (!KEY) return null; const b = Buffer.from(String(raw).slice(3), 'base64');
+  const d = createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28));
+  return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
+}
+
+function memoryBackend() {
+  const m = new Map();
+  return { kind: 'memory',
+    async get(k) { const v = m.get(k); if (!v) return null; if (v.exp < Date.now()) { m.delete(k); return null; } return v.raw; },
+    async set(k, raw, ttlSec) { m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); },
+    async del(k) { m.delete(k); } };
+}
+function upstashBackend(url, token) {
+  const call = async cmd => { const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
+  return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]) };
+}
+const backend = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN ? upstashBackend(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN) : memoryBackend();
+export const storeKind = backend.kind;
+
+export async function load(phone) { return open(await backend.get(userKey(phone))); }
+export async function save(phone, obj) { await backend.set(userKey(phone), seal(obj), RETENTION_DAYS * 86400); }
+export async function forget(phone) { await backend.del(userKey(phone)); }
+// Idempotency: WhatsApp may deliver the same webhook twice; remember message ids for a day.
+export async function seenBefore(id) { const k = 'm:' + createHash('sha256').update(String(id)).digest('hex').slice(0, 24); if (await backend.get(k)) return true; await backend.set(k, '1', 86400); return false; }
+
+// Shared cache for synthesized speech: fixed lines ("आपका खाता किस बैंक में है?") are paid for once across all instances.
+// Holds only audio of Shesh's own sentences, never anything the worker said. 30-day TTL.
+export async function cacheGet(k) { try { return await backend.get('t:' + createHash('sha256').update(k).digest('hex').slice(0, 32)); } catch { return null; } }
+export async function cacheSet(k, v) { try { await backend.set('t:' + createHash('sha256').update(k).digest('hex').slice(0, 32), v, 30 * 86400); } catch { /* best effort */ } }
