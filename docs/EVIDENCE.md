@@ -65,9 +65,33 @@ EPFO pays PF (Form 19) and pension (Form 10C) as separate claims, so a worker wh
 
 Adding EPFO-side noise first broke this (up to 24 false "arrived" and 14 false "missing" per 1,500 cases), because a payout read twice with a slightly different amount grabbed the real credit. Fixes: same-kind payouts within 2% merge; a part is never called missing when an unused non-salary credit within 5% arrived after its settlement; and if the parts don't add up to the total on the claim screen, Shesh says the EPFO page may not have been read cleanly. The live check runs Vision on fictional samples and must give PF ₹31,200 arrived and pension ₹17,300 missing. The first live run failed because Vision listed the PF payout twice (passbook row + claims table); repeated payouts of the same kind are now merged.
 
-## 4. Two-reader gate on real complaint wording *(pending human labels)*
+## 4. Two-reader gate on real complaint wording *(model-labelled; human check pending)*
 
-60 real complaint sentences, labelled by a human with what the writer meant. We then compare the rules reader alone, Sarvam-105B alone, and Shesh's gate, counting **wrong paid/unpaid commitments** and how often each system asked instead. Results will be added here with every failure listed.
+60 real complaint posts (public forums, anonymised, not published) were read by the rules reader, by Sarvam-105B, and by Shesh's decision rule, as if each post were the worker's answer to "tell me the problem with your PF claim". Two conditions: the original text, and synthetic speech (Mayura Hinglish → Bulbul → Saaras transcript). Predictions were made once and cached; the labels and the scorer were frozen before scoring.
+
+**Who labelled:** Claude (Opus 5.5), from the post text only, without seeing either system's output. Nine posts were borderline; each is listed with its reason in `gate_labels_meta.json`. A human check of those nine is still to do. Label counts: 43 money not received, 11 not about receiving money, 4 returned, 2 partly received, 0 "a payment came but whose?", 0 "it all arrived".
+
+**Result as labelled** (wrong = committed to a meaning the label does not support):
+
+| System | Text: correct / WRONG / asked | Speech: correct / WRONG / asked |
+|---|---|---|
+| Rules reader alone | 28 / 4 / 28 | 39 / 3 / 18 |
+| Sarvam-105B alone | 47 / 10 / 3 | 48 / 8 / 4 |
+| Shesh gate v1 (confidence thresholds) | 44 / 7 / 9 | 47 / 6 / 7 |
+| Shesh MeaningLock v2 (action agreement, current) | 47 / 10 / 3 | 46 / 9 / 5 |
+
+**What this shows, plainly:** at *reading* meaning, the current decision rule is no better than Sarvam-105B alone on this set. Almost every misreading is a post about a claim still "under process", or a question about a status, read as "money not received".
+
+**What the app does with those misreadings** (`replay_gate.mjs` runs each one through the real engine with the cached model output): every one (10 of 10 on text, 9 of 9 on speech) is read back as a yes/no question ("आप कह रहे हैं कि पैसा खाते में नहीं दिखा… मैं सही समझी?"). None reached the draft or the case before the worker's "haan", and a "nahi" removed it completely. While the question is open, the reading is shown in the facts panel as something the worker said.
+
+**The label convention matters.** If "money has not arrived for any reason" (including still under process) counts as not received, which is literally true for those writers, seven labels change and the wrong readings fall to 3 (text) and 2–3 (speech) for both Sarvam-105B and Shesh. We report both rows rather than pick one.
+
+| Same, with under-process and status-only posts counted as not received | Text | Speech |
+|---|---|---|
+| Sarvam-105B alone | 54 / 3 / 3 | 54 / 2 / 4 |
+| Shesh MeaningLock v2 | 54 / 3 / 3 | 52 / 3 / 5 |
+
+**Limits:** one speech "misreading" (b213561) is a scorer artefact: the reading "correction: money not received" matches its label but is not in the scorer's list; the scorer was left unchanged. The set contains no "a payment came, whose was it?" and no "it all arrived" posts, so it tests reading non-receipt, not the ambiguity the two-reader gate was built for; that is covered by the Breaker (section 6) with synthetic cases. All model numbers are for Sarvam-105B; they must be re-run for any other model.
 
 ## 5. Output gate: what Shesh says is checked against its evidence
 
