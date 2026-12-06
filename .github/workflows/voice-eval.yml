@@ -1,0 +1,43 @@
+name: Real-voice check (FLEURS Hindi)
+# Real people's recorded Hindi (Google FLEURS, CC-BY-4.0, not gated) through Shesh's configured speech provider:
+# is a spoken "नहीं" kept, and is a negation ever invented? Manual run only: it downloads ~250 MB and spends provider quota.
+on:
+  workflow_dispatch:
+    inputs:
+      provider: { description: 'gemini or sarvam', default: 'gemini', required: true }
+      max_per_group: { description: 'clips with a negation, and as many without', default: '60', required: true }
+permissions: { contents: read }
+jobs:
+  voices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      REV: 70bb2e84b976b7e960aa89f1c648e09c59f894dd   # dataset revision pinned
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch FLEURS Hindi test split (pinned revision and checksum)
+        run: |
+          mkdir -p fleurs && cd fleurs
+          curl -sSL -o test.tsv "https://huggingface.co/datasets/google/fleurs/resolve/$REV/data/hi_in/test.tsv"
+          curl -sSL -o test.tar.gz "https://huggingface.co/datasets/google/fleurs/resolve/$REV/data/hi_in/audio/test.tar.gz"
+          echo "47c238b9cf7016ba596639bb3038b0c89dc6e85759f16d09c4f58c6dfa25c65f  test.tar.gz" | sha256sum -c -
+          tar -xzf test.tar.gz && ls | head
+      - name: Start Shesh with the chosen provider
+        env:
+          SPEECH_PROVIDER: ${{ inputs.provider }}
+          GEMINI_API_KEY: ${{ inputs.provider == 'gemini' && secrets.GEMINI_API_KEY || '' }}
+          SARVAM_API_KEY: ${{ inputs.provider == 'sarvam' && secrets.API_KEY || '' }}
+        run: |
+          test -n "$GEMINI_API_KEY$SARVAM_API_KEY" || { echo "::error::No key for ${{ inputs.provider }}: add the repository secret first"; exit 1; }
+          PORT=3000 node server.mjs > server.log 2>&1 &
+          sleep 3 && curl -sf localhost:3000/api/capabilities
+      - name: Run the check
+        working-directory: fleurs
+        run: BASE=http://localhost:3000 node ../tools/voice-eval.mjs test.tsv test "${{ inputs.max_per_group }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-eval-${{ inputs.provider }}
+          path: fleurs/voice-eval.json
+          retention-days: 14
