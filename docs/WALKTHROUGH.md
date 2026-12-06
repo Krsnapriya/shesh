@@ -1,0 +1,36 @@
+# 15-minute expert walkthrough (fictional data only)
+
+**Who.** One person who helps PF workers for a living: a CSC (Common Service Centre) operator, a union help-desk volunteer, an NGO labour-helpline worker, or an EPFO facilitation-centre officer. Not a worker with a real case: Shesh is not ready for real PF details.
+
+**What you need.** A phone with Chrome, headphones, https://shesh-alpha.vercel.app, this sheet, 15 minutes.
+
+## Say this first (consent, 30 seconds)
+"This is a student prototype, not an EPFO app. Everything you'll see is a made-up worker. Please don't type or say any real UAN, account number or OTP. I'd like to note what you say about it, without your name unless you agree. You can stop at any time."
+- Note-taking OK? ☐ yes ☐ no
+- Name and role may be quoted? ☐ yes, as: ________ ☐ role only ☐ no
+
+## The made-up case (read it out)
+"Ramesh, a loom worker. His PF claim of ₹48,500 shows *Settled* on 10 November. His complaint was closed on 12 November. No money in his bank. His bank was Syndicate Bank. His passbook says *Ramesh Kumar Yadav*; EPFO has *R. K. Yadav*."
+
+## Tasks (the expert drives; you only watch and write)
+| # | Ask them to | Watch for | Done? | Time |
+|---|---|---|---|---|
+| 1 | Tap "Try the sample screenshot" and confirm what Shesh read | Do they trust or doubt the read? | | |
+| 2 | Tell Shesh Ramesh's problem *in their own words*, by voice | Does Shesh understand? How many tries? | | |
+| 3 | Answer Shesh's questions until the message is ready | Any question confusing? Any wrong assumption? | | |
+| 4 | Give the bank and both names | Does the merged-bank and name warning match what they see at their desk? | | |
+| 5 | Read "Where your complaint goes" | Is any step wrong, missing or in the wrong order? | | |
+| 6 | Say: "mera claim abhi under process hai" (new case: tap reset first) | Does Shesh route it sensibly? | | |
+
+## Six questions afterwards
+1. Of the workers you help, how many have "Settled but money not received"? ☐ few ☐ some ☐ many
+2. Is the advice in step 5 what you would tell them? What would you change?
+3. For a **returned** payment, does your office want a fresh claim or a re-payment request? *(This is the open question in docs/FACTS.md row 11.)*
+4. Would you use this at your desk, give it to workers, or neither? Why?
+5. What would stop a worker trusting it?
+6. What is the one thing it must do that it doesn't?
+
+## After
+- Copy the notes into `~/shesh-study/walkthroughs/<date>-<role>.md` (this stays out of the repo).
+- Quote the expert only as they agreed.
+- In the deck, describe this as an expert walkthrough, not user testing or a pilot.
