@@ -7,9 +7,9 @@ import { join } from 'node:path';
 
 const OUT = process.argv[2] || '/tmp/shesh-field'; rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const APP = Number(process.env.APP_PORT || 3017), DBG = 9341, SITE = `http://localhost:${APP}/`;
+const APP = Number(process.env.APP_PORT || 3017), DBG = 9341, SITE = process.env.SITE || `http://localhost:${APP}/`;   // SITE=https://… checks a deployed copy instead
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const server = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SARVAM_MOCK: '1' }, stdio: 'ignore' });
+const server = process.env.SITE ? { kill() {} } : spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SARVAM_MOCK: '1' }, stdio: 'ignore' });
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${join(OUT, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
 const results = {}; let ws, seq = 0; const pending = new Map(); const events = [];
 async function connect() {
