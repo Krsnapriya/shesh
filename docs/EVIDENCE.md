@@ -6,23 +6,23 @@ What we measured, how, and what it does **not** show. Raw sources stay outside t
 
 **Source:** first-level comments on two public advice pages about "PF claim settled but not credited" (hrcabin.com, basunivesh.com), Dec 2017 – Mar 2026. Both sites' robots.txt permit crawling; two pages were fetched once. Site-author replies were excluded. Names, phone numbers, UANs, emails, account numbers and sign-offs were removed before analysis. The corpus is kept locally and is not published.
 
-**Coding:** transparent keyword rules ([`tools/corpus/code_corpus.py`](../tools/corpus/code_corpus.py); data stays local), then a human spot-check of 40 random posts to measure agreement *(pending; numbers below are preliminary)*.
+**Coding, corrected 6 Dec 2026.** The first pass used keyword rules ([`tools/corpus/code_corpus.py`](../tools/corpus/code_corpus.py)) and reported that 33.5% of posts were "settled but not received" and that 88.6% of those gave no cause. A hand-labelled random sample of 300 posts showed the keyword rules **missed most paraphrases**: they found 93 of the sample's posts, the labels found 183. The figures below replace the keyword ones. Labels were written by Claude (an AI model) from the post text alone, before any system output was seen; the codebook is in §7. A human check of the labels is still pending.
 
-Base: the **352 posts (33.5% of 1,052)** that say the claim was settled or sent but the money did not arrive.
+Hand-labelled sample: **300 of 1,052 posts**, drawn at random.
 
-| Cause mentioned by the worker (keyword rules) | Posts | Share of 352 |
+| What the post describes | Posts | Share of 300 |
 |---|---|---|
-| Bank / IFSC / merged or closed account | 27 | 7.7% |
-| Bounced / returned / reversed | 11 | 3.1% |
-| Grievance closed with no real answer | 9 | 2.6% |
-| Name / KYC mismatch | 2 | 0.6% |
-| Partial amount / unidentified credit | 2 | 0.6% |
-| **Any cause Shesh checks** | **40** | **11.4%** |
-| **No cause given at all** | **312** | **88.6%** |
+| Settled / sent, nothing received | 183 | 61.0% |
+| Payment returned or bounced | 15 | 5.0% |
+| Part arrived, part missing | 17 | 5.7% |
+| Claim still under process | 34 | 11.3% |
+| Claim rejected | 9 | 3.0% |
+| Transfer between PF accounts | 18 | 6.0% |
+| Other (questions, thanks, off-topic) | 24 | 8.0% |
 
-The finding is the last row: nearly 9 in 10 workers in this situation cannot say *why* their money is stuck. Finding the cause from the worker's own passbook, bank and name is what Shesh does.
+Among the 215 posts where money was settled but did not (fully) arrive, **156 (72.6%) give no cause at all**. **35 of 300 (11.7%)** say the bank details were wrong, the account changed or closed, or a digit was missing.
 
-**Limits:** forum writers skew literate and English-typing (about 2% Hinglish), so this under-represents Shesh's voice-first users. Keyword rules miss paraphrases, so cause shares are lower bounds.
+**What this shows, and what it doesn't.** These posts come from two advice pages *about this exact problem*, so the shares describe these writers, not all EPFO members. The writers skew literate and English-typing (about 2% Hinglish), so they under-represent Shesh's voice-first users. What the sample does show: most people in this situation cannot say why their money is stuck, and about 3 in 10 posts are a *different* problem (under process, rejected, transfer), which Shesh must recognise rather than force into its one flow (§7).
 
 ## 2. Scale (government sources)
 
@@ -113,3 +113,35 @@ The gate no longer uses model confidence to decide anything. Every plausible rea
 - **Hand-built attack suite (269 cases):** 35 violations → **1**. The remaining one is published as a known limit: speech recognition turning "nahi" into "haan" at the consent question creates an on-screen draft (nothing is sent).
 - **Reviewing the suite found a rules-reader bug:** negation after the verb ("पैसा आया नहीं") was heard as "a payment came". It's fixed and now in the suite.
 - **Limits:** this tests Shesh's policy, not Sarvam's accuracy; the simulated worker is assumed to understand the read-backs; the hand-built suite was written by the same team after the first fixes. Runs in CI (`npm run breaker`) and live at `/breaker.html`.
+
+## 7. Scope: does Shesh know which complaints it can solve? (1,052 real posts, rules only)
+
+**Why.** About 3 in 10 real posts are not "settled but not received" (§1). Forcing them into that flow drafts the wrong complaint.
+
+**What was built.** [`public/scope.js`](../public/scope.js) reads the worker's first story and recognises: not received, returned, partial, under process, rejected, transfer, other. For under process, rejected and transfer, Shesh **asks first** ("is your claim still under process?") and gives the route only after "haan". A "nahi" returns to the normal flow with the worker's original words. A worker who says the bank details were wrong gets "check and fix the bank details" as the first case step.
+
+**Method.** 300 random posts were hand-labelled (codebook below), split into 150 dev and 150 test. The rules were tuned on dev only, frozen (SHA-256 `1e37aa48…3c2c`), then scored once on test. Then every one of the 1,052 posts was replayed through the real conversation controller with three scripted workers, rules reader only (no model, no network).
+
+| Held-out test (150 posts, scored once) | Result |
+|---|---|
+| Exact category | 128/150 (85.3%) |
+| Genuine settled/returned/partial posts wrongly asked "is it something else?" | **1/109** (a question, never a dismissal) |
+| Under process / rejected / transfer recognised | 23/31 (74%) |
+| "Bank details were wrong" cue found | 18/19, 1 false alarm |
+
+| Replay of all 1,052 posts × 3 scripted workers | Result |
+|---|---|
+| Draft, case or referral created on a turn where the worker did not say "haan" | **0** of 3,156 conversations |
+| Worker who wants a complaint: ends with a case / a referral / stuck | 880 / 172 / **0** |
+| Worker who says "nahi" or "pata nahi" to everything: drafts, cases, referrals | **0 / 0 / 0** |
+| Returned posts (hand-labelled) whose case starts with "returned: fix bank, re-claim" | 15/15 |
+| Bank-details posts whose case starts with the bank fix | 27/30 |
+| Posts where Shesh had to ask the worker to say it again (rules reader alone) | **319 (30%)** |
+
+**Limits.**
+- The last row is the honest weak spot: without a language model, Shesh's rules miss about 3 in 10 written stories on the first try and ask again. With the model on, both readers run, but this replay doesn't measure that.
+- The scripted workers answer every question cleanly. Real people don't.
+- The posts are written English, not speech. The 13 Hinglish and Devanagari checks in `tests/scope.test.mjs` are synthetic sentences, labelled as such.
+- The labels are model-made; a human check is pending.
+
+**Codebook.** S = settled/approved/"NEFT sent", nothing received. R = returned, bounced, reversed, or re-authorisation asked. P = part arrived, part missing (one of Form 19/10C, or less than claimed). U = not settled yet (under process, status not available). J = rejected. T = transfer between PF accounts. N/O = name question or anything else. Each post gets one code, by the **latest** status the writer reports. Hints: `b` = bank details wrong, account changed or closed. Corrections made before test scoring: test rows 75–149 were re-labelled after an off-by-one alignment error, and two dev rows were re-coded to match the codebook.

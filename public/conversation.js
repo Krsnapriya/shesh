@@ -7,6 +7,7 @@ import { reconcile, reconcileLedger } from './reconcile.js';
 import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addDiary, syncCase } from './casefile.js';
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
 import { spokenDate } from './fixture.js';
+import { classifyScope, SCOPE_TEXT, OUT_OF_SCOPE } from './scope.js';
 
 export const LANG_NAMES = { 'hi-IN': 'हिंदी', 'en-IN': 'English', 'te-IN': 'తెలుగు', 'ta-IN': 'தமிழ்', 'bn-IN': 'বাংলা', 'mr-IN': 'मराठी', 'kn-IN': 'ಕನ್ನಡ', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
 const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
@@ -15,7 +16,7 @@ const emptyDiag = returned => ({ step: null, bank: null, bankText: '', nameA: ''
 
 export function newConversation({ today = new Date().toISOString().slice(0, 10), lang = 'auto' } = {}) {
   // Real channels resolve "kal" / "parson" against today, not the web demo's fixed fictional date.
-  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, pendingCaseAction: null, passbookResult: null,
+  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, pendingCaseAction: null, pendingScope: null, scopeAsked: false, saidBankIssue: false, passbookResult: null,
     replyLang: lang === 'auto' ? 'hi-IN' : lang, langMode: lang, helper: false, today };
 }
 
@@ -32,6 +33,7 @@ function currentDiagnosis(c) {
   const d = {}; const g = c.diag;
   if (g.returned) d.returned = g.returned;
   if (g.bank) d.bankName = { into: g.bank.into, name: g.bank.names[0] };
+  if (c.saidBankIssue && !g.bank) d.bankIssue = true;
   if (g.nameA && g.nameB) { const r = matchNames(g.nameA, g.nameB); d.name = { verdict: r.verdict, score: r.score, a: g.nameA, b: g.nameB }; }
   return d;
 }
@@ -128,9 +130,40 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
     }
     if (k === 'no') return say(o, 'ठीक है, कुछ दर्ज नहीं किया।');
   }
+  if (c.pendingScope) {
+    // Out-of-scope routes are only given after the worker says yes; "no" goes back to the normal flow with their story.
+    const ps = c.pendingScope; c.pendingScope = null; const k = classifyUtterance(text, PHASES.CONSENT).kind;
+    if (k === 'yes' && ps.scope === 'returned') {
+      c.diag = { ...c.diag, returned: c.diag.returned || { date: null, said: true } }; fx(o, { type: 'returned', returned: c.diag.returned }); fx(o, { type: 'scope', scope: 'returned' });
+      say(o, SCOPE_TEXT.returned.note);
+      if (c.session.phase !== PHASES.PROBLEM) return interpret(o, ps.text, { understand, lang: ps.lang });
+      // "Yes, it was sent and came back" already confirms the money is not in the bank: this haan is the read-back's answer.
+      const reader = { mode: 'scope', agreed: true, rulesKind: 'nonreceipt', llmKind: null, why: 'worker confirmed the payment was returned' };
+      const r1 = stepSession(c.session, ps.text, { intent: { kind: 'nonreceipt' }, reader });
+      return apply(o, stepSession(r1.state, text, { intent: { kind: 'yes' }, reader }));
+    }
+    if (k === 'yes') { fx(o, { type: 'scope', scope: ps.scope }); return say(o, SCOPE_TEXT[ps.scope].refer); }
+    if (k === 'no') { say(o, 'ठीक है, मैं गलत समझी।'); return interpret(o, ps.text, { understand, lang: ps.lang }); }
+    return interpret(o, ps.text, { understand, lang: ps.lang });
+  }
   if (c.diag.step) return handleDiag(o, text);
   if (c.activeCase && caseCommand(o, text)) return o;
   if (c.session.phase === PHASES.WELCOME) c.session = startVoiceOnly(c.session).state;
+  // The worker's first story: is this the problem Shesh is built for? Ask, never dismiss.
+  if (c.session.phase === PHASES.PROBLEM && !c.scopeAsked && text.trim().split(/\s+/).length >= 5) {
+    const sc = classifyScope(text); c.scopeAsked = true;
+    if (sc.bankIssue) c.saidBankIssue = true;
+    if (OUT_OF_SCOPE.has(sc.scope) || (sc.scope === 'returned' && !c.diag.returned)) {
+      c.pendingScope = { scope: sc.scope, text, lang: lang || null };
+      fx(o, { type: 'scope_question', scope: sc.scope, cue: sc.cue });
+      return say(o, SCOPE_TEXT[sc.scope].ask);
+    }
+  }
+  return interpret(o, text, { understand, lang, prob });
+}
+
+async function interpret(o, text, { understand = null, lang = null } = {}) {
+  const c = o.conv;
   let llm = null;
   if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, language: lang }); } catch { llm = null; } }
   // Defence in depth: whatever model sits behind `understand`, a kind that isn't allowed in this phase abstains.

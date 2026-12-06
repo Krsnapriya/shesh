@@ -29,6 +29,13 @@ export function buildLadder(c) {
       who: 'Your employer approves; then EPFO uses the new IFSC',
       what: `Your bank merged into ${into}. Ask your branch for the new IFSC, update it in UAN KYC, and ask your HR to approve it.`,
       when: 'Before or alongside the grievance', hi: `आपका बैंक ${into} में मिल चुका है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।` });
+  } else if (d.bankIssue) {
+    // The worker said the bank details were wrong, the account changed or closed (11.7% of real complaints mention this).
+    rungs.push({ id: 'kyc-bank', title: 'Check and fix the bank details in your UAN first',
+      where: 'UAN member portal → Manage → KYC (your employer approves)',
+      who: 'Your employer approves; then EPFO pays to the corrected account',
+      what: 'You said the bank details were wrong, or the account changed or closed. Compare the account number (including any leading 0) and IFSC in UAN KYC with your passbook, correct them, and ask HR to approve.',
+      when: 'Before or alongside the grievance', hi: 'आपने बताया कि बैंक की जानकारी गलत थी, या खाता बदला या बंद हुआ। UAN में खाता नंबर और IFSC अपनी पासबुक से मिलाइए, ठीक करवाइए, और HR से मंज़ूर करवाइए।' });
   }
   if (d.name && d.name.verdict !== 'same') {
     rungs.push({ id: 'kyc-name', title: 'Fix the name mismatch',

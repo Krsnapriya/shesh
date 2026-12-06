@@ -27,7 +27,7 @@ YouTube accepts the `.webm` from the recorder. Optional: `tools/finish-video.sh 
 
 | Beat | Say / do | The jury sees |
 |---|---|---|
-| 0:00 | "8 crore PF claims a year. 16 lakh grievances. In 352 real complaints we read, 9 in 10 workers couldn't say *why* their money was stuck." | Title / evidence slide |
+| 0:00 | "8 crore PF claims a year. 16 lakh grievances. In 1,052 real complaints we read, most workers whose claim said Settled couldn't say *why* their money was stuck: about 3 in 4 in a hand-labelled sample." | Title / evidence slide |
 | 0:20 | Sample screenshot → "haan, sahi hai" → "complaint band ho gayi, par paise nahi aaye" → talk over Shesh: "ruko… kal ek payment aaya, PF tha ya salary, pata nahi" | Meaning Lens: three branches, two blocked; both readers agree |
 | 1:00 | **Sample passbook**: "So Shesh reads the passbook." | ₹18,200 = salary (monthly pattern), no PF after settlement |
 | 1:25 | **Two-ledger sample**: "Now the EPFO passbook too." | PF ₹31,200 ✓ arrived · Pension ₹17,300 ✕ not in account; spoken verdict |
