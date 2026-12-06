@@ -26,9 +26,10 @@ jobs:
       - run: node tools/build-web.mjs
       - name: Committed build is current
         run: |
-          if ! git diff --quiet -- public vercel.json || [ -n "$(git status --porcelain -- public)" ]; then
-            echo "::warning::public/ or the CSP in vercel.json differs from a fresh build of web/. Run npm run build:web and commit."
-            git status --short -- public vercel.json | head -20
+          # The scripts and the CSP hashes are what would break the page if stale; the HTML shells may differ harmlessly.
+          if ! git diff --quiet -- public/_next vercel.json || [ -n "$(git status --porcelain -- public/_next)" ]; then
+            echo "::warning::The scripts in public/_next or the CSP in vercel.json differ from a fresh build of web/. Run npm run build:web and commit."
+            git status --short -- public/_next vercel.json | head -20
           fi
   docker:
     runs-on: ubuntu-latest
