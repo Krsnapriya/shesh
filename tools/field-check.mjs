@@ -21,6 +21,7 @@ const send = (method, params = {}) => new Promise((res, rej) => { const id = ++s
 const js = async (expr) => { const r = await send('Runtime.evaluate', { expression: `(async()=>{${expr}})()`, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || 'js error'); return r.result.value; };
 const shot = async (name) => writeFileSync(join(OUT, `${name}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 const text = () => js(`return document.body.innerText`);
+const pill = () => js(`return ([...document.querySelectorAll('[role=status]')].map(e=>e.textContent.trim()).find(t=>/ live$|Browser speech|key not set|checking/.test(t))||'')`);
 const clickText = (label) => js(`const b=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent!==null&&x.textContent.trim()===${JSON.stringify(label)}); if(!b) return false; b.click(); return true;`);
 const chipLabels = () => js(`return [...document.querySelectorAll('[aria-label="Talk to Shesh"] button:not([aria-label])')].filter(b=>b.offsetParent!==null).map(b=>b.textContent.trim()).filter(t=>t&&!/^Conversation/.test(t))`);
 async function fresh({ mobile = true, script = '' } = {}) {
@@ -75,6 +76,19 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   await shot('2-tap-only');
 }
 
+// 2b. The scope question and a confirmed return, by tapping: does the case start with the returned step, with sources shown?
+{
+  await fresh();
+  await js(`const i=[...document.querySelectorAll('input[data-composer]')].find(x=>x.offsetParent!==null); const set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(i),'value').set; set.call(i,'mera claim settled but returned dikha raha hai, paisa nahi aaya'); i.dispatchEvent(new Event('input',{bubbles:true})); return 1`); await sleep(300);
+  await js(`const b=[...document.querySelectorAll('[aria-label="Send message"]')].find(x=>x.offsetParent!==null); b.form.requestSubmit(); return 1`); await sleep(2000);
+  const asked = /वापस लौट गया। क्या यही बात है/.test(await text()); const yesNo = await chipLabels();
+  const path = [];
+  for (const pick of ['हाँ', 'कोई पेमेंट नहीं आया', 'हाँ, बनाओ', 'छोड़ें', 'छोड़ें']) { if ((await chipLabels()).includes(pick)) { path.push(pick); await clickText(pick); await sleep(1500); } }
+  const ladder = await js(`return document.querySelector('#p-ladder')?.innerText||''`);
+  results.scopeReturned = { askedFirst: asked, yesNoButtons: yesNo, path, caseStartsWithReturned: /You said the payment was returned/.test(ladder), sourceLinksShown: (ladder.match(/Source:/g) || []).length, epfoAlertWronglyShown: /EPFO says the payment was RETURNED/.test(await text()) };
+  await shot('2b-scope-returned');
+}
+
 // 3. Provider fails mid-conversation (credits run out): every /api call after the first turn answers "no credits".
 {
   await fresh();
@@ -86,11 +100,11 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
     if (/capabilities/.test(url)) await send('Fetch.continueRequest', { requestId: e.params.requestId }).catch(() => {});
     else await send('Fetch.fulfillRequest', { requestId: e.params.requestId, responseCode: 429, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify({ error: 'No credits available', providerDown: true })).toString('base64') }).catch(() => {});
   } }, 50);
-  const before = await text(); await clickText('हाँ'); await sleep(2500);
+  const pillBefore = await pill(); const before = await text(); await clickText('हाँ'); await sleep(2500);
   const after = await text();
   const chipsNow = await chipLabels();
   clearInterval(pump); await send('Fetch.disable');
-  results.providerFails = { conversationContinued: after !== before && chipsNow.length > 0, browserSpeechShown: /Browser speech|browser/i.test(after), nextChips: chipsNow };
+  results.providerFails = { conversationContinued: after !== before && chipsNow.length > 0, pillBefore, pillAfter: await pill(), browserSpeechShown: (await pill()) === 'Browser speech' && pillBefore !== 'Browser speech', nextChips: chipsNow };
   await shot('3-provider-down');
 }
 

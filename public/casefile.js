@@ -16,7 +16,7 @@ export function buildLadder(c) {
   const d = c.diagnosis || {};
   const rungs = [];
   if (d.returned) {
-    rungs.push({ id: 'returned', title: 'EPFO says the payment was RETURNED',
+    rungs.push({ id: 'returned', title: d.returned.said ? 'You said the payment was returned' : 'EPFO says the payment was RETURNED',
       where: 'UAN member portal → Manage → KYC (bank), then EPFiGMS',
       who: 'Your employer approves the new bank details; your EPFO office pays again',
       what: `The money is not lost: the bank sent it back to EPFO${d.returned.date ? ` on ${d.returned.date}` : ''}. Usually the account was closed, or the IFSC/name did not match. Fix the bank details first, then ask EPFO on EPFiGMS to pay the returned amount again. Ask 14470 whether your office wants a fresh claim instead: offices differ.`,
@@ -28,7 +28,7 @@ export function buildLadder(c) {
       where: 'UAN member portal → Manage → KYC (your employer approves)',
       who: 'Your employer approves; then EPFO uses the new IFSC',
       what: `Your bank merged into ${into}. Ask your branch for the new IFSC, update it in UAN KYC, and ask your HR to approve it.`,
-      when: 'Before or alongside the grievance', src: (d.bank?.bank?.year || d.bankName?.year) === 2020 ? { label: 'PIB: 10 banks merged into 4 (1 Apr 2020)', url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=1605147' } : undefined, hi: `आपका बैंक ${into} में मिल चुका है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।` });
+      when: 'Before or alongside the grievance', src: (d.bank?.bank?.year || d.bankName?.year) === 2019 ? { label: 'RBI: Vijaya and Dena into Bank of Baroda (1 Apr 2019)', url: 'https://website.rbi.org.in/documents/87730/39872377/PR2329EN30032019.pdf' } : (d.bank?.bank?.year || d.bankName?.year) === 2020 ? { label: 'PIB: 10 banks merged into 4 (1 Apr 2020)', url: 'https://pib.gov.in/PressReleasePage.aspx?PRID=1605147' } : undefined, hi: `आपका बैंक ${into} में मिल चुका है। पुराना IFSC बदलवाइए, वरना पैसा लौट सकता है।` });
   } else if (d.bankIssue) {
     // The worker said the bank details were wrong, the account changed or closed (11.7% of real complaints mention this).
     rungs.push({ id: 'kyc-bank', title: 'Check and fix the bank details in your UAN first',
@@ -64,7 +64,7 @@ export function buildLadder(c) {
   if (c.utr) rungs.splice(rungs.findIndex(r => r.id === 'remind'), 0, { id: 'bank', title: 'Ask your bank to trace the UTR',
     where: 'Your bank branch (then RBI’s complaint portal, cms.rbi.org.in, if the bank doesn’t resolve it in 30 days)',
     who: 'Your bank, then the RBI Ombudsman', what: `EPFO says it paid with UTR ${c.utr}. The bank must tell you where that credit went.`,
-    when: 'As soon as you have the UTR', link: 'https://cms.rbi.org.in/', hi: 'UTR मिल गया है। बैंक से पूछिए कि यह पैसा कहाँ गया।' });
+    when: 'As soon as you have the UTR', link: 'https://cms.rbi.org.in/', src: { label: 'RBI Integrated Ombudsman complaint portal', url: 'https://cms.rbi.org.in/' }, hi: 'UTR मिल गया है। बैंक से पूछिए कि यह पैसा कहाँ गया।' });
   return rungs.map(r => ({ ...r, done: !!c.done?.[r.id] }));
 }
 

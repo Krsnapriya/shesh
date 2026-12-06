@@ -10,7 +10,8 @@ import { ScanThumb, UploadButton } from './upload-button'
 export function DocumentPanel() {
   const { state, loadDocument } = useShesh()
   const { status, image, fields, error, note } = state.doc
-  const returned = !!state.doc.returned || /return/i.test(fields?.status ?? '')
+  // Only what the document itself says: a worker's spoken "it bounced" is shown in the case, labelled as theirs.
+  const returned = (!!state.doc.returned && !state.doc.returned.said) || /return/i.test(fields?.status ?? '')
   const disabled = state.readOnly || status === 'loading'
 
   const actions = (

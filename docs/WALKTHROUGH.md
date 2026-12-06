@@ -1,5 +1,7 @@
 # 15-minute expert walkthrough (fictional data only)
 
+> **Run this only after the `redesign` branch is live.** Tasks 5 and 6 use the scope question and source links, which are not on the current live site.
+
 **Who.** One person who helps PF workers for a living: a CSC (Common Service Centre) operator, a union help-desk volunteer, an NGO labour-helpline worker, or an EPFO facilitation-centre officer. Not a worker with a real case: Shesh is not ready for real PF details.
 
 **What you need.** A phone with Chrome, headphones, https://shesh-alpha.vercel.app, this sheet, 15 minutes.

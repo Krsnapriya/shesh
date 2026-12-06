@@ -46,7 +46,7 @@ export interface SheshState {
     fields: DocFields | null
     note: string | null
     error: string | null
-    returned: { date?: string | null } | null
+    returned: { date?: string | null; said?: boolean } | null
   }
   lens: LensState
   passbook: { status: AsyncStatus; image: string | null; result: PassbookResult | null; error: string | null; note: string | null }

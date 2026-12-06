@@ -143,8 +143,10 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
       return apply(o, stepSession(r1.state, text, { intent: { kind: 'yes' }, reader }));
     }
     if (k === 'yes') { fx(o, { type: 'scope', scope: ps.scope }); return say(o, SCOPE_TEXT[ps.scope].refer); }
-    if (k === 'no') { say(o, 'ठीक है, मैं गलत समझी।'); return interpret(o, ps.text, { understand, lang: ps.lang }); }
-    return interpret(o, ps.text, { understand, lang: ps.lang });
+    // "nahi, settled hai par paisa nahi aaya": the new words carry the correction, so read them, not the old story.
+    const says = text.trim().split(/\s+/).length >= 4;
+    if (k === 'no') { say(o, 'ठीक है, मैं गलत समझी।'); return interpret(o, says ? text : ps.text, { understand, lang: ps.lang }); }
+    return interpret(o, says ? text : ps.text, { understand, lang: ps.lang });
   }
   if (c.diag.step) return handleDiag(o, text);
   if (c.activeCase && caseCommand(o, text)) return o;

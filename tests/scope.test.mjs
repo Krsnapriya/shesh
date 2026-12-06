@@ -52,3 +52,14 @@ test('bank details mentioned in the story put the bank fix first in the case', a
   const { c } = await run(['claim settled dikha raha hai par paisa nahi aaya, IFSC galat tha', 'haan', 'nahi', 'haan bana do', 'Canara Bank', 'chhodo']);
   assert.equal(c.activeCase.ladder[0].id, 'kyc-bank');
 });
+
+test('a correction given as the answer to the scope question is read, not the old story', async () => {
+  const { outs } = await run(['mera claim abhi bhi under process dikha raha hai', 'nahi, settled hai par paisa nahi aaya']);
+  assert.equal(outs[1].effects.findLast(e => e.type === 'state')?.receipt?.action, 'CONFIRM_CRITICAL_NEGATION');
+});
+
+test('a flipped "haan" to the returned question still needs its own consent before any draft', async () => {
+  const { c } = await run(['mera claim settled but returned dikha raha hai', 'haan', 'nahi']);
+  assert.ok(!c.session.draft); assert.equal(c.activeCase, null);
+  assert.equal(c.diag.returned.said, true);
+});

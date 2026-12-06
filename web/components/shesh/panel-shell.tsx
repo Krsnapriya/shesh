@@ -30,10 +30,10 @@ export function PanelShell({
             {number}
           </span>
           <div className="flex flex-col gap-1">
-            <h2 id={headingId} className="font-display text-2xl leading-tight font-semibold text-balance text-foreground sm:text-[1.7rem]">
+            <h2 id={headingId} lang="en" className="font-display text-2xl leading-tight font-semibold text-balance text-foreground sm:text-[1.7rem]">
               {title}
             </h2>
-            {hint && <p className="text-sm leading-relaxed text-muted-foreground text-pretty">{hint}</p>}
+            {hint && <p lang="en" className="text-sm leading-relaxed text-muted-foreground text-pretty">{hint}</p>}
           </div>
         </div>
         {aside}

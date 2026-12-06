@@ -2,7 +2,7 @@
 
 Audited 6 Dec 2026. **Verified** = read in a government or regulator source. **Secondary** = consistent across several
 reputable secondary sources, government original not read. **Not stated** = Shesh deliberately does not give a number.
-Each case step in the app shows its source link (`public/casefile.js`, field `src`).
+Case steps show a source link in the app (`public/casefile.js`, field `src`) where one was verified: returned, merged-bank (2019 and 2020 mergers), EPFiGMS, remind, RTI, escalate and UTR-to-bank. The name-fix step, the general bank-fix step and the 2017 and Lakshmi Vilas merger steps have no link yet (secondary sources only).
 
 | # | What Shesh says | Where | Source | Status |
 |---|---|---|---|---|
@@ -21,7 +21,11 @@ Each case step in the app shows its source link (`public/casefile.js`, field `sr
 | 13 | A **transfer** goes to the new PF account, not to the bank | Scope reply | Nature of Form 13 transfer | Secondary |
 | 14 | Bank details in UAN KYC need **employer approval** | Case steps "kyc-bank" | EPFO member portal flow (KYC → employer approves), widely documented | Secondary |
 | 15 | **TDS** may be cut when service is under 5 years and the withdrawal is ₹50,000 or more | Passbook check (an expected credit can be smaller) | Income-tax Act s.192A, consistent across sources | Secondary |
-| 16 | Claim settlement time | — | Shesh gives **no number** for "under process" claims; it says "ask 14470 if it takes too long" | Not stated |
+| 16 | After a UTR, ask the bank; if it doesn't resolve in **30 days**, complain to the **RBI Ombudsman** (cms.rbi.org.in) | Case step "bank" | [RBI complaint portal](https://cms.rbi.org.in/); 30-day wait from the RBI Integrated Ombudsman Scheme 2021 | Secondary (scheme text not re-read) |
+| 17 | Name mismatch is fixed by **Joint Declaration** / modify basic details, verified by the employer | Case step "kyc-name" | EPFO member portal flow, widely documented | Secondary |
+| 18 | **PF (Form 19)** and **pension (Form 10C)** are paid as separate credits | Two-ledger check | Separate claim forms; workers' posts confirm separate credits | Secondary |
+| 19 | An expected credit may be the claim minus **10% TDS** (with PAN) or **20%** (without) | Passbook check (only as alternatives to look for, never stated to the worker as fact) | s.192A; the 20% no-PAN rate per Finance Act 2023 (reported) | Secondary, used as hypotheses only |
+| 20 | Claim settlement time | — | Shesh gives **no number** for "under process" claims; it says "ask 14470 if it takes too long" | Not stated |
 
 **What changed because of this audit:**
 - The returned-payment advice (row 11) no longer tells workers to re-file.

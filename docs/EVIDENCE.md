@@ -120,7 +120,7 @@ The gate no longer uses model confidence to decide anything. Every plausible rea
 
 **What was built.** [`public/scope.js`](../public/scope.js) reads the worker's first story and recognises: not received, returned, partial, under process, rejected, transfer, other. For under process, rejected and transfer, Shesh **asks first** ("is your claim still under process?") and gives the route only after "haan". A "nahi" returns to the normal flow with the worker's original words. A worker who says the bank details were wrong gets "check and fix the bank details" as the first case step.
 
-**Method.** 300 random posts were hand-labelled (codebook below), split into 150 dev and 150 test. The rules were tuned on dev only, frozen (SHA-256 `1e37aa48…3c2c`), then scored once on test. Then every one of the 1,052 posts was replayed through the real conversation controller with three scripted workers, rules reader only (no model, no network).
+**Method.** 300 random posts were hand-labelled (codebook below), split into 150 dev and 150 test. The rules were tuned on dev only, frozen (SHA-256 `1e37aa48…3c2c`), then scored once on test. The reply wording in `scope.js` was changed after freezing during the fact audit (docs/FACTS.md); the rules were not, and re-scoring test gave an identical result (current SHA-256 `89283eef…7326`). Then every one of the 1,052 posts was replayed through the real conversation controller with three scripted workers, rules reader only (no model, no network).
 
 | Held-out test (150 posts, scored once) | Result |
 |---|---|
@@ -154,7 +154,8 @@ Run with `node tools/field-check.mjs` (no dependencies). Results on 6 Dec 2026:
 |---|---|---|
 | Cheap phone, bad network | 360 px screen, CPU 4× slower, DevTools "Slow 3G" (2 s latency, 50 kB/s), empty cache | Usable after **29.5 s**, 1.29 MB (was 42 s and 1.93 MB before an unused font axis was removed). The classic page: 16.6 s, 503 kB |
 | Listen and tap only | No typing, no microphone: only the on-screen answer buttons | Case opened in **6 taps**. Before this check there was no "no payment came" button, so tap-only workers had to choose "don't know"; added |
-| Provider fails mid-conversation | Every `/api` call after the first turn answers "No credits available" | Conversation carries on; status switches to "Browser speech"; next answer buttons shown |
+| Scope question, by tapping | Worker types "settled but returned", then only taps | Asked "was it sent and returned?" first, with yes/no buttons; case opens with "You said the payment was returned" (not "EPFO says"); 5 source links shown |
+| Provider fails mid-conversation | Every `/api` call after the first turn answers "No credits available" | Conversation carries on; status pill changes from "Sarvam live" to "Browser speech"; next answer buttons shown |
 | Microphone refused | `getUserMedia` and speech recognition both say "not allowed" | Worker is told the microphone is blocked and to type; the text box still works |
 | Screen reader's view | Chrome accessibility tree | 23 controls, **0 unnamed**; 0 unlabelled images; 3 live regions for Shesh's replies; 9 headings; page language `hi` |
 
