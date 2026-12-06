@@ -96,24 +96,24 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
 <div class="col"><div class="card" style="height:100%"><div class="tag">India-specific checks</div><p style="margin-top:8px"><b>The causes forms don’t ask about.</b> 15 bank mergers and their retired IFSCs. Names matched across 9 scripts and Indian spelling variants (Lakshmi/Laxmi, Mohd/Mohammad, R. K.) without merging different people.</p>
 <p style="margin-top:10px">Output gate: every number in a translated reply is checked against the verified Hindi. <b>0 of 40</b> changed.</p></div></div></div>
 <div class="src">Breaker and simulation results test Shesh’s policy and design rules, not field accuracy. Method and every failure: docs/BREAKER.md, docs/EVIDENCE.md.</div><div class="foot"><span>Shesh · investor & partner brief · Dec 2026</span><span>4</span></div></section>
-<section class="s"><div class="k">Unit economics (measured)</div><h2>₹1.63 per case. Serving every EPFiGMS grievance filer once would cost about ₹26 lakh a year.</h2>
+<section class="s"><div class="k">Unit economics (measured)</div><h2>₹1.75 per case with a shared speech cache. Serving all 16 lakh EPFiGMS grievance filers once ≈ ₹28 lakh.</h2>
 <div class="row"><div class="col"><table><tr><th>Per completed case, INR</th><th>No cache</th><th>With cache</th></tr>
-<tr><td>Speech-to-text (16 s of voice notes)</td><td>0.13</td><td>0.13</td></tr>
-<tr><td>Voice replies (11.6 voice notes)</td><td>3.05</td><td><b>1.36</b></td></tr>
-<tr><td>Understanding (7 model calls)</td><td>0.06</td><td>0.06</td></tr>
+<tr><td>Speech-to-text (17 s of voice notes)</td><td>0.14</td><td>0.14</td></tr>
+<tr><td>Voice replies (12.2 voice notes)</td><td>3.17</td><td><b>1.47</b></td></tr>
+<tr><td>Understanding (5 model calls)</td><td>0.06</td><td>0.06</td></tr>
 <tr><td>Reading screenshots and passbooks</td><td>0.08</td><td>0.08</td></tr>
-<tr><td><b>Total</b></td><td>3.33</td><td><b>1.63</b></td></tr></table>
-<p style="margin-top:16px;font-size:17px">300 simulated workers, each with a different claim, bank and name, through the full WhatsApp journey. Units metered as Sarvam bills them, priced at Sarvam’s published rates (Dec 2026, excl. GST). Zero credits spent to measure.</p></div>
-<div class="col" style="flex:.8"><ul><li><b>Voice is 90% of cost</b>, and 55% of what Shesh says is a fixed sentence, so a shared speech cache pays for it once.</li>
+<tr><td><b>Total</b></td><td>3.45</td><td><b>1.75</b></td></tr></table>
+<p style="margin-top:16px;font-size:17px">300 simulated workers, each with a different claim, bank and name, through the full WhatsApp journey. Units metered as Sarvam bills them (shared cache simulated in one process), priced at Sarvam’s published rates (Dec 2026, excl. GST). Zero credits spent to measure.</p></div>
+<div class="col" style="flex:.8"><ul><li><b>Voice is 90% of cost</b>, and over half of what Shesh says is a fixed sentence. A speech cache shared across servers pays for each one once; without it, ₹3.45.</li>
 <li><b>WhatsApp replies are free</b> inside Meta’s 24-hour customer-service window, which covers this journey. Day-15 reminders would be paid utility messages.</li>
-<li>16,01,202 grievances × ₹1.63 ≈ <b>₹26 lakh</b>. That is a rounding error for one state labour department.</li></ul></div></div>
+<li>16,01,202 grievances (FY 2024-25) × ₹1.75 ≈ <b>₹28 lakh</b> in AI costs to give every filer a diagnosis, before hosting and staff.</li></ul></div></div>
 <div class="src">Simulation, not live traffic: token counts and voice-note length are estimated. Sarvam-105B is on introductory pricing through end-2026. Script: tools/cost.mjs.</div><div class="foot"><span>Shesh · investor & partner brief · Dec 2026</span><span>5</span></div></section>
 <section class="s"><div class="k">Market</div><h2>PF is the beachhead. The real market is every payment the state says it sent.</h2>
 <div class="row"><div class="col"><div class="tiles" style="grid-template-columns:1fr 1fr">
 <div class="stat"><b>33.5 cr</b><span>EPF member accounts updated for FY 2024-25 (Labour Ministry)</span></div>
 <div class="stat"><b>1,206</b><span>central schemes under Direct Benefit Transfer, 2024-25 (PIB)</span></div>
 <div class="stat"><b>₹6.83 lakh cr</b><span>transferred through DBT in 2024-25 (Finance Minister, as reported)</span></div>
-<div class="stat"><b>14%</b><span>of DBT transactions in a CAG audit sample were rejected (CAG, 2022)</span></div></div></div>
+<div class="stat"><b>181.6 cr</b><span>DBT transactions, Apr–Nov 2024 alone (PIB)</span></div></div></div>
 <div class="col" style="flex:.9"><ul><li>A pension, a PM-KISAN instalment and a scholarship all raise the same question: <b>“marked paid, did it arrive, and if not, why?”</b> The causes repeat too: Aadhaar–bank seeding, name mismatches, closed or merged accounts.</li>
 <li>Shesh’s engines don’t depend on PF. A scheme is added as a <b>pack</b>: its documents, statuses and escalation ladder, each step from a primary source.</li>
 <li>The users are the same people: low-literacy, multilingual, on WhatsApp, and failed by forms.</li></ul></div></div>
@@ -137,7 +137,7 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
 <div class="row"><div class="col"><p><b class="ok">Built and tested</b></p><ul>
 <li>Live web app with live Sarvam speech, understanding, voice and vision, in 11 languages</li>
 <li>WhatsApp channel: consent, deletion, duplicates, signatures, encrypted state (simulator-tested)</li>
-<li>One controller for every channel; 106 tests; the Breaker runs in CI</li>
+<li>WhatsApp and the API run one shared controller, fuzzed with 2,000 random model outputs (0 bad actions); the web app shares its decision policy; 108 tests; the Breaker runs in CI</li>
 <li>Cost per case measured with zero credits spent</li></ul></div>
 <div class="col"><p><b class="warn">Not yet</b></p><ul>
 <li><b>No real users yet.</b> All results are simulations, public complaint text and fictional data.</li>
@@ -151,6 +151,6 @@ th{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--pink
 <tr><td>Months 2–3</td><td>1,000 cases · measured cause-found rate and days to money · native-reviewed phrases in 4 languages</td></tr>
 <tr><td>Months 4–6</td><td>Top 5 PF problems (rejections, KYC, transfers) · CSC assisted mode · opt-in reminders</td></tr>
 <tr><td>Months 6–12</td><td>A second scheme pack (pensions or PM-KISAN), every step from primary sources · missed-call line</td></tr></table></div>
-<div class="col" style="flex:.75"><p><b>What we need</b></p><ul><li>One institutional pilot partner in Telangana</li><li>Introductions to state labour and grievance cells</li><li>Speech and model credits: 10,000 cases ≈ <b>₹16,300</b> at measured cost</li><li>Mentorship on government go-to-market and data protection</li></ul></div></div>
+<div class="col" style="flex:.75"><p><b>What we need</b></p><ul><li>One institutional pilot partner in Telangana</li><li>Introductions to state labour and grievance cells</li><li>Speech and model credits: 10,000 cases ≈ <b>₹17,500</b> at measured cost</li><li>Mentorship on government go-to-market and data protection</li></ul></div></div>
 <div class="foot"><span>shesh-alpha.vercel.app · github.com/Krsnapriya/shesh · Not an official government app</span><span>10</span></div></section>
 </body></html>

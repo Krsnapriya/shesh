@@ -1,7 +1,7 @@
 // Measured cost per case: runs N simulated WhatsApp workers through the full journey with Sarvam mocked
 // (zero credits), meters the units Sarvam bills, and prices them with Sarvam's published rates.
 // Usage: node tools/cost.mjs [workers=200] [--no-cache]
-process.env.SARVAM_MOCK = '1'; process.env.WA_MOCK = '1';
+process.env.SARVAM_MOCK = '1'; process.env.WA_MOCK = '1'; process.env.SHESH_TODAY = '2026-11-13';
 const N = Number(process.argv[2] || 200);
 if (process.argv.includes('--no-cache')) process.env.TTS_CACHE_SIZE = '0';
 const S = await import('../server.mjs');
@@ -29,7 +29,7 @@ for (let i = 0; i < N; i++) {
     ...(rnd(i, 1) < 0.5 ? [voice(from, 'ruko, kal ek payment aaya tha, PF tha ya salary pata nahi'), msg(from, { type: 'image', image: { id: 'sim-image:passbook', caption: 'bank passbook' } }), voice(from, 'haan')]
       : [voice(from, 'koi payment nahi aaya')]),
     voice(from, 'haan bana do'), voice(from, BANKS[i % BANKS.length]), voice(from, a), voice(from, b),
-    ...(rnd(i, 2) < 0.6 ? [voice(from, 'file kar diya, number EPFIGMS/E/2026/00' + (12345 + i))] : []),
+    ...(rnd(i, 2) < 0.6 ? [voice(from, 'file kar diya, number EPFIGMS/E/2026/00' + (12345 + i)), voice(from, 'haan')] : []),
   ];
   for (const m of script) await W.handleMessage(m, services);
   const out = W.outbox.splice(0); messagesOut += out.length; voiceNotes += out.filter(x => x.type === 'audio').length;

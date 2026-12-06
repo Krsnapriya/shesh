@@ -32,15 +32,15 @@ The web demo proved the decisions. This branch turns it into something that can 
 
 `node tools/cost.mjs 300 [--no-cache]`: 300 simulated workers with different claim amounts, dates, banks and names. Each completes the WhatsApp journey (about 12 messages in, 35 out, 11.6 voice notes). Units are metered exactly as Sarvam bills them and priced at Sarvam's published list prices (docs.sarvam.ai/api/pricing, read 6 Dec 2026; excl. GST).
 
-| Per case (INR) | No speech cache | With speech cache |
+| Per case (INR) | No speech cache | With shared speech cache |
 |---|---|---|
-| Speech-to-text (Saaras, ₹0.49/min, 16 s) | 0.13 | 0.13 |
-| Voice replies (Bulbul v4-flash, ₹2/1K chars) | 3.05 | 1.36 |
-| Understanding (Sarvam-105B, ₹10/₹25 per M tokens) | 0.06 | 0.06 |
+| Speech-to-text (Saaras, ₹0.49/min, 17 s) | 0.14 | 0.14 |
+| Voice replies (Bulbul v4-flash, ₹2/1K chars, 12.2 voice notes) | 3.17 | 1.47 |
+| Understanding (Sarvam-105B, ₹10/₹25 per M tokens, 5 calls) | 0.06 | 0.06 |
 | Screenshot + passbook reading (gemma4, ₹35/₹90 per M tokens) | 0.08 | 0.08 |
-| **Total** | **3.33** | **1.63** |
+| **Total** | **3.45** | **1.75** |
 
-- **Voice is 90% of the cost.** 55% of what Shesh says is a fixed sentence ("आपका खाता किस बैंक में है?"), so the cache pays for those once: per instance, plus shared across instances through the store. It caches only Shesh's own sentences, never what a worker said.
+- **Voice is 90% of the cost.** 55% of what Shesh says is a fixed sentence ("आपका खाता किस बैंक में है?"), so a cache pays for those once. The simulation runs in one process, which equals a fully shared cache; in production that needs the Upstash store (per-instance caches alone save less). It caches only Shesh's own sentences, never what a worker said.
 - **WhatsApp:** Meta does not charge for replies inside the 24-hour customer-service window, which covers this whole journey. Proactive reminders (day 15, day 21) would be paid utility templates; we have not built them yet.
 - **Limits:**
   - Token counts in the simulation are estimates (about 3 characters per token, image input not modelled exactly).
@@ -52,6 +52,9 @@ The web demo proved the decisions. This branch turns it into something that can 
 
 - A real WhatsApp number needs the owner's Meta developer account, a token and a verified business. The channel is built and tested in the simulator; no real phone has used it.
 - Voice replies go out as MP3 audio messages. WhatsApp shows a voice-note bubble only for OGG/Opus, and Sarvam's docs disagree on whether Opus output works on REST.
-- The web app still runs its own copy of the turn logic. It uses the same MeaningLock, so the decisions are identical, but it is not yet a thin client over `conversation.js`.
+- The web app still runs its own copy of the turn loop. It calls the same MeaningLock policy, but it is not yet a thin client over `conversation.js`. The controller has its own fuzz test (2,000 random model outputs, 0 bad actions, 99.95% of journeys completed).
+- A real WhatsApp deployment refuses to run without Upstash, `SESSION_KEY` and `PHONE_SALT`: Vercel runs many instances, so memory state would lose conversations.
+- Webhook signature verification has not been tested against Meta's real bytes on Vercel. If the platform has already consumed the body, the request fails loudly rather than skipping the check.
+- Graph API version `v23.0` is a configurable default (`WA_GRAPH_VERSION`), not checked against Meta's current docs.
 - Opt-in reminders need the number stored, encrypted, and an approved Meta utility template.
 - A missed-call/IVR line for feature phones would use the same controller behind a telephony provider.

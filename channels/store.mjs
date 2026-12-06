@@ -3,13 +3,14 @@
 // - Encrypted at rest with AES-256-GCM when SESSION_KEY is set.
 // - Expires after RETENTION_DAYS (default 30); "mera data hatao" deletes it immediately.
 // Backends: Upstash Redis REST (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) or in-memory (single instance, dev/demo only).
-import { createHash, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const SALT = process.env.PHONE_SALT || 'shesh-dev-salt-change-me';
 const RETENTION_DAYS = Number(process.env.RETENTION_DAYS || 30);
 const KEY = process.env.SESSION_KEY ? createHash('sha256').update(process.env.SESSION_KEY).digest() : null;
 export const retentionDays = RETENTION_DAYS;
-export const userKey = phone => 'u:' + createHash('sha256').update(SALT + ':' + String(phone).replace(/\D/g, '')).digest('hex').slice(0, 32);
+// HMAC with a secret key: a 10-digit number space is small, so a plain salted hash could be brute-forced if the salt leaked with the data.
+export const userKey = phone => 'u:' + createHmac('sha256', SALT).update(String(phone).replace(/\D/g, '')).digest('hex').slice(0, 32);
 
 function seal(obj) {
   const txt = JSON.stringify(obj); if (!KEY) return txt;
@@ -36,6 +37,19 @@ function upstashBackend(url, token) {
 }
 const backend = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN ? upstashBackend(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN) : memoryBackend();
 export const storeKind = backend.kind;
+// A real deployment must have shared storage (Vercel runs many instances), encryption and a secret phone key.
+export function productionReady() {
+  const missing = [];
+  if (backend.kind !== 'upstash') missing.push('UPSTASH_REDIS_REST_URL/TOKEN');
+  if (!process.env.SESSION_KEY) missing.push('SESSION_KEY');
+  if (!process.env.PHONE_SALT) missing.push('PHONE_SALT');
+  return { ok: !missing.length, missing };
+}
+// Per-sender daily limit (inbound messages only), so one number can't drain the speech budget.
+export async function overSenderLimit(phone, limit = Number(process.env.WA_SENDER_DAILY || 150)) {
+  const k = 'r:' + userKey(phone) + ':' + new Date().toISOString().slice(0, 10);
+  const n = Number(await backend.get(k) || 0) + 1; await backend.set(k, String(n), 86400); return n > limit;
+}
 
 export async function load(phone) { return open(await backend.get(userKey(phone))); }
 export async function save(phone, obj) { await backend.set(userKey(phone), seal(obj), RETENTION_DAYS * 86400); }

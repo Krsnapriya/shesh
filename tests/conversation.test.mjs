@@ -25,6 +25,8 @@ test('controller: full journey from screenshot to a case with diagnosis (no netw
   assert.match(r.replies.at(-1), /केस SH/);
   assert.equal(r.conv.activeCase.diagnosis.bankName.into, 'Canara Bank');
   r = await say(r, 'file kar diya, number EPFIGMS/E/2026/0012345');
+  assert.ok(!r.conv.activeCase.done?.file, 'filing is read back before it is recorded');
+  r = await say(r, 'haan');
   assert.ok(r.conv.activeCase.done.file); assert.equal(r.conv.activeCase.regNo, 'EPFIGMS/E/2026/0012345');
 });
 
@@ -54,4 +56,14 @@ test('controller: "koi payment nahi aaya" is an answer, and the draft never clai
   r = await say(r, 'haan bana do');
   assert.doesNotMatch(r.conv.session.draft, /भुगतान देखा है/);
   assert.match(r.conv.session.draft, /जमा नहीं दिखी/);
+});
+
+test('controller: a long story mentioning "file" or "madad" is not a case command', async () => {
+  let r = startDocument(newConversation({ today: '2026-11-13' }), DOC);
+  r = await say(r, 'haan', 'paise nahi aaye', 'haan', 'koi payment nahi aaya', 'haan bana do', 'pata nahi', 'pata nahi');
+  assert.ok(r.conv.activeCase);
+  r = await say(r, 'maine pichle saal ek file di thi office mein aur unhone kaha tha ki madad karenge par kuch nahi hua mere bhai ne bhi try kiya');
+  assert.ok(!r.conv.pendingCaseAction && !r.conv.activeCase.done?.file);
+  assert.equal(r.conv.activeCase.diary?.length, 1, 'still noted in the diary');
+  assert.ok(!r.effects.some(e => e.type === 'share'));
 });

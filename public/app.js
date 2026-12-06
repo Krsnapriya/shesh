@@ -392,9 +392,11 @@ function finishDiag(line){
 }
 function caseCommand(text){
   const t=text.toLowerCase();
-  if(/utr|यूटीआर|यू टी आर/.test(t)){const m=text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/);if(!m){say('UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या नीचे लिखिए।');return true;}
+  // Case-changing commands are short: a long story mentioning "file" or "madad" is not a command.
+  const shortCmd=text.trim().split(/\s+/).length<=12;
+  if(shortCmd&&/utr|यूटीआर|यू टी आर/.test(t)){const m=text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/);if(!m){say('UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या नीचे लिखिए।');return true;}
     activeCase=store.save(addUtr(activeCase,m[0],todayISO()));renderCase();say('UTR दर्ज कर लिया। अब बैंक से पूछिए कि यह पैसा किस खाते में गया। यह कदम केस में जोड़ दिया है।');return true;}
-  if(/(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t)&&/(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)){
+  if(shortCmd&&/(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t)&&/(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)){
     const m=text.match(/[A-Za-z0-9][A-Za-z0-9\/-]{5,}/g);const reg=m?m.find(x=>/\d/.test(x)):null;
     activeCase=store.save(markFiled(activeCase,reg||'',todayISO()));renderCase();const n=activeCase.ladder.find(r=>r.id==='remind');
     say(`बहुत बढ़िया, दर्ज कर लिया${reg?`, नंबर ${reg}`:''}। अगर ${n?.due?spokenDate(n.due):'15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए। कैलेंडर में याद दिलाने के लिए Add reminders दबाइए।`);return true;}
@@ -406,7 +408,7 @@ function caseCommand(text){
     activeCase=store.save(addDiary(activeCase,{who,said:text,date:todayISO()}));renderCase();
     say('लिख लिया, आज की तारीख के साथ। यह RTI और आगे की शिकायत में सबूत की तरह जाएगा।');return true;}
   if(/(hr|एचआर|company|कंपनी)/.test(t)&&/(message|मैसेज|संदेश|likho|लिखो|bhejo|भेजो)/.test(t)){showHr('hi');say('HR के लिए संदेश नीचे तैयार है, हिंदी और अंग्रेज़ी में।');return true;}
-  if(/(helper|madad|मदद|share|शेयर)/.test(t)){shareCase();return true;}
+  if(shortCmd&&/(helper|madadgar|मददगार|share|शेयर)/.test(t)){shareCase();return true;}
   return false;
 }
 function renderDiag({bankText,merged,ifsc,name,a,b}){

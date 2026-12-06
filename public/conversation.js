@@ -2,7 +2,7 @@
  * Pure apart from the injected `understand` call. It never speaks, renders or stores anything itself:
  * it returns the Hindi replies to say and the effects a channel should show. Channels own audio, UI and storage.
  */
-import { newSession, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, lockIntent, PHASES } from './meaninglock.js';
+import { newSession, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, lockIntent, PHASES, PHASE_KINDS, COMMAND_KINDS } from './meaninglock.js';
 import { reconcile, reconcileLedger } from './reconcile.js';
 import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addDiary, syncCase } from './casefile.js';
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
@@ -15,7 +15,7 @@ const emptyDiag = returned => ({ step: null, bank: null, bankText: '', nameA: ''
 
 export function newConversation({ today = new Date().toISOString().slice(0, 10), lang = 'auto' } = {}) {
   // Real channels resolve "kal" / "parson" against today, not the web demo's fixed fictional date.
-  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, passbookResult: null,
+  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, pendingCaseAction: null, passbookResult: null,
     replyLang: lang === 'auto' ? 'hi-IN' : lang, langMode: lang, helper: false, today };
 }
 
@@ -119,11 +119,22 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
     }
     return say(o, `ठीक है। ${c.session.lastReply || ''}`);
   }
+  if (c.pendingCaseAction) {
+    const pa = c.pendingCaseAction; c.pendingCaseAction = null; const k = classifyUtterance(text, PHASES.CONSENT).kind;
+    if (k === 'yes' && c.activeCase) {
+      if (pa.type === 'filed') { saveCase(o, markFiled(c.activeCase, pa.reg || '', c.today)); const n = c.activeCase.ladder.find(r => r.id === 'remind');
+        fx(o, { type: 'reminders' }); return say(o, `दर्ज कर लिया${pa.reg ? `, नंबर ${pa.reg}` : ''}। अगर ${n?.due ? spokenDate(n.due) : '15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए।`); }
+      if (pa.type === 'utr') { saveCase(o, addUtr(c.activeCase, pa.utr, c.today)); return say(o, 'UTR दर्ज कर लिया। अब बैंक से पूछिए कि यह पैसा किस खाते में गया। यह कदम केस में जोड़ दिया है।'); }
+    }
+    if (k === 'no') return say(o, 'ठीक है, कुछ दर्ज नहीं किया।');
+  }
   if (c.diag.step) return handleDiag(o, text);
   if (c.activeCase && caseCommand(o, text)) return o;
   if (c.session.phase === PHASES.WELCOME) c.session = startVoiceOnly(c.session).state;
   let llm = null;
   if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, language: lang }); } catch { llm = null; } }
+  // Defence in depth: whatever model sits behind `understand`, a kind that isn't allowed in this phase abstains.
+  if (llm && ![...(PHASE_KINDS[c.session.phase] || PHASE_KINDS.problem), ...COMMAND_KINDS].includes(llm.kind)) llm = { ...llm, kind: 'unrecognized' };
   const { intent, reader } = lockIntent(c.session, text, llm);
   fx(o, { type: 'reading', reader, gloss: llm?.gloss || '' });
   const eff = intent.kind === 'confirm_reading' ? intent.proposed : intent;
@@ -196,14 +207,17 @@ function finishDiag(o, line) {
 
 function caseCommand(o, text) {
   const c = o.conv; const t = text.toLowerCase();
-  if (/utr|यूटीआर|यू टी आर/.test(t)) {
+  // Case-changing commands are short. A long story that mentions "file" or "madad" is a story, not a command (same rule as MeaningLock).
+  // (A long "14470 ne bola ki …" is still saved to the diary: that only records what the worker said.)
+  const shortCmd = text.trim().split(/\s+/).length <= 12;
+  // Recording a filing or a UTR changes the case and its deadlines, so Shesh reads it back first.
+  if (shortCmd && /utr|यूटीआर|यू टी आर/.test(t)) {
     const m = text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/); if (!m) { say(o, 'UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या लिखकर भेजिए।'); return true; }
-    saveCase(o, addUtr(c.activeCase, m[0], c.today)); say(o, 'UTR दर्ज कर लिया। अब बैंक से पूछिए कि यह पैसा किस खाते में गया। यह कदम केस में जोड़ दिया है।'); return true;
+    c.pendingCaseAction = { type: 'utr', utr: m[0] }; say(o, `UTR ${m[0].split('').join(' ')} दर्ज करूँ? हाँ या नहीं।`); return true;
   }
-  if (/(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t) && /(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)) {
+  if (shortCmd && /(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t) && /(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)) {
     const m = text.match(/[A-Za-z0-9][A-Za-z0-9\/-]{5,}/g); const reg = m ? m.find(x => /\d/.test(x)) : null;
-    saveCase(o, markFiled(c.activeCase, reg || '', c.today)); const n = c.activeCase.ladder.find(r => r.id === 'remind');
-    say(o, `बहुत बढ़िया, दर्ज कर लिया${reg ? `, नंबर ${reg}` : ''}। अगर ${n?.due ? spokenDate(n.due) : '15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए।`); fx(o, { type: 'reminders' }); return true;
+    c.pendingCaseAction = { type: 'filed', reg }; say(o, `आपने शिकायत भेज दी${reg ? `, नंबर ${reg}` : ''}, यह दर्ज करूँ? हाँ या नहीं।`); return true;
   }
   if (/rti|आरटीआई|आर टी आई/.test(t)) { fx(o, { type: 'rti' }); say(o, 'RTI का मसौदा तैयार है। इसमें भुगतान की तारीख, IFSC, UTR और पैसा लौटा या नहीं, यह सब माँगा गया है।'); return true; }
   if (/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक)/.test(t)) { const n = nextStep(c.activeCase); say(o, n ? `अगला कदम: ${n.hi}` : 'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।'); fx(o, { type: 'next', step: n }); return true; }
@@ -212,6 +226,6 @@ function caseCommand(o, text) {
     saveCase(o, addDiary(c.activeCase, { who, said: text, date: c.today })); say(o, 'लिख लिया, आज की तारीख के साथ। यह RTI और आगे की शिकायत में सबूत की तरह जाएगा।'); return true;
   }
   if (/(hr|एचआर|company|कंपनी)/.test(t) && /(message|मैसेज|संदेश|likho|लिखो|bhejo|भेजो)/.test(t)) { fx(o, { type: 'hr' }); say(o, 'HR के लिए संदेश तैयार है, हिंदी और अंग्रेज़ी में।'); return true; }
-  if (/(helper|madad|मदद|share|शेयर)/.test(t)) { fx(o, { type: 'share' }); return true; }
+  if (shortCmd && /^(share|शेयर)\b|\b(helper|madadgar|मददगार)\b.*(bhejo|भेजो|link|लिंक)|(link|लिंक)\s*(bhejo|भेजो|do|दो)/i.test(t)) { fx(o, { type: 'share' }); say(o, 'मदद करने वाले के लिए लिंक भेज रही हूँ। इसमें आपका नाम और पूरा UTR नहीं है।'); return true; }
   return false;
 }

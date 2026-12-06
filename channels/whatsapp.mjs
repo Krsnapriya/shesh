@@ -15,6 +15,8 @@ import * as store from './store.mjs';
 const GRAPH = `https://graph.facebook.com/${process.env.WA_GRAPH_VERSION || 'v23.0'}`;
 const MOCK = process.env.WA_MOCK === '1' || !process.env.WA_TOKEN;
 const ORIGIN = process.env.PUBLIC_ORIGIN || 'https://shesh-alpha.vercel.app';
+// The simulator's fictional passbooks are dated November 2026; real traffic always uses today.
+const today = () => (MOCK && process.env.SHESH_TODAY) || new Date().toISOString().slice(0, 10);
 export const outbox = [];   // simulator only
 
 // ---------- Meta Graph client (or the simulator) ----------
@@ -62,6 +64,7 @@ const STOP = /^(stop|बंद करो|band karo)$/i;
 export async function handleMessage(msg, services) {
   const from = msg.from;
   if (await store.seenBefore(msg.id)) return;
+  if (await store.overSenderLimit(from)) return;   // silently: replying would cost more
   let rec = await store.load(from);
   const typed = msg.type === 'text' ? msg.text?.body || '' : msg.type === 'interactive' ? (msg.interactive?.button_reply?.id || '') : msg.type === 'button' ? msg.button?.payload || '' : '';
 
@@ -71,13 +74,13 @@ export async function handleMessage(msg, services) {
     if (typed === 'consent_no' || (rec?.asked && typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'no')) { await store.forget(from); return sendText(from, 'ठीक है। आपका कुछ भी नहीं रखा गया। जब चाहें "नमस्ते" भेजकर शुरू कर सकते हैं।'); }
     const yes = typed === 'consent_yes' || (typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'yes' && rec?.asked);
     if (!yes) { await store.save(from, { asked: true }); return sendButtons(from, CONSENT, [['consent_yes', 'हाँ, शुरू करें'], ['consent_no', 'नहीं']]); }
-    rec = { consentAt: new Date().toISOString().slice(0, 10), conv: newConversation() };
+    rec = { consentAt: new Date().toISOString().slice(0, 10), conv: newConversation({ today: today() }) };
     await store.save(from, rec);
     return reply(from, rec, { replies: ['धन्यवाद। अपने PF क्लेम का स्क्रीनशॉट भेजिए, या बोलकर बताइए कि क्या हुआ। आवाज़ वाला संदेश भेजने के लिए माइक दबाकर बोलिए।'], effects: [] }, services);
   }
   if (STOP.test(typed.trim())) return sendText(from, 'ठीक है, रुक गई। जब चाहें फिर से संदेश भेजिए। डेटा मिटाना हो तो "मेरा डेटा हटाओ" लिखिए।');
 
-  const conv = { ...rec.conv, today: new Date().toISOString().slice(0, 10) };
+  const conv = { ...rec.conv, today: today() };
   let o;
   try {
     if (msg.type === 'audio') {
@@ -170,4 +173,5 @@ export async function handleWebhook(payload, services) {
     await handleMessage(msg, services);
   }
 }
-export const whatsappInfo = () => ({ mock: MOCK, store: store.storeKind, retentionDays: store.retentionDays, encrypted: !!process.env.SESSION_KEY });
+export const whatsappInfo = () => ({ mock: MOCK, store: store.storeKind, retentionDays: store.retentionDays, encrypted: !!process.env.SESSION_KEY, ready: MOCK ? true : store.productionReady().ok });
+export const readiness = () => store.productionReady();

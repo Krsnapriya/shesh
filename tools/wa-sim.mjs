@@ -1,5 +1,6 @@
 // WhatsApp simulator: sends Meta-shaped webhook payloads to a running Shesh server (SARVAM_MOCK=1, WA_MOCK=1)
 // and prints what Shesh sent back. Usage: node tools/wa-sim.mjs [baseUrl] [--quiet]
+// Start the server with SHESH_TODAY=2026-11-13 so "kal" lands on the fictional passbook's dates.
 const BASE = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'http://localhost:3111';
 const quiet = process.argv.includes('--quiet');
 const FROM = '919800000001';   // fictional
@@ -32,6 +33,7 @@ export const JOURNEY = [
   ['🎙 Ramesh Kumar Yadav', voice('Ramesh Kumar Yadav')],
   ['🎙 R. K. Yadav', voice('R. K. Yadav')],
   ['🎙 file kar diya, number EPFIGMS/E/2026/0012345', voice('file kar diya, number EPFIGMS/E/2026/0012345')],
+  ['🎙 haan', voice('haan')],
   ['"mera data hatao"', text('mera data hatao')],
 ];
 if (import.meta.url === `file://${process.argv[1]}`) {

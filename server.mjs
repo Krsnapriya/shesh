@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+// Allowed model kinds per phase live with the policy (public/meaninglock.js), so every channel enforces the same list.
+import { PHASE_KINDS, COMMAND_KINDS } from './public/meaninglock.js';
 
 // Optional .env loader (no dependency). Real environment variables win.
 try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8')).split(/\r?\n/)){const m=line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'');}}catch{}
@@ -128,20 +130,6 @@ phase=consent "haan bana do" → kind yes.
 phase=amount "bas saat hazaar" → kind amount, amount 7000.
 phase=review "isko angrezi mein kar do" → kind english. "chhota karo" → kind short.
 Return only JSON matching the schema.`;
-const COMMAND_KINDS=['english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','draft_request'];
-const PHASE_KINDS={
-  welcome:['nonreceipt','payment_observed','unrecognized'],
-  evidence:['yes','no','edit','unrecognized'],
-  evidence_edit:['amount','yes','no','unrecognized'],
-  problem:['nonreceipt','payment_observed','yes','no','unrecognized'],
-  problem_confirm:['yes','no','payment_observed','correct_nonreceipt','correct_origin','unknown','unrecognized'],
-  source:['pf','salary','unknown','no','payment_observed','correct_nonreceipt','unrecognized'],
-  amount:['amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
-  full_confirm:['yes','no','amount','unknown','unrecognized'],
-  consent:['yes','no','correct_origin','correct_nonreceipt','unrecognized'],
-  review:['no','correct_origin','correct_nonreceipt','unrecognized'],
-  summary:['correct_origin','correct_nonreceipt','unrecognized'],
-};
 async function understand(body){
   const utter=String(body.utterance||'').slice(0,800);
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
@@ -235,7 +223,10 @@ export { understand, readDocument, readStatement, readEpfo, LANGS };
 
 
 // Raw bytes for webhook signatures: read the stream when the platform hasn't consumed it yet.
-function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)return new Promise((ok,bad)=>{const c=[];let n=0;req.on('data',d=>{n+=d.length;if(n>max){bad(Object.assign(new Error('too large'),{status:413}));req.destroy();}else c.push(d);});req.on('end',()=>ok(Buffer.concat(c)));req.on('error',bad);}); return readBody(req,max); }
+function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)return new Promise((ok,bad)=>{const c=[];let n=0;req.on('data',d=>{n+=d.length;if(n>max){bad(Object.assign(new Error('too large'),{status:413}));req.destroy();}else c.push(d);});req.on('end',()=>ok(Buffer.concat(c)));req.on('error',bad);});
+  // Re-serialised JSON never matches Meta's bytes: fail loudly rather than 401 every real webhook.
+  if(Buffer.isBuffer(req.body))return Promise.resolve(req.body);
+  return Promise.reject(Object.assign(new Error('Raw request body unavailable for signature check'),{status:500})); }
 let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mjs'));
 const conversation=()=>import('./public/conversation.js');
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(...a)=>speakText(...a), translateText:(...a)=>translateText(...a),
@@ -250,10 +241,10 @@ export async function handler(req,res){
     if(url.pathname==='/api/whatsapp'){
       const W=await channel();
       if(W.whatsappInfo().mock&&!MOCK&&process.env.WA_SIM_ENABLED!=='1')return json(res,404,{error:'WhatsApp channel not configured'});
-      if(req.method==='POST'&&(!allow(ip,3)||!withinDailyBudget(ip,3)))return json(res,200,{ok:true,dropped:'rate'});
+      if(!W.whatsappInfo().mock&&!W.readiness().ok){console.error('whatsapp: not production-ready, missing',W.readiness().missing.join(', '));return json(res,503,{error:'WhatsApp channel misconfigured'});}
       if(req.method==='GET'){const ch=W.verifyWebhook(url);if(ch==null)return json(res,403,{error:'verification failed'});res.writeHead(200,{'Content-Type':'text/plain'});return res.end(String(ch));}
       if(req.method==='POST'){
-        const raw=await readRaw(req,1024*1024);
+        const raw=W.whatsappInfo().mock?await readBody(req,1024*1024):await readRaw(req,1024*1024);
         if(!W.signatureOk(raw,req.headers['x-hub-signature-256']))return json(res,401,{error:'bad signature'});
         let payload;try{payload=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{error:'invalid JSON'});}
         try{await W.handleWebhook(payload,services);}catch(e){console.error('whatsapp',e?.message);}   // always 200, or Meta retries the whole batch

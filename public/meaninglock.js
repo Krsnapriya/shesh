@@ -255,6 +255,8 @@ export function stepSession(state,raw,opts={}){
  if(s.phase===PHASES.EVIDENCE){
    if(intent.kind==='yes'){s.documentConfirmed=true;s.phase=PHASES.PROBLEM;return reply('ठीक है। अब अपने PF क्लेम की परेशानी बताइए।','ASK_PROBLEM','DOCUMENT_CONFIRMED');}
    if(intent.kind==='no'||intent.kind==='edit'){s.phase=PHASES.EVIDENCE_EDIT;return reply('कौन सा विवरण गलत है? रकम या तारीख? नीचे फ़ील्ड भी बदल सकते हैं।','EDIT_EVIDENCE','USER_REJECTED_EXTRACTION');}
+   // Bounded: after two unclear answers, move on without treating the screenshot as confirmed (rule 9).
+   if(attempts(s,'evidence')>=3){s.phase=PHASES.PROBLEM;return reply('ठीक है, स्क्रीनशॉट की जानकारी को अभी पक्का नहीं मान रही। अब अपने PF क्लेम की परेशानी बताइए।','ASK_PROBLEM','BOUNDED_FALLBACK');}
    return reply('स्क्रीन के विवरण सही हैं? हाँ या बदलें कहिए।','CONFIRM_DOCUMENT','CRITICAL_FIELDS_NEED_CONFIRMATION');
  }
  if(s.phase===PHASES.EVIDENCE_EDIT)return reply('नीचे स्क्रीनशॉट के विवरण बदलें, फिर पुष्टि करें।','EDIT_EVIDENCE','MANUAL_EDIT_REQUIRED');
@@ -353,6 +355,21 @@ export function explainState(state){
 function dayBefore(iso){const d=new Date(`${iso}T00:00:00Z`);if(Number.isNaN(d.getTime()))return 'unknown';d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10);}
 
 // Every intent the gate understands. A language model may only propose one of these.
+// What the listening model may return in each phase. Anything else is treated as 'unrecognized' (it abstains).
+export const COMMAND_KINDS=['english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','draft_request'];
+export const PHASE_KINDS={
+  welcome:['nonreceipt','payment_observed','unrecognized'],
+  evidence:['yes','no','edit','unrecognized'],
+  evidence_edit:['amount','yes','no','unrecognized'],
+  problem:['nonreceipt','payment_observed','yes','no','unrecognized'],
+  problem_confirm:['yes','no','payment_observed','correct_nonreceipt','correct_origin','unknown','unrecognized'],
+  source:['pf','salary','unknown','no','payment_observed','correct_nonreceipt','unrecognized'],
+  amount:['amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
+  full_confirm:['yes','no','amount','unknown','unrecognized'],
+  consent:['yes','no','correct_origin','correct_nonreceipt','unrecognized'],
+  review:['no','correct_origin','correct_nonreceipt','unrecognized'],
+  summary:['correct_origin','correct_nonreceipt','unrecognized'],
+};
 export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','unrecognized']);
 const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft']);
 const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);

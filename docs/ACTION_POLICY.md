@@ -25,6 +25,7 @@
 9. **Bounded attempts.** Two unclear answers keep the value UNKNOWN rather than looping or guessing.
 
 10. **Channels that keep state say so, and the worker can erase it.** The web app keeps the case on the phone. WhatsApp has no phone storage, so the server keeps the conversation: keyed by a salted hash of the number (the number itself is not stored), encrypted at rest (AES-256-GCM), deleted automatically after 30 days, and immediately on "मेरा डेटा हटाओ". Nothing, not even a voice note, is sent to Sarvam before the worker taps "हाँ, शुरू करें" on a consent message that says all of this.
-11. **One decision path for every channel.** Web, WhatsApp and any future phone line call the same controller (`public/conversation.js`), so these rules and the Breaker's results apply to all of them.
+11. **One decision policy for every channel.** WhatsApp and `/api/turn` run the shared controller (`public/conversation.js`), and so will a phone line. It is fuzzed with random model outputs in `tests/controller-fuzz.test.mjs`. The web app still has its own copy of the turn loop but calls the same MeaningLock policy the Breaker tests; moving it onto the controller is next.
+12. **Case-changing commands are short and read back.** "file kar diya, number …" and "UTR …" are recorded only after a "haan", and only from short utterances. A long story that mentions "file" or "madad" is a story.
 
 Tested by `tools/breaker.mjs` ([results](BREAKER.md)) and the unit tests (`npm test`).
