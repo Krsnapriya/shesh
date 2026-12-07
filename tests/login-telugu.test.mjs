@@ -132,3 +132,28 @@ test('Telugu worker: login help ("OTP రావడం లేదు")', async () 
   const { last } = await say(['ఓటీపీ రావడం లేదు']);
   assert.match(last.reply, /आधार सेवा केंद्र/); assert.ok(kinds(last).includes('sheet:login'));
 });
+
+// ---------- review fixes (7 Dec) ----------
+test('Telugu worker: skipping or not knowing a name never invents a name mismatch', async () => {
+  let r = await say(['నా పీఎఫ్ క్లెయిమ్ సెటిల్ అయింది కానీ డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఎస్బీఐ', 'వదిలేయండి']);
+  assert.equal(r.c.diag.step, null); assert.ok(!r.c.diag.nameA);
+  assert.ok(!buildLadder(r.c.activeCase).some(x => x.id === 'kyc-name'));
+  r = await say(['నా పీఎఫ్ క్లెయిమ్ సెటిల్ అయింది కానీ డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఎస్బీఐ', 'రమేష్ కుమార్ యాదవ్', 'తెలియదు']);
+  assert.equal(r.c.diag.step, null); assert.ok(!buildLadder(r.c.activeCase).some(x => x.id === 'kyc-name'));
+  assert.doesNotMatch(r.last.reply, /नाम अलग हैं/);
+});
+test('redaction: a spoken password is hidden ("at the rate"), a question about the password is not', () => {
+  for (const t of ['mera password ramesh at the rate 1973 hai', 'password Ramesh 1973', 'mera password hai abc@1973']) assert.equal(C.sanitize(t).hit, true, t);
+  for (const t of ['password bhool gaya', 'password reset karna hai', 'पासवर्ड भूल गया', 'password nahi yaad']) assert.equal(C.sanitize(t).hit, false, t);
+});
+test('bank step: "khata aadhaar/mobile ke saath link hai" is not a joint account', async () => {
+  for (const t of ['SBI, khata aadhaar ke saath link hai', 'SBI, account mobile ke saath juda hai', 'SBI, joint account wife ke saath']) {
+    const r = await say([...TO_BANK, t]); assert.equal(r.c.diag.account ?? null, null, t); assert.doesNotMatch(r.last.reply, /जॉइंट/, t);
+  }
+});
+test('a case command that mentions a new number stays a case command', async () => {
+  const { c } = await say([...TO_BANK, 'skip', 'skip']);
+  const o = await C.turn(c, 'naya number mila EPFHO/E/2026/0001234');
+  assert.ok(!o.effects.some(e => e.type === 'sheet' && e.kind === 'login'));
+  assert.doesNotMatch(o.replies.join(' '), /आधार सेवा केंद्र/);
+});

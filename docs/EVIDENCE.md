@@ -154,7 +154,7 @@ Run with `node tools/field-check.mjs` (no dependencies). Results on 6 Dec 2026:
 
 | Condition | What was simulated | Result |
 |---|---|---|
-| Cheap phone, bad network | 360 px screen, CPU 4× slower, DevTools "Slow 3G" (2 s latency, 50 kB/s), empty cache | Usable after **29.5 s**, 1.29 MB (was 42 s and 1.93 MB before an unused font axis was removed). The classic page: 16.6 s, 503 kB |
+| Cheap phone, bad network | 360 px screen, CPU 4× slower, DevTools "Slow 3G" (2 s latency, 50 kB/s), empty cache | Usable after **29.5 s**, 1.29 MB (was 42 s and 1.93 MB before an unused font axis was removed). The classic page: 16.6 s, 503 kB; **18.6 s, 530 kB on 7 Dec** after it gained the helper sheets, login help and the shared redactor (19.7 s, 594 kB in a first version that loaded the whole engine) |
 | Listen and tap only | No typing, no microphone: only the on-screen answer buttons | Case opened in **6 taps**. Before this check there was no "no payment came" button, so tap-only workers had to choose "don't know"; added |
 | Scope question, by tapping | Worker types "settled but returned", then only taps | Asked "was it sent and returned?" first, with yes/no buttons; case opens with "You said the payment was returned" (not "EPFO says"); 5 source links shown |
 | Provider fails mid-conversation | Every `/api` call after the first turn answers "No credits available" | Conversation carries on; status pill changes from "Sarvam live" to "Browser speech"; next answer buttons shown |

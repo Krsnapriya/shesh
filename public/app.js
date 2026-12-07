@@ -5,7 +5,7 @@ import {READBACK_PHRASES} from './readback-i18n.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, sharedFields, syncCase, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
-import {sanitize} from './conversation.js';
+import {sanitize} from './redact.js';
 import {loginHelp, loginSheet, HELPER_WHERE, enominationSheet, deathClaimSheet, sheetText} from './helpsheet.js';
 import {classifyScope, SCOPE_TEXT} from './scope.js';
 

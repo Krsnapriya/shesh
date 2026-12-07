@@ -40,7 +40,7 @@ export const SAFETY = [
 // Spoken answers are short; the sheet carries the steps. All by voice, at any point, from short utterances only.
 export const LOGIN = [
   { id: 'otp', q: 'Q30–32, Q34',
-    rx: /otp\s*(?:nahi|nahin|nhi|na)\s*(?:aa|aata|aati|aaya|aayi|raha|rahi|mil)|otp\s*नहीं|ओटीपी\s*नहीं|otp\s*(?:not|isn.?t|doesn.?t)\s*(?:com|receiv|arriv)|not\s*(?:getting|receiving)\s*(?:the\s*)?otp|mobile\s*(?:number\s*)?(?:badal|change|kho|lost|band)|(?:naya|new)\s*(?:mobile|number|sim)|purana\s*(?:mobile|number|sim)|sim\s*(?:band|kho|lost)|मोबाइल\s*(?:नंबर\s*)?(?:बदल|खो|बंद)|नया\s*(?:नंबर|मोबाइल)|mobile.{0,20}(?:aadhaa?r|आधार).{0,15}(?:link|जुड़|seed).{0,10}(?:nahi|नहीं|not)|ఓటీపీ\s*(?:రావడం\s*లేదు|రాలేదు|రావట్లేదు)|ఓటిపి\s*(?:రావడం\s*లేదు|రాలేదు)|(?:నంబర్|మొబైల్)\s*(?:నంబర్\s*)?మారింది/i,
+    rx: /otp\s*(?:nahi|nahin|nhi|na)\s*(?:aa|aata|aati|aaya|aayi|raha|rahi|mil)|otp\s*नहीं|ओटीपी\s*नहीं|otp\s*(?:not|isn.?t|doesn.?t)\s*(?:com|receiv|arriv)|not\s*(?:getting|receiving)\s*(?:the\s*)?otp|mobile\s*(?:number\s*)?(?:badal|change|kho|lost|band)|(?:naya|new)\s*(?:mobile|sim)|purana\s*(?:mobile|sim)|sim\s*(?:band|kho|lost)|मोबाइल\s*(?:नंबर\s*)?(?:बदल|खो|बंद)|नया\s*(?:मोबाइल|सिम)|mobile.{0,20}(?:aadhaa?r|आधार).{0,15}(?:link|जुड़|seed).{0,10}(?:nahi|नहीं|not)|ఓటీపీ\s*(?:రావడం\s*లేదు|రాలేదు|రావట్లేదు)|ఓటిపి\s*(?:రావడం\s*లేదు|రాలేదు)|(?:నంబర్|మొబైల్)\s*(?:నంబర్\s*)?మారింది/i,
     hi: 'OTP सिर्फ़ उसी मोबाइल पर आता है जो आपके आधार से जुड़ा है; उसके बिना ऑनलाइन क्लेम नहीं हो सकता। मोबाइल आधार से नहीं जुड़ा, तो पहले आधार सेवा केंद्र जाइए। नंबर बदल गया है, तो पोर्टल पर “Forgot Password” में दूसरे मोबाइल का विकल्प चुनिए: नाम, जन्मतिथि, लिंग और आधार या PAN मिलने पर OTP नए नंबर पर आता है। नया नंबर मुझे मत बताइए।',
     en: ['The claim OTP goes only to the mobile linked with the worker’s Aadhaar; with no linked mobile, no online claim is possible (Q31).', 'Mobile not linked with Aadhaar: go to an Aadhaar Service Centre first (Q32, uidai.gov.in).', 'Registered mobile changed and can log in: Member Profile → change mobile (Q30).', 'Registered mobile changed and cannot log in: “Forgot Password” → UAN and captcha → choose the other mobile → name, date of birth and gender → Aadhaar or PAN → OTP to the new mobile → set a new password (Q34).'] },
   { id: 'uan', q: 'Q3, Q5',
@@ -72,6 +72,7 @@ export const LOGIN = [
 /** The login problem in a short utterance, or null. A long story that mentions OTP or password is a story, not a request. */
 export function loginHelp(text) {
   const t = String(text || '').trim(); if (!t || t.split(/\s+/).length > 12) return null;
+  if (/file\s*kar|फ़ाइल|फाइल|\butr\b|यूटीआर|registration|रजिस्ट्रेशन|epf\w*\/|grievance|शिकायत\s*दर्ज/i.test(t)) return null;   // case commands stay case commands
   return LOGIN.find(x => x.rx.test(t) && (!x.need || x.need.test(t))) || null;
 }
 const PREFLIGHT = { id: 'login', title: 'Before you start: can the worker log in?', where: 'UAN member portal (or the UMANG app)', url: MEMBER_PORTAL,

@@ -8,21 +8,25 @@ import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addD
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
 import { spokenDate } from './fixture.js';
 import { classifyScope, SCOPE_TEXT, OUT_OF_SCOPE, mentionsNominee } from './scope.js';
+import { sanitize } from './redact.js';
 import { parseNominees, equalShares, parseShares, nomineeNotes, caseSheet, loginHelp, HELPER_WHERE } from './helpsheet.js';
 
 export const LANG_NAMES = { 'hi-IN': 'हिंदी', 'en-IN': 'English', 'te-IN': 'తెలుగు', 'ta-IN': 'தமிழ்', 'bn-IN': 'বাংলা', 'mr-IN': 'मराठी', 'kn-IN': 'ಕನ್ನಡ', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
 // What the worker said about the account itself (EPFO booklet Q16). A joint account with a parent or sibling, or a
 // Jan Dhan / zero-balance / basic account that may carry a deposit limit. Spouse-joint accounts are fine.
-const ACCT_JOINT = /joint|जॉइंट|ज्वाइंट|साझा|జాయింట్|(?:saath|sath|के\s*साथ)\s*(?:mein|me|में)?\s*(?:khata|account|खाता)|(?:khata|account|खाता)\s*(?:\S+\s*){0,3}(?:ke\s*saath|के\s*साथ)/i;
+const ACCT_JOINT = /joint|जॉइंट|ज्वाइंट|साझा|జాయింట్/i;
+const ACCT_REL = '(?:papa|pita|father|maa|mother|mummy|bhai|brother|beh?en|bahan|sister|beta|son|beti|daughter|पापा|पिता|माँ|मां|भाई|बहन|बेटा|बेटी|నాన్న|అమ్మ|అన్న|తమ్ముడు|అక్క|చెల్లి)';
+// "khata papa ke saath hai": a relation right next to "ke saath". "khata aadhaar ke saath link hai" is not a joint account.
+const ACCT_WITH_REL = new RegExp(`${ACCT_REL}\\s*(?:ji\\s*)?(?:ke|के|का)\\s*(?:saath|sath|साथ|naam|नाम)|(?:saath|साथ)\\s*(?:mein|me|में)?\\s*${ACCT_REL}|${ACCT_REL}\\s*(?:తో|తోటి)`, 'i');
 const ACCT_SPOUSE = /wife|patni|पत्नी|biwi|husband|\bpati\b|पति|gharwal|భార్య|భర్త/i;
 const ACCT_CAP = /jan\s*dhan|जन\s*धन|zero\s*balance|ज़ीरो\s*बैलेंस|जीरो\s*बैलेंस|basic\s*(?:savings|account|khata)|\bbsbd\b|chhota\s*khata|छोटा\s*खाता|small\s*account|జన్\s*ధన్|జీరో\s*బ్యాలెన్స్/i;
 export function accountCue(text) {
   const t = String(text || '');
   if (ACCT_CAP.test(t)) return 'capped';
-  if (ACCT_JOINT.test(t) && !ACCT_SPOUSE.test(t)) return 'joint_other';
+  if ((ACCT_JOINT.test(t) || ACCT_WITH_REL.test(t)) && !ACCT_SPOUSE.test(t)) return 'joint_other';
   return null;
 }
-const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
+const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में|వద్దు|తర్వాత)$|వదిలేయ|తెలియదు|తెలీదు|గుర్తు\s*లేదు|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
 const cleanName = t => String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i, '').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i, '').replace(/[।.]$/, '').trim();
 // Where the conversation was before a side question (nominee): the pending bank/name check, or Shesh's last question.
 const DIAG_ASK = { bank: 'अब बताइए, आपका खाता किस बैंक में है?', name_bank: 'बैंक पासबुक पर आपका नाम कैसे लिखा है?', name_epfo: 'EPFO में आपका नाम कैसे लिखा है?' };
@@ -45,20 +49,7 @@ export function newConversation({ today = new Date().toISOString().slice(0, 10),
 }
 
 // OTPs, passwords and long account numbers never travel further than this function.
-export function sanitize(raw) {
-  let s = String(raw || ''); let hit = false;
-  s = s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi, () => { hit = true; return '[REDACTED]'; });
-  // A password is "password is/hai/: X", or a word with a digit or symbol (EPFO passwords must have both, booklet Q10).
-  // "password bhool gaya" (forgot the password) is a question, not a password.
-  s = s.replace(/(?<![A-Za-z])(?:password|पासवर्ड|పాస్‌?వర్డ్)\s*(?:(?:is|hai|है|:)\s*\S{4,}|(?=\S*[0-9@#$!%^&*])\S{4,})/gi, () => { hit = true; return '[REDACTED]'; });
-  // Mobile numbers (10 digits from 6–9, with or without +91) and Aadhaar-shaped numbers (4-4-4) are hidden even when the
-  // sentence says "number": "mera naya mobile number 98765 43210" must not reach the model or the case.
-  const D = '[0-9०-९]';
-  s = s.replace(new RegExp(`(?<![0-9०-९A-Za-z])(?:\\+?91[ -]?)?[6-9६-९]${D}{4}[ -]?${D}{5}(?![0-9०-९])`, 'g'), () => { hit = true; return '[REDACTED]'; });
-  if (/aadha?ar|आधार|ఆధార్/i.test(s) || !/utr|यूटीआर|यू टी आर/i.test(s)) s = s.replace(new RegExp(`(?<![0-9०-९A-Za-z])${D}{4}[ -]?${D}{4}[ -]?${D}{4}(?![0-9०-९])`, 'g'), () => { hit = true; return '[REDACTED]'; });
-  if (!/utr|यूटीआर|यू टी आर|registration|रजिस्ट्रेशन|number|नंबर|epfigms/i.test(s)) s = s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g, () => { hit = true; return '[REDACTED]'; });
-  return { text: s, hit };
-}
+export { sanitize };
 
 function currentDiagnosis(c) {
   const d = {}; const g = c.diag;
