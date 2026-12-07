@@ -80,6 +80,7 @@ export interface Engine {
     caseSheet: (c: CaseFileData) => any
     enominationSheet: (plan?: any) => any
     deathClaimSheet: () => any
+    loginSheet: (topic: string) => any
     sheetText: (s: any) => string
   }
   fixture: { DEMO_DATE: string; SAMPLE_READS: any; rupees: (n: number) => string; spokenDate: (iso: string) => string }

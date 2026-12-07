@@ -68,3 +68,16 @@ test('whatsapp: long texts split between lines, under the 4,096-character limit,
   assert.ok(parts.length > 1); assert.ok(parts.every(p => p.length <= 3800));
   assert.equal(parts.join('\n'), body);
 });
+
+test('whatsapp: "OTP nahi aata" gets the login answer and the login sheet; a spoken mobile number is never echoed', async () => {
+  const F3 = '919800000088'; let k = 0;
+  const m3 = m => ({ from: F3, id: `wamid.l.${k++}`, ...m }); const t3 = s => m3({ type: 'text', text: { body: s } });
+  await W.handleMessage(t3('hi'), services); out();
+  await W.handleMessage(m3({ type: 'interactive', interactive: { button_reply: { id: 'consent_yes' } } }), services); out();
+  await W.handleMessage(t3('OTP nahi aata'), services);
+  let sent = out().map(x => x.text?.body || '').join('\n');
+  assert.match(sent, /आधार सेवा केंद्र/); assert.match(sent, /getting into the UAN portal/); assert.match(sent, /uanepf@epfindia\.gov\.in/);
+  await W.handleMessage(t3('mera naya mobile number 98765 43210 hai'), services);
+  sent = out().map(x => x.text?.body || '').join('\n');
+  assert.doesNotMatch(sent, /98765/); assert.doesNotMatch(sent, /9800000088/);
+});

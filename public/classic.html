@@ -52,6 +52,12 @@
   </section>
 
   <aside class="side">
+    <section class="panel sheet hidden" id="sheetPanel" aria-label="Helper sheet">
+      <h2 id="sheetTitle">Helper sheet</h2>
+      <p class="muted">For the person helping to type it in. The worker sits beside them and says the OTP aloud only there. Shesh adds no UAN, Aadhaar, OTP or names.</p>
+      <textarea id="sheetText" rows="14" readonly aria-label="Helper sheet text"></textarea>
+      <button type="button" class="ghost-btn" id="sheetCopy">Copy</button>
+    </section>
     <section class="panel evidence" id="evidencePanel">
       <header><span class="k">01</span><h2>What the document says</h2></header>
       <div id="docView" class="doc-view">

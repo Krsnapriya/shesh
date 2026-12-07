@@ -53,6 +53,19 @@ export function buildLadder(c) {
       what: 'You said the bank details were wrong, or the account changed or closed. Compare the account number (including any leading 0) and IFSC in UAN KYC with your passbook, correct them, and ask HR to approve.',
       when: 'Before or alongside the grievance', hi: 'आपने बताया कि बैंक की जानकारी गलत थी, या खाता बदला या बंद हुआ। UAN में खाता नंबर और IFSC अपनी पासबुक से मिलाइए, ठीक करवाइए, और HR से मंज़ूर करवाइए।' });
   }
+  // EPFO booklet Q16: seed an account in your own name, or joint only with your spouse; beware accounts with a deposit limit.
+  // Shesh only notes what the worker said; it never claims this caused the bounce.
+  if (d.account && !fam) {
+    const note = d.account === 'joint_other'
+      ? 'You said the account is joint with someone other than your spouse. EPFO’s booklet says to give an account in your own name, or joint only with your spouse (Q16). Use such an account in UAN KYC and ask HR to approve.'
+      : 'You said this is a Jan Dhan, zero-balance or basic account. EPFO’s booklet warns about accounts with a deposit limit (Q16): ask your bank whether this account has a limit below your claim amount, and if so give another account in your own name.';
+    const noteHi = d.account === 'joint_other' ? 'EPFO के मुताबिक़ खाता आपके अपने नाम पर हो, या सिर्फ़ पति या पत्नी के साथ जॉइंट।' : 'बैंक से पूछिए कि इस खाते में जमा की कोई सीमा तो नहीं; हो, तो अपने नाम का दूसरा खाता दीजिए।';
+    const r = rungs.find(x => x.id === 'kyc-bank');
+    if (r) { r.what += ' ' + note; r.hi += ' ' + noteHi; }
+    else rungs.push({ id: 'kyc-bank', title: 'Check the bank account in your UAN', where: 'UAN member portal → Manage → KYC (your employer approves)',
+      who: 'Your employer approves; then EPFO pays to that account', what: note, when: 'Before or alongside the grievance',
+      src: { label: 'EPFO Employees’ Information Booklet, Q15–16', url: 'https://www.epfo.gov.in/wp-content/themes/epfo-child/assets/pdfs/Employees_Information_Booklet.pdf' }, hi: noteHi });
+  }
   if (d.name && d.name.verdict !== 'same' && fam) {
     rungs.push({ id: 'kyc-name', title: 'Your name in the claim differs from your bank passbook', where: 'EPFiGMS (your complaint), or your EPFO regional office',
       who: 'Your EPFO regional office', what: `${d.name.a && d.name.b ? `Bank: “${d.name.a}”. Claim/nomination: “${d.name.b}”. ` : 'The names in the claim and the bank passbook differ. '}Mention it in the complaint and ask what EPFO needs to accept it.`,

@@ -6,18 +6,18 @@
 
 const RX = {
   // "settled" in its many spellings, or other words meaning EPFO has paid out
-  settled: /\b(settl|setel|sattl|seattl|shettl|sattel)(ed|d)\b|\b(setteld|setteled|settelled|setled|steeled|smelted|setteled|seattle|settled)\b|(?<!be |to be )\bapproved\b|\bneft\b|\bnift\b|dispatch|payment (was |has been )?sent|amount sent|sent (via|through|by) neft|सेटल|सैटल|सेटेल|अप्रूव|मंज़ूर|settle zale/i,
-  notSettled: /\bnot (yet )?(been )?(settl|setel|sattl)\w*|settlement (was |is )?not (yet )?done|under (process|proces|prosess)|in process|status not available|not available|pending|प्रोसेस में|प्रक्रिया में|प्रक्रियेत|अभी तक सेटल नहीं|सेटल नहीं हुआ|process me\b|process mein/i,
+  settled: /\b(settl|setel|sattl|seattl|shettl|sattel)(ed|d)\b|\b(setteld|setteled|settelled|setled|steeled|smelted|setteled|seattle|settled)\b|(?<!be |to be )\bapproved\b|\bneft\b|\bnift\b|dispatch|payment (was |has been )?sent|amount sent|sent (via|through|by) neft|सेटल|सैटल|सेटेल|अप्रूव|मंज़ूर|settle zale|సెటిల్|సెటిల్డ్|సెటిల్మెంట్\s*అయింది/i,
+  notSettled: /\bnot (yet )?(been )?(settl|setel|sattl)\w*|settlement (was |is )?not (yet )?done|under (process|proces|prosess)|in process|status not available|not available|pending|प्रोसेस में|प्रक्रिया में|प्रक्रियेत|अभी तक सेटल नहीं|सेटल नहीं हुआ|process me\b|process mein|ప్రాసెస్\s*లో|అండర్\s*ప్రాసెస్|ఇంకా\s*సెటిల్\s*కాలేదు|సెటిల్\s*కాలేదు/i,
   rejected: /(got|is|was|been|has been|have been|claim|status|shows?|showing|shown|as) (been )?rejected|\brejected (due|with|because|for|without|by epfo|on)|rejection (mail|message|reason)|(was|is) reject\b|(claim|form \w+) reject|रिजेक्ट|अस्वीकार|reject ho/i,
   rejectedByBank: /reject\w* by (the )?bank|bank (has )?reject/i,
   transfer: /(pf |epf |online |fund |auto-initiated )transfer|transfer (request|claim|case|of (my )?(pf|epf|accumulation))|transferr?(ed|ing)? (my )?(pf|epf)( amount| money| account)? from|transferr?ed (to|into) (my )?(new|current|present|2nd|second)|(pf|epf) (amount )?transferr?ed|old (member|pf|company|uan|employer)|previous (employer|company|organi[sz]ation|member)|new (pf|member|uan|employer|company)( id| account)?\b|\btrust\b|annexure ?k|form[- ]?13\b|ट्रांसफर|पुराने (खाते|पीएफ|PF)/i,
-  returned: /settled but return|\breturn(ed)?\b|\bretrun|\bretun|bounce|revers|re-?authori[sz]|re-?issue|reissue|back to (the )?(pf|epfo|epf)|(transaction|payment|neft|status)[^.]{0,30}\bfailed|transaction declined|declined|लौट|वापस (आ|चला|गया)|बाउंस/i,
+  returned: /settled but return|\breturn(ed)?\b|\bretrun|\bretun|bounce|revers|re-?authori[sz]|re-?issue|reissue|back to (the )?(pf|epfo|epf)|(transaction|payment|neft|status)[^.]{0,30}\bfailed|transaction declined|declined|लौट|वापस (आ|चला|गया)|बाउंस|తిరిగి\s*వెళ్ల|తిరిగి\s*వెళ్ళ|వెనక్కి\s*వెళ్ల|వెనక్కి\s*వెళ్ళ|రిటర్న్|బౌన్స్/i,
   partial: /\bonly\b[^.]{0,30}(rs\.?|inr|₹|\d)|less (amount|money)|\bremaining\b|reduction|(received|credited|got)[^.]{0,40}\binstead\b|instead of (rs\.?|inr|₹)|(received|credited|got)[^.]{0,30}\bout of\b|didn.?t (get|got) full|(received|got) (my )?(employee|employer|pf|epf)[^.]{0,40}share|will i get (my )?pension|not (the )?full|10 ?c\b[^.]{0,80}\b(credit|receiv|got|get)\w*[^.]{0,80}\b(19|not)\b|form ?19\b[^.]{0,60}\bnot (yet )?(credit|receiv)|pension[^.]{0,50}(not|didn.?t) (receiv|credit|get)|(got|received|credited) (my )?(pension|eps)[^.]{0,60}(not|didn.?t)[^.]{0,30}(pf|epf)|(i just got|only got|received only)|कम पैसा|कम रकम|आधा|बाकी (पैसा|रकम)|baki/i,
   bankIssue: /\bifsc\b|account (no\.?|number|details?)?[^.]{0,25}(wrong|incorrect|closed|galat|changed|missing|inactive|mistake)|(wrong|incorrect|galat) (bank|account|a\/c|ifsc|details)|bank (account )?details (were |was |are )?(wrong|incorrect)|leading ?0|\b0 (is )?missing|starting (\"?0\"?|digit|zero)|last (\d|four|4|5) digit|account (is |was |got )?(closed|inactive|dormant)|merg(ed|er)|new ifsc|old ifsc|गलत|galat|खाता बंद|बंद खाता/i,
   nameIssue: /name[^.]{0,30}(mismatch|wrong|different|not match|spelling|galat)|wrong name|नाम (गलत|अलग)/i,
   // A PF member has died: the family claims. Checked before everything else (docs/FACTS.md rows 21-30).
-  death: /\b(died|dead|death|expired|passed away|demise|deceased|no more|late (father|mother|husband|wife|son|daughter|papa|pati))\b|death claim|guzar ga|gujar ga|guzar chuk|nahi rahe|नहीं रहे|गुज़र|गुजर|मृत्यु|निधन|देहांत|स्वर्गवास|swargwas|\bmaut\b|मौत|form[ -]?20\b|फ़ॉर्म 20|फॉर्म 20|\bedli\b|widow pension|vidhwa|विधवा/i,
-  nominee: /nomin|नॉमिनी|नोमिनी|नामिनी|नामांकन|नामनिर्देशन/i,
+  death: /\b(died|dead|death|expired|passed away|demise|deceased|no more|late (father|mother|husband|wife|son|daughter|papa|pati))\b|death claim|guzar ga|gujar ga|guzar chuk|nahi rahe|नहीं रहे|गुज़र|गुजर|मृत्यु|निधन|देहांत|स्वर्गवास|swargwas|\bmaut\b|मौत|form[ -]?20\b|फ़ॉर्म 20|फॉर्म 20|\bedli\b|widow pension|vidhwa|विधवा|చనిపోయ|మరణించ|మరణం|కాలం\s*చేశా|స్వర్గస్థు|వితంతు/i,
+  nominee: /nomin|नॉमिनी|नोमिनी|नामिनी|नामांकन|नामनिर्देशन|నామినీ|నామిని|నామినేషన్/i,
   received: /^(yes,? )?i (have )?received (my|the) (amount|money|pf)\b|got (my|the) (amount|money) (credited|today)|both (my )?epf (&|and) eps (has been |got )?credited|(amount|money|pf) (got |has been )?credited (just|today|yesterday)/i,
 };
 
@@ -55,7 +55,7 @@ function baseScope(t) {
   if (notSettledAt >= 0 && notSettledAt >= settledAt) return out('under_process', t.match(RX.notSettled)[0]);
   const head = t.trim().slice(0, 140);
   if (RX.received.test(head) && !/\bnot\b|n['’]?t\b|nahi|नहीं/i.test(head)) return out('other', 'money received');
-  if (settledAt >= 0 || /not (yet )?(been )?(credit|receiv|recie|reciv|recv|got|get|transfer)|nahi (aaya|aya|aye|mila)|नहीं (आया|आए|आई|मिला|मिले)|khate me rashi nhin|money not|amount not|didn.?t (get|receive)|haven.?t (got|received)|still not|not credited|not received/i.test(t)) return out('not_received', settledAt >= 0 ? t.match(RX.settled)[0] : 'not received');
+  if (settledAt >= 0 || /not (yet )?(been )?(credit|receiv|recie|reciv|recv|got|get|transfer)|nahi (aaya|aya|aye|mila)|नहीं (आया|आए|आई|मिला|मिले)|khate me rashi nhin|money not|amount not|didn.?t (get|receive)|haven.?t (got|received)|still not|not credited|not received|రాలేదు|జమ\s*కాలేదు|పడలేదు|అందలేదు/i.test(t)) return out('not_received', settledAt >= 0 ? t.match(RX.settled)[0] : 'not received');
   return out('other', '');
 }
 

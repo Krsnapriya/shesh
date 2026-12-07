@@ -30,9 +30,69 @@ export const SAFETY = [
     en: 'The helper keeps none of: UAN password, Aadhaar card, ATM card, PIN. Log out of every portal at the end.' },
   { hi: 'UAN चालू करना मुफ़्त है। EPFO के हर दफ़्तर में मदद-केंद्र है, वहाँ भी यह काम हो सकता है।',
     en: 'UAN activation is free (EPFO booklet, Q18). Every EPFO field office has a facilitation centre (Citizens’ Charter).' },
+  { hi: 'जो UAN चालू करने के पैसे माँगे, फ़ोन या WhatsApp पर OTP माँगे, या आपका फ़ोन, आधार या ATM कार्ड अपने पास रखे, उससे काम मत कराइए।',
+    en: 'Walk away from anyone who charges to activate a UAN (it is free), asks for the OTP on a call or WhatsApp, or keeps the worker’s phone, Aadhaar or ATM card.' },
   { hi: 'शेष यह नहीं जाँच सकती कि मददगार कौन है। किसी भरोसेमंद को ही चुनिए: यूनियन, CSC, या परिवार।',
     en: 'Shesh cannot vouch for the helper. The worker chooses someone they trust.' },
 ];
+
+// ---------- before the portal opens: can the worker log in at all? (EPFO Employees' Information Booklet, FAQs) ----------
+// Spoken answers are short; the sheet carries the steps. All by voice, at any point, from short utterances only.
+export const LOGIN = [
+  { id: 'otp', q: 'Q30–32, Q34',
+    rx: /otp\s*(?:nahi|nahin|nhi|na)\s*(?:aa|aata|aati|aaya|aayi|raha|rahi|mil)|otp\s*नहीं|ओटीपी\s*नहीं|otp\s*(?:not|isn.?t|doesn.?t)\s*(?:com|receiv|arriv)|not\s*(?:getting|receiving)\s*(?:the\s*)?otp|mobile\s*(?:number\s*)?(?:badal|change|kho|lost|band)|(?:naya|new)\s*(?:mobile|number|sim)|purana\s*(?:mobile|number|sim)|sim\s*(?:band|kho|lost)|मोबाइल\s*(?:नंबर\s*)?(?:बदल|खो|बंद)|नया\s*(?:नंबर|मोबाइल)|mobile.{0,20}(?:aadhaa?r|आधार).{0,15}(?:link|जुड़|seed).{0,10}(?:nahi|नहीं|not)|ఓటీపీ\s*(?:రావడం\s*లేదు|రాలేదు|రావట్లేదు)|ఓటిపి\s*(?:రావడం\s*లేదు|రాలేదు)|(?:నంబర్|మొబైల్)\s*(?:నంబర్\s*)?మారింది/i,
+    hi: 'OTP सिर्फ़ उसी मोबाइल पर आता है जो आपके आधार से जुड़ा है; उसके बिना ऑनलाइन क्लेम नहीं हो सकता। मोबाइल आधार से नहीं जुड़ा, तो पहले आधार सेवा केंद्र जाइए। नंबर बदल गया है, तो पोर्टल पर “Forgot Password” में दूसरे मोबाइल का विकल्प चुनिए: नाम, जन्मतिथि, लिंग और आधार या PAN मिलने पर OTP नए नंबर पर आता है। नया नंबर मुझे मत बताइए।',
+    en: ['The claim OTP goes only to the mobile linked with the worker’s Aadhaar; with no linked mobile, no online claim is possible (Q31).', 'Mobile not linked with Aadhaar: go to an Aadhaar Service Centre first (Q32, uidai.gov.in).', 'Registered mobile changed and can log in: Member Profile → change mobile (Q30).', 'Registered mobile changed and cannot log in: “Forgot Password” → UAN and captcha → choose the other mobile → name, date of birth and gender → Aadhaar or PAN → OTP to the new mobile → set a new password (Q34).'] },
+  { id: 'uan', q: 'Q3, Q5',
+    rx: /uan\s*(?:number\s*)?(?:nahi|nahin|nhi)\s*(?:pata|maloom|yaad)|uan\s*(?:pata|maloom|yaad)\s*(?:nahi|nahin|nhi)|uan\s*(?:number\s*)?(?:bhool|bhul)|(?:don.?t|do\s*not)\s*know\s*(?:my\s*)?uan|forgot\s*(?:my\s*)?uan|uan\s*kya\s*hai|(?:uan|यूएएन)\s*(?:नंबर\s*)?(?:नहीं\s*पता|पता\s*नहीं|याद\s*नहीं)|(?:uan|యూఏఎన్)\s*(?:నంబర్\s*)?(?:తెలియదు|తెలీదు|గుర్తు\s*లేదు)/i,
+    hi: 'UAN पता करने के लिए पोर्टल पर “Know your UAN” है: EPFO वाला मोबाइल नंबर, फिर PIN, फिर नाम, जन्मतिथि और आधार या PAN। आपकी कंपनी के पास भी आपका UAN होता है। और रजिस्टर्ड मोबाइल से 9966044425 पर मिस्ड कॉल देने से SMS में PF बैलेंस और जुड़े KYC आते हैं।',
+    en: ['Member portal → “Know your UAN”: mobile number as per EPFO records → “Get Authorization Pin” → enter the PIN → name and date of birth as per EPFO, and one of Aadhaar, PAN or Member ID → “Show my UAN” (Q5).', 'The employer generates and links the UAN, so HR can tell the worker (Q3).', 'No login needed: a missed call to 9966044425 from the registered mobile returns the PF balance and which KYC is linked (booklet, member benefits).'] },
+  { id: 'password', q: 'Q33–34',
+    rx: /password\s*(?:bhool|bhul|yaad\s*nahi|nahi\s*yaad)|forgot\s*(?:my\s*)?password|पासवर्ड\s*(?:भूल|याद\s*नहीं)|పాస్‌?వర్డ్\s*(?:మర్చిపోయా|గుర్తు\s*లేదు)/i,
+    hi: 'पोर्टल पर “Forgot Password” दबाइए, UAN और कैप्चा डालिए; OTP आपके रजिस्टर्ड मोबाइल पर आएगा। अगर वह नंबर बदल गया है, तो दूसरे मोबाइल का विकल्प चुनिए: नाम, जन्मतिथि, लिंग और आधार या PAN मिलने पर OTP नए नंबर पर आता है।',
+    en: ['“Forgot Password” on the member portal → UAN and captcha → OTP to the mobile seeded with UAN → reset (Q33).', 'If that mobile has changed: choose the other-mobile option → name, date of birth, gender → Aadhaar or PAN → new mobile → OTP → reset (Q34).'] },
+  { id: 'activate', q: 'Q6, Q18–19',
+    rx: /uan\s*(?:\S+\s*){0,2}(?:activate|active|chalu|चालू|एक्टिव)|activate\s*(?:my\s*)?uan|(?:uan|यूएएन)\s*(?:\S+\s*){0,2}(?:चालू|एक्टिव)|(?:uan|యూఏఎన్)\s*(?:యాక్టివేట్|యాక్టివ్)/i,
+    hi: 'UAN एक ही बार चालू करना होता है, और यह मुफ़्त है। पोर्टल पर “Activate UAN”, या UMANG ऐप: UAN या आधार चुनिए, नाम, जन्मतिथि और मोबाइल डालिए, PIN आएगा, फिर “Validate OTP and Activate UAN”। पासवर्ड मोबाइल पर आता है।',
+    en: ['Member portal → “Activate UAN” (or UMANG app) → choose UAN, Member ID, Aadhaar or PAN → name, date of birth, mobile → “Get Authorization PIN” → “Validate OTP and Activate UAN”; the password comes to the mobile (Q6).', 'It is free (Q18). It cannot be done by SMS; it can be done in UMANG (Q19). Once is enough, even after changing jobs (Q17).'] },
+  { id: 'two_uan', q: 'Q40',
+    rx: /(?:\b(?:do|two|2)|दो)\s*uan|uan\s*(?:do|2)\s*(?:hai|hain|he)|two\s*uans|दो\s*यूएएन|రెండు\s*(?:uan|యూఏఎన్)/i,
+    hi: 'दो UAN हों तो अपनी कंपनी को बताइए, और EPFO को uanepf@epfindia.gov.in पर ईमेल कीजिए, दोनों UAN लिखकर। जाँच के बाद पुराना UAN बंद होता है और नया चालू रहता है।',
+    en: ['Tell the current employer, and email EPFO at uanepf@epfindia.gov.in giving both the current and the previous UAN(s). After verification the old UAN is blocked and the current one stays active (Q40).'] },
+  { id: 'aadhaar_seed', q: 'Q11, Q13',
+    rx: /(?:uan|pf|पीएफ|यूएएन).{0,20}(?:aadhaa?r|आधार).{0,15}(?:link|जुड़|seed).{0,10}(?:nahi|nahin|नहीं|not)|(?:aadhaa?r|आधार).{0,15}(?:link|जुड़).{0,10}(?:nahi|नहीं|not).{0,20}(?:uan|pf)|(?:uan|యూఏఎన్).{0,20}ఆధార్.{0,20}(?:లింక్\s*(?:లేదు|కాలేదు))/i,
+    hi: 'UAN को आधार से जोड़ने के लिए: पोर्टल पर लॉग-इन करके “Manage” में KYC में आधार डालिए, फिर कंपनी मंज़ूरी देती है। या EPFO वेबसाइट के e-KYC पोर्टल या UMANG ऐप से, कंपनी के बिना भी हो सकता है।',
+    en: ['Log in → Manage → KYC → Aadhaar → Save; the employer approves (“Digitally approved by the employer”), then “Verified by UIDAI” appears (Q11, Q13).', 'Without the employer: the “e-KYC Portal” under Online Services on EPFO’s home page, or e-KYC in UMANG (Q11).'] },
+  // Only about the EPFO passbook on the portal: "bank passbook nahi mil rahi" is a different thing.
+  { id: 'exempted', q: 'Q39', need: /portal|uan|epfo|pf\b|पोर्टल|यूएएन|पीएफ|online|ऑनलाइन|exempted|పోర్టల్|ఆన్‌?లైన్/i,
+    rx: /passbook\s*(?:\S+\s*){0,2}(?:nahi|nahin|नहीं)\s*(?:dikh|khul|mil|aa)|passbook\s*(?:is\s*)?not\s*(?:available|showing|visible)|पासबुक\s*(?:\S+\s*){0,2}नहीं\s*(?:दिख|खुल|मिल)|\bexempted\b|పాస్‌?బుక్\s*(?:కనిపించడం\s*లేదు|రావడం\s*లేదు)/i,
+    hi: 'अगर आपकी कंपनी का अपना PF ट्रस्ट है (exempted), तो पासबुक UAN पोर्टल पर नहीं दिखती। PF का स्टेटमेंट अपनी कंपनी या उसके PF ट्रस्ट से माँगिए।',
+    en: ['Workers in an exempted establishment (the employer runs its own PF trust) cannot see the passbook on the UAN portal; ask the establishment for the PF statement (Q39).'] },
+];
+/** The login problem in a short utterance, or null. A long story that mentions OTP or password is a story, not a request. */
+export function loginHelp(text) {
+  const t = String(text || '').trim(); if (!t || t.split(/\s+/).length > 12) return null;
+  return LOGIN.find(x => x.rx.test(t) && (!x.need || x.need.test(t))) || null;
+}
+const PREFLIGHT = { id: 'login', title: 'Before you start: can the worker log in?', where: 'UAN member portal (or the UMANG app)', url: MEMBER_PORTAL,
+  steps: ['The worker’s mobile must be linked with their Aadhaar: the OTP goes only to that mobile, and no online claim is possible without it (Q31). Not linked? Go to an Aadhaar Service Centre first (Q32).',
+    'UAN not known: “Know your UAN” on the member portal (mobile number as per EPFO, then PIN, then name, date of birth and Aadhaar/PAN/Member ID), or ask the employer (Q3, Q5).',
+    'UAN never activated: “Activate UAN” on the portal or in the UMANG app. It is free (Q6, Q18).',
+    'Password forgotten: “Forgot Password” → UAN and captcha → OTP. If the registered mobile has changed, choose the other mobile: once name, date of birth, gender and Aadhaar/PAN match, the OTP goes to the new number (Q33–34).',
+    'Two UANs: tell the employer and email uanepf@epfindia.gov.in with both UANs (Q40).',
+    'Quick check with no login: a missed call to 9966044425 from the registered mobile returns the PF balance and which KYC is linked.'],
+  src: SRC.booklet, sure: 'verified' };
+/** A sheet for a login problem: the matching topic first, then the full check. */
+export function loginSheet(id) {
+  const x = LOGIN.find(l => l.id === id) || LOGIN[0];
+  return { kind: 'login', topic: x.id, title: 'Helper sheet: getting into the UAN portal', safety: SAFETY,
+    blocks: [{ id: 'login-' + x.id, title: 'This problem', where: 'UAN member portal (or the UMANG app)', url: MEMBER_PORTAL, steps: x.en, src: SRC.booklet, sure: 'verified' }, PREFLIGHT],
+    forWorker: x.hi };
+}
+
+// Where a worker can find help to fill it in, and what should make them walk away.
+export const HELPER_WHERE = { hi: 'मदद यहाँ मिल सकती है: हर EPFO दफ़्तर में मदद-केंद्र है, जहाँ यह काम हो सकता है; UAN चालू करना मुफ़्त है। यूनियन या परिवार का कोई भरोसेमंद व्यक्ति भी मदद कर सकता है। सावधान: जो UAN चालू करने के पैसे माँगे, फ़ोन या WhatsApp पर OTP माँगे, या आपका फ़ोन, आधार या ATM कार्ड अपने पास रखे, उससे काम मत कराइए। शेष मददगार की जाँच नहीं कर सकती; चुनाव आपका है।',
+  rx: /madad\s*(?:kahan|kahaan|kaha)|helper\s*(?:kahan|kaha|kaun)|kaun\s*bhar(?:ega|egi|e)|kis(?:se|ko)\s*(?:se\s*)?bhar(?:wa|va)|csc\s*kahan|मदद\s*कहाँ|मदद\s*कहां|कौन\s*भरेगा|किससे\s*भरवा|సహాయం\s*ఎక్కడ|ఎవరు\s*నింపుతారు/i };
 
 // ---------- one block per step the worker still has to do ----------
 const BLANKS = ['UAN: ____________ (the worker says it, or reads it from their UAN card)', 'Password: typed by the worker, or reset with “Forgot password” (OTP to their mobile)'];
@@ -40,14 +100,14 @@ function block(r, c) {
   const fam = !!c.diagnosis?.familyClaim;
   switch (r.id) {
     case 'returned': return { id: r.id, title: 'The payment came back: fix the bank details, then ask EPFO to pay again', where: 'UAN member portal, then EPFiGMS', url: 'https://epfigms.gov.in/',
-      steps: ['Do the “bank details” step below first, so the next payment does not bounce too.', 'Then file on EPFiGMS (step below) with Shesh’s message, adding: “The payment was returned; please pay it again to the corrected account.”', `Call ${HELPLINES} and ask whether a fresh claim is needed. Sources disagree on this; EPFO decides.`],
+      steps: ['Do the “bank details” step below first, so the next payment does not bounce too. (Bank details cannot be changed while a claim is pending, Q15; if the portal refuses, ask 14470.)', 'Then file on EPFiGMS (step below) with Shesh’s message, adding: “The payment was returned; please pay it again to the corrected account.”', `Call ${HELPLINES} and ask whether a fresh claim is needed. Sources disagree on this; EPFO decides.`],
       src: SRC.epfigms, sure: 'secondary' };
     case 'kyc-bank': return fam
       ? { id: r.id, title: 'Check the bank account given in the death claim', where: 'Your EPFO regional office, through EPFiGMS', url: 'https://epfigms.gov.in/',
           steps: ['In the EPFiGMS complaint (step below), give EPFO the claimant’s correct account number and IFSC (the new IFSC if the bank merged).', `Ask ${HELPLINES} which proof of the account they need.`],
           src: SRC.epfigms, sure: 'secondary' }
       : { id: r.id, title: 'Correct the bank details in UAN', where: 'UAN member portal', url: MEMBER_PORTAL,
-          steps: ['Log in with UAN, password and captcha.', 'Open the KYC / bank section (under “Manage”; labels can change, follow the screen).', 'Type the account number and IFSC exactly as in the passbook. If the bank merged, ask the branch for the new IFSC first.', 'Save. The employer approves it online; an SMS comes when it is approved (EPFO booklet, Q27–28).', 'If the employer does not approve: give HR Shesh’s HR message; if nobody responds, complain on EPFiGMS (EPFO booklet, Q26).'],
+          steps: ['Log in with UAN, password and captcha.', 'Open the KYC / bank section (under “Manage”; labels can change, follow the screen).', 'Use an active account in the worker’s own name, or joint only with their spouse. EPFO also warns about accounts with a deposit cap: ask the bank whether this account has a limit (Q16).', 'Bank details cannot be changed while a claim is pending (Q15). Whether a “Settled but returned” claim still counts as pending is not stated: if the portal refuses the change, ask 14470.', 'Type the account number and IFSC exactly as in the passbook. If the bank merged, ask the branch for the new IFSC first.', 'Save. The employer approves it online; an SMS comes when it is approved (EPFO booklet, Q27–28).', 'If the employer does not approve: give HR Shesh’s HR message; if nobody responds, complain on EPFiGMS (EPFO booklet, Q26).'],
           blanks: BLANKS, src: SRC.booklet, sure: 'verified' };
     case 'kyc-name': return fam
       ? { id: r.id, title: 'Name in the claim and in the bank passbook differ', where: 'Your EPFO regional office, through EPFiGMS', url: 'https://epfigms.gov.in/',
@@ -81,36 +141,45 @@ function block(r, c) {
 /** The sheet for an open case: one block per step not yet done. Contains no names and no full UTR. */
 export function caseSheet(c) {
   const rungs = buildLadder(c).filter(r => !r.done);
-  const blocks = rungs.map(r => block(r, c)).filter(Boolean);
+  const blocks = [PREFLIGHT, ...rungs.map(r => block(r, c)).filter(Boolean)];
   return { kind: 'case', id: c.id, title: `Helper sheet for case ${c.id}`, family: !!c.diagnosis?.familyClaim, safety: SAFETY, blocks,
     forWorker: 'मदद करने वाले के लिए पर्चा तैयार है: हर कदम पर किस पोर्टल पर क्या भरना है, और शेष का कौन-सा संदेश चिपकाना है। OTP आपके फ़ोन पर आएगा; उसे सिर्फ़ पास बैठे मददगार को बताइए।' };
 }
 
 // ---------- nominees: Shesh helps decide WHO and WHAT SHARE by voice; the helper types it into e-nomination ----------
 const REL = [
-  { k: 'wife', hi: 'पत्नी', en: 'Wife', fam: 'yes', rx: /wife|patni|पत्नी|biwi|बीवी|gharwali|घरवाली/i },
-  { k: 'husband', hi: 'पति', en: 'Husband', fam: 'yes', rx: /husband|\bpati\b|पति(?!्)|gharwala|घरवाला/i },
-  { k: 'daughter', hi: 'बेटी', en: 'Daughter', fam: 'yes', rx: /daughter|\bbeti|betiy|बेटी|बेटियाँ|बेटियां|ladki|लड़की|लड़कियाँ|putri|पुत्री/i },
-  { k: 'son', hi: 'बेटा', en: 'Son', fam: 'yes', rx: /\bsons?\b|\bbet[ae]\b|बेटा|बेटे|ladk[ae]\b|लड़का|लड़के|putra|पुत्र/i },
-  { k: 'child', hi: 'बच्चा', en: 'Child', fam: 'yes', rx: /child|children|kids?\b|bachch?[ae]|baccha|bache|बच्चा|बच्चे|बच्चों/i },
-  { k: 'mother', hi: 'माँ', en: 'Mother', fam: 'parent', rx: /mother|\bmaa\b|\bma\b|mummy|mata|माँ|मां|माता|अम्मा|amma/i },
-  { k: 'father', hi: 'पिता', en: 'Father', fam: 'parent', rx: /father|papa|pita|पिता|पापा|बाबूजी|abba/i },
-  { k: 'brother', hi: 'भाई', en: 'Brother', fam: 'check', rx: /brother|bhai|भाई/i },
-  { k: 'sister', hi: 'बहन', en: 'Sister', fam: 'check', rx: /sister|beh?en|bahan|बहन/i },
+  { k: 'wife', hi: 'पत्नी', en: 'Wife', fam: 'yes', rx: /wife|patni|पत्नी|biwi|बीवी|gharwali|घरवाली|భార్య/i },
+  { k: 'husband', hi: 'पति', en: 'Husband', fam: 'yes', rx: /husband|\bpati\b|पति(?!्)|gharwala|घरवाला|భర్త/i },
+  { k: 'daughter', hi: 'बेटी', en: 'Daughter', fam: 'yes', rx: /daughter|\bbeti|betiy|बेटी|बेटियाँ|बेटियां|ladki|लड़की|लड़कियाँ|putri|पुत्री|కూతుర|కూతుళ్|కుమార్తె/i },
+  { k: 'son', hi: 'बेटा', en: 'Son', fam: 'yes', rx: /\bsons?\b|\bbet[ae]\b|बेटा|बेटे|ladk[ae]\b|लड़का|लड़के|putra|पुत्र|కొడుకు|కొడుకుల|కుమారుడ/i },
+  { k: 'child', hi: 'बच्चा', en: 'Child', fam: 'yes', rx: /child|children|kids?\b|bachch?[ae]|baccha|bache|बच्चा|बच्चे|बच्चों|పిల్లల|పిల్లలు|బిడ్డ/i },
+  { k: 'mother', hi: 'माँ', en: 'Mother', fam: 'parent', rx: /mother|\bmaa\b|\bma\b|mummy|mata|माँ|मां|माता|अम्मा|amma|అమ్మ|తల్లి/i },
+  { k: 'father', hi: 'पिता', en: 'Father', fam: 'parent', rx: /father|papa|pita|पिता|पापा|बाबूजी|abba|నాన్న|తండ్రి/i },
+  { k: 'brother', hi: 'भाई', en: 'Brother', fam: 'check', rx: /brother|bhai|भाई|అన్న|తమ్ముడు|సోదరుడు/i },
+  { k: 'sister', hi: 'बहन', en: 'Sister', fam: 'check', rx: /sister|beh?en|bahan|बहन|అక్క|చెల్లి|సోదరి/i },
 ];
-const NUM = { ek: 1, one: 1, 'एक': 1, do: 2, two: 2, 'दो': 2, teen: 3, three: 3, 'तीन': 3, char: 4, chaar: 4, four: 4, 'चार': 4, paanch: 5, panch: 5, five: 5, 'पाँच': 5, 'पांच': 5, chhe: 6, che: 6, six: 6, 'छह': 6, 'छः': 6, saat: 7, seven: 7, 'सात': 7 };
+const NUM = { ek: 1, one: 1, 'एक': 1, do: 2, two: 2, 'दो': 2, teen: 3, three: 3, 'तीन': 3, char: 4, chaar: 4, four: 4, 'चार': 4, paanch: 5, panch: 5, five: 5, 'पाँच': 5, 'पांच': 5, chhe: 6, che: 6, six: 6, 'छह': 6, 'छः': 6, saat: 7, seven: 7, 'सात': 7,
+  // Telugu (not native-reviewed): person-counting forms and plain numbers
+  'ఒక': 1, 'ఒకటి': 1, 'ఒక్క': 1, 'ఇద్దరు': 2, 'రెండు': 2, 'ముగ్గురు': 3, 'మూడు': 3, 'నలుగురు': 4, 'నాలుగు': 4, 'ఐదుగురు': 5, 'ఐదు': 5, 'ఆరుగురు': 6, 'ఆరు': 6, 'ఏడుగురు': 7, 'ఏడు': 7 };
 const toDigits = s => String(s).replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d));
 
 /** "patni aur do betiyan" → [{rel:'wife'}, {rel:'daughter'}, {rel:'daughter'}]. Returns [] when nothing is recognised. */
 export function parseNominees(raw) {
   const people = [];
-  for (const seg of toDigits(raw).split(/\s*(?:,|\band\b|\baur\b|और|तथा|&|\+|\/)\s*/i)) {
-    const r = REL.find(x => x.rx.test(seg)); if (!r) continue;
-    // The count comes before the relation ("do betiyan", "2 sons"); "beti 18 saal ki" is an age, not a count.
-    const before = seg.slice(0, seg.search(r.rx)).trim().split(/\s+/).filter(Boolean);
-    const w = before[before.length - 1] || '';
-    const n = /^\d$/.test(w) ? Number(w) : (NUM[w.toLowerCase()] || 1);
-    for (let i = 0; i < n; i++) people.push({ rel: r.k, hi: r.hi, en: r.en, fam: r.fam });
+  for (const seg of toDigits(raw).split(/\s*(?:,|\band\b|\baur\b|और|तथा|&|\+|\/|మరియు|ఇంకా)\s*/i)) {
+    // Every relation in the segment, left to right ("అమ్మ నాన్న", "maa papa"), without overlaps.
+    const hits = [];
+    for (const r of REL) { const m = seg.match(r.rx); if (m) hits.push({ r, i: m.index, end: m.index + m[0].length }); }
+    hits.sort((a, b) => a.i - b.i);
+    let last = -1;
+    for (const { r, i, end } of hits) {
+      if (i < last) continue; last = end;
+      // The count comes right before the relation ("do betiyan", "2 sons", "ఇద్దరు పిల్లలు"); "beti 18 saal ki" is an age, not a count.
+      const before = seg.slice(0, i).trim().split(/\s+/).filter(Boolean);
+      const w = before[before.length - 1] || '';
+      const n = /^\d$/.test(w) ? Number(w) : (NUM[w.toLowerCase()] || 1);
+      for (let k = 0; k < n; k++) people.push({ rel: r.k, hi: r.hi, en: r.en, fam: r.fam });
+    }
   }
   return people.slice(0, 12);
 }
@@ -142,9 +211,9 @@ export function nomineeNotes(plan) {
 export function enominationSheet(plan = null) {
   const rows = plan?.people?.length ? plan.people.map((p, i) => ({ n: i + 1, rel: p.en, relHi: p.hi, share: plan.shares?.[i] ?? null })) : [];
   return { kind: 'enomination', title: 'Helper sheet: e-nomination (EPF Form 2)', safety: SAFETY, rows, minor: !!plan?.minor, notes: plan ? nomineeNotes(plan) : nomineeNotes({ people: [] }),
-    blocks: [
-      { id: 'enom-ready', title: 'Before you start', where: 'Have these ready', url: MEMBER_PORTAL,
-        steps: ['The member’s mobile number is linked with their Aadhaar, and the UAN is activated and Aadhaar-linked.', 'Member’s profile photo (JPG, under 100 KB) and permanent/current address are updated (View → Profile).',
+    blocks: [PREFLIGHT,
+      { id: 'enom-ready', title: 'Have these ready', where: 'Before opening e-nomination', url: MEMBER_PORTAL,
+        steps: ['The UAN is activated and linked with Aadhaar (step 1); e-sign needs the member’s own Aadhaar OTP.', 'Member’s profile photo (JPG, under 100 KB) and permanent/current address are updated (View → Profile).',
           'For EACH nominee, bring: Aadhaar number, name and date of birth as on Aadhaar, relationship, address, bank account number with IFSC, and a photo (JPG, under 100 KB).', 'For a nominee under 18: the guardian’s name, relationship and address.',
           'No computer? EPFO field offices file e-nomination online for members who visit (EDLI Manual 10.2.1.1).'], src: SRC.booklet, sure: 'verified' },
       { id: 'enom-steps', title: 'File the e-nomination', where: 'UAN member portal → Manage → E-nomination', url: MEMBER_PORTAL,
@@ -160,6 +229,10 @@ export function enominationSheet(plan = null) {
 export function deathClaimSheet() {
   return { kind: 'death', title: 'Helper sheet: claims after a PF member dies', safety: SAFETY,
     blocks: [
+      { id: 'death-login', title: 'Before you start: whose phone gets the OTP', where: 'The claimant’s own mobile', url: MEMBER_PORTAL,
+        steps: ['For an online death claim, the OTP goes to the claimant’s own Aadhaar-linked mobile (the nominee’s), not the late member’s (EPFO booklet, e-nomination).',
+          'No e-nomination, or the claimant’s mobile is not linked with Aadhaar: use the composite claim form (paper) at the EPFO office, attested by the employer (EDLI Manual 4.1.1). To link a mobile with Aadhaar: an Aadhaar Service Centre (Q32).'],
+        src: SRC.booklet, sure: 'verified' },
       { id: 'death-who', title: 'Who claims, and how', where: 'UAN member portal (nominee’s online claim) or the EPFO regional office', url: MEMBER_PORTAL,
         steps: ['The nominee, legal heir or dependant must approach EPFO; the money is not sent automatically (Citizens’ Charter).',
           'If the member had filed e-nomination, the nominee can file the claim online with an OTP on the nominee’s own Aadhaar-linked mobile (EPFO booklet). EPFO’s website links “Death Claim Filing” to the member portal.',

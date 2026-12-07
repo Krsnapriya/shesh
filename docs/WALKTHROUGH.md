@@ -26,6 +26,8 @@
 | 7 | In the case, tap **“Helper sheet: how to fill each step”**, then follow it on the real portal *without logging in* | Which step can't they follow? Any wrong menu name? Is anything missing for a worker who can't read? | | |
 | 8 | Reset, tap **“नॉमिनी जोड़ना है”**, plan “wife and 3 children”, open the e-nomination sheet | Would this list save them time at the desk? Is anything EPFO asks for missing? | | |
 | 9 | Reset, tap **“घर में मृत्यु: PF कैसे मिले”** and read the death-claim sheet | Is anything wrong or missing for a widow they would help? (rows 21–36 in docs/FACTS.md) | | |
+| 10 | Reset, tap **“OTP नहीं आता / UAN नहीं पता”** and read the login sheet | Is this what stops workers at their desk? Anything missing (for example a lost SIM)? | | |
+| 11 | *(If the expert speaks Telugu)* Reset, choose తెలుగు, and say a settled-not-received story and a nominee plan in Telugu | Which words does Shesh miss? (Telugu words are not native-reviewed.) | | |
 
 ## Six questions afterwards
 1. Of the workers you help, how many have "Settled but money not received"? ☐ few ☐ some ☐ many

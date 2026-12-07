@@ -8,13 +8,33 @@ import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addD
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
 import { spokenDate } from './fixture.js';
 import { classifyScope, SCOPE_TEXT, OUT_OF_SCOPE, mentionsNominee } from './scope.js';
-import { parseNominees, equalShares, parseShares, nomineeNotes, caseSheet } from './helpsheet.js';
+import { parseNominees, equalShares, parseShares, nomineeNotes, caseSheet, loginHelp, HELPER_WHERE } from './helpsheet.js';
 
 export const LANG_NAMES = { 'hi-IN': 'हिंदी', 'en-IN': 'English', 'te-IN': 'తెలుగు', 'ta-IN': 'தமிழ்', 'bn-IN': 'বাংলা', 'mr-IN': 'मराठी', 'kn-IN': 'ಕನ್ನಡ', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
+// What the worker said about the account itself (EPFO booklet Q16). A joint account with a parent or sibling, or a
+// Jan Dhan / zero-balance / basic account that may carry a deposit limit. Spouse-joint accounts are fine.
+const ACCT_JOINT = /joint|जॉइंट|ज्वाइंट|साझा|జాయింట్|(?:saath|sath|के\s*साथ)\s*(?:mein|me|में)?\s*(?:khata|account|खाता)|(?:khata|account|खाता)\s*(?:\S+\s*){0,3}(?:ke\s*saath|के\s*साथ)/i;
+const ACCT_SPOUSE = /wife|patni|पत्नी|biwi|husband|\bpati\b|पति|gharwal|భార్య|భర్త/i;
+const ACCT_CAP = /jan\s*dhan|जन\s*धन|zero\s*balance|ज़ीरो\s*बैलेंस|जीरो\s*बैलेंस|basic\s*(?:savings|account|khata)|\bbsbd\b|chhota\s*khata|छोटा\s*खाता|small\s*account|జన్\s*ధన్|జీరో\s*బ్యాలెన్స్/i;
+export function accountCue(text) {
+  const t = String(text || '');
+  if (ACCT_CAP.test(t)) return 'capped';
+  if (ACCT_JOINT.test(t) && !ACCT_SPOUSE.test(t)) return 'joint_other';
+  return null;
+}
 const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
 const cleanName = t => String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i, '').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i, '').replace(/[।.]$/, '').trim();
 // Where the conversation was before a side question (nominee): the pending bank/name check, or Shesh's last question.
 const DIAG_ASK = { bank: 'अब बताइए, आपका खाता किस बैंक में है?', name_bank: 'बैंक पासबुक पर आपका नाम कैसे लिखा है?', name_epfo: 'EPFO में आपका नाम कैसे लिखा है?' };
+const NOM_ASK = { who: 'रिश्ते बताइए, जैसे “पत्नी और दो बेटियाँ”। नाम मत बताइए।', share: 'क्या PF का पैसा सब में बराबर बाँटना है? हाँ कहिए, या हर एक का हिस्सा प्रतिशत में बोलिए।', minor: 'क्या कोई नॉमिनी 18 साल से कम उम्र का है?' };
+// The question still waiting for an answer, asked again after a side answer (login help, where to find a helper).
+function pendingAsk(c) {
+  if (c.nom) return NOM_ASK[c.nom.step] || '';
+  if (c.pendingScope) { const ps = c.pendingScope; return (ps.scope === 'family_claim' ? SCOPE_TEXT.family_claim.ask : SCOPE_TEXT[ps.scope]?.ask) || ''; }
+  if (c.pendingEvidence || c.pendingConflict || c.pendingCaseAction) return 'और पहले वाले सवाल का जवाब “हाँ” या “नहीं” में दीजिए।';
+  if (c.diag?.step || c.activeCase || c.session.draft) return resumeAsk(c);
+  return 'और अगर PF का पैसा अटका है, तो अपनी बात बताइए।';
+}
 const resumeAsk = c => (c.diag?.step ? (c.diag.step === 'name_epfo' && c.familyClaim ? 'क्लेम या नॉमिनेशन में आपका नाम कैसे लिखा है?' : DIAG_ASK[c.diag.step]) : c.session.lastReply) || '';
 const emptyDiag = returned => ({ step: null, bank: null, bankText: '', nameA: '', nameB: '', returned: returned || null });
 
@@ -28,7 +48,14 @@ export function newConversation({ today = new Date().toISOString().slice(0, 10),
 export function sanitize(raw) {
   let s = String(raw || ''); let hit = false;
   s = s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi, () => { hit = true; return '[REDACTED]'; });
-  s = s.replace(/(?<![A-Za-z])(?:password|पासवर्ड)\s*(?:is|hai|है|:)?\s*[A-Za-z0-9@#$!]{4,}/gi, () => { hit = true; return '[REDACTED]'; });
+  // A password is "password is/hai/: X", or a word with a digit or symbol (EPFO passwords must have both, booklet Q10).
+  // "password bhool gaya" (forgot the password) is a question, not a password.
+  s = s.replace(/(?<![A-Za-z])(?:password|पासवर्ड|పాస్‌?వర్డ్)\s*(?:(?:is|hai|है|:)\s*\S{4,}|(?=\S*[0-9@#$!%^&*])\S{4,})/gi, () => { hit = true; return '[REDACTED]'; });
+  // Mobile numbers (10 digits from 6–9, with or without +91) and Aadhaar-shaped numbers (4-4-4) are hidden even when the
+  // sentence says "number": "mera naya mobile number 98765 43210" must not reach the model or the case.
+  const D = '[0-9०-९]';
+  s = s.replace(new RegExp(`(?<![0-9०-९A-Za-z])(?:\\+?91[ -]?)?[6-9६-९]${D}{4}[ -]?${D}{5}(?![0-9०-९])`, 'g'), () => { hit = true; return '[REDACTED]'; });
+  if (/aadha?ar|आधार|ఆధార్/i.test(s) || !/utr|यूटीआर|यू टी आर/i.test(s)) s = s.replace(new RegExp(`(?<![0-9०-९A-Za-z])${D}{4}[ -]?${D}{4}[ -]?${D}{4}(?![0-9०-९])`, 'g'), () => { hit = true; return '[REDACTED]'; });
   if (!/utr|यूटीआर|यू टी आर|registration|रजिस्ट्रेशन|number|नंबर|epfigms/i.test(s)) s = s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g, () => { hit = true; return '[REDACTED]'; });
   return { text: s, hit };
 }
@@ -39,6 +66,7 @@ function currentDiagnosis(c) {
   if (g.bank) d.bankName = { into: g.bank.into, name: g.bank.names[0], year: g.bank.year };
   if (c.saidBankIssue && !g.bank) d.bankIssue = true;
   if (c.familyClaim) d.familyClaim = true;
+  if (g.account) d.account = g.account;
   if (g.nameA && g.nameB) { const r = matchNames(g.nameA, g.nameB); d.name = { verdict: r.verdict, score: r.score, a: g.nameA, b: g.nameB }; }
   return d;
 }
@@ -104,6 +132,14 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
     const before = c.replyLang;
     if (lang === 'hi-IN') c.replyLang = 'hi-IN'; else if (LANG_NAMES[lang] && lang !== 'en-IN' && prob >= 0.6) c.replyLang = lang; else if (lang === 'en-IN' && prob >= 0.9 && !/[ऀ-ॿ]/.test(text)) c.replyLang = 'en-IN';
     if (c.replyLang !== before) fx(o, { type: 'lang', lang: c.replyLang });
+  }
+  // Login trouble ("OTP nahi aata", "UAN nahi pata") and "where do I find a helper": answered at any point, from short
+  // utterances only. Information, not an action, so no "haan" is needed; any pending question is asked again after it.
+  const lh = loginHelp(text);
+  const hw = !lh && text.trim().split(/\s+/).length <= 12 && HELPER_WHERE.rx.test(text);
+  if (lh || hw) {
+    if (lh) fx(o, { type: 'sheet', kind: 'login', topic: lh.id });
+    return say(o, `${lh ? lh.hi + ' मददगार के लिए इसका पर्चा भेज दिया है।' : HELPER_WHERE.hi} ${pendingAsk(c)}`.trim());
   }
   if (c.pendingEvidence) {
     const pe = c.pendingEvidence; c.pendingEvidence = null; const k = classifyUtterance(text, PHASES.CONSENT).kind;
@@ -251,9 +287,12 @@ function handleDiag(o, text) {
     g.bankText = skip ? '' : text; const merged = skip ? null : detectMergedBank(text); g.bank = merged;
     const m = text.toUpperCase().match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/); const ifsc = m ? checkIfsc(m[0]) : null;
     fx(o, { type: 'diag', bankText: g.bankText, merged, ifsc });
+    g.account = skip ? null : accountCue(text);
     g.step = 'name_bank'; if (c.activeCase) saveCase(o, withDiagnosis(c.activeCase, currentDiagnosis(c)));
     const lead = merged ? `ध्यान दीजिए: ${merged.names[0].replace(/\b\w/g, x => x.toUpperCase())} अब ${merged.into} का हिस्सा है। ${c.familyClaim ? 'अगर क्लेम में पुराना IFSC दिया है' : 'अगर UAN में पुराना IFSC है'}, तो पैसा वापस लौट सकता है। इसे सबसे पहले ठीक करना होगा।` : skip ? 'ठीक है।' : 'ठीक है, यह बैंक किसी विलय से नहीं बदला है।';
-    return say(o, `${lead} अब बताइए, बैंक पासबुक पर आपका नाम ठीक कैसे लिखा है?`);
+    const acct = g.account === 'joint_other' ? ' EPFO के मुताबिक़ खाता आपके अपने नाम पर हो, या सिर्फ़ पति या पत्नी के साथ जॉइंट; यह बात केस में जोड़ दी है।'
+      : g.account === 'capped' ? ' EPFO चेतावनी देता है कि जिस खाते में जमा की सीमा हो, उसमें दिक्कत हो सकती है। बैंक से पूछिए कि इस खाते पर कोई सीमा तो नहीं; यह बात केस में जोड़ दी है।' : '';
+    return say(o, `${lead}${acct} अब बताइए, बैंक पासबुक पर आपका नाम ठीक कैसे लिखा है?`);
   }
   if (g.step === 'name_bank') {
     g.nameA = skip ? '' : cleanName(text); g.step = 'name_epfo';
@@ -280,7 +319,8 @@ function finishDiag(o, line) {
 }
 
 // ---------- nominees by voice: who, what share, any minors. Names, Aadhaar and bank details are never asked here ----------
-const STOP_NOM = /^(chhodo|छोड़ो|छोड़ें|cancel|band karo|बंद करो|rehne do|रहने दो|baad mein|बाद में)\b/i;
+const STOP_NOM = /^(?:chhodo|छोड़ो|छोड़ें|cancel|band karo|बंद करो|rehne do|रहने दो|baad mein|बाद में|ఆపు|ఆపండి|ఆపేయ|వదిలేయ|తర్వాత)(?:\s|$)/i;
+const EQUAL = /barabar|बराबर|equal|सम(ान)?\s*हिस्से|సమానం|సమానంగా/i;
 const groupHi = people => { const m = new Map(); for (const p of people) m.set(p.hi, (m.get(p.hi) || 0) + 1); return [...m].map(([h, n]) => n > 1 ? `${n} ${h}` : h).join(', '); };
 function handleNom(o, text) {
   const c = o.conv; const n = { ...c.nom }; c.nom = n;
@@ -305,7 +345,7 @@ function handleNom(o, text) {
   }
   if (n.step === 'share') {
     const k = classifyUtterance(text, PHASES.CONSENT).kind;
-    const sh = parseShares(text, n.people.length) || (k === 'yes' ? equalShares(n.people.length) : null);
+    const sh = parseShares(text, n.people.length) || (k === 'yes' || EQUAL.test(text) ? equalShares(n.people.length) : null);
     if (!sh) {
       if (++n.tries >= 2) { n.shares = null; n.step = 'minor'; n.tries = 0; return say(o, 'हिस्से 100 के बराबर नहीं बने। यह मददगार के साथ तय कर लीजिए; कुल 100% होना चाहिए। क्या कोई नॉमिनी 18 साल से कम उम्र का है?'); }
       return say(o, `${n.people.length} हिस्से बताइए जिनका जोड़ 100 हो, या बराबर बाँटने के लिए “हाँ” कहिए।`);

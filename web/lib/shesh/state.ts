@@ -20,7 +20,7 @@ export const OPENING = {
 }
 
 /** Helper sheets: assisted filing for a case, e-nomination, and claims after a member dies. */
-export type ArtifactKind = 'rti' | 'hr' | 'sms' | 'share' | 'sheet' | 'sheet-enomination' | 'sheet-death'
+export type ArtifactKind = 'rti' | 'hr' | 'sms' | 'share' | 'sheet' | 'sheet-enomination' | 'sheet-death' | 'sheet-login'
 
 export interface TextArtifact {
   kind?: ArtifactKind

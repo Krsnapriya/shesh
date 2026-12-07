@@ -213,6 +213,7 @@ function TwoLedger() {
       {status === 'loading' && <SkeletonRows rows={3} />}
       {status === 'error' && <ErrorNote>{error}</ErrorNote>}
       {status === 'empty' && <MonoNote>Match every EPFO payout (PF, pension) against your bank account.</MonoNote>}
+      {status === 'empty' && <p className="text-xs text-muted-foreground">No EPFO passbook on the UAN portal? If your employer runs its own PF trust (an exempted establishment), the passbook is not shown there: ask the employer for the PF statement (EPFO booklet, Q39).</p>}
 
       {status === 'done' && result && (
         <>

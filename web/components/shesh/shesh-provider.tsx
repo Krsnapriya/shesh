@@ -340,8 +340,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             setTimeout(() => openArtifactRef.current('share'), 0)
             break
           case 'sheet': {
-            const k = e.kind === 'enomination' ? 'sheet-enomination' : e.kind === 'death' ? 'sheet-death' : 'sheet'
-            setTimeout(() => openArtifactRef.current(k, e.plan ?? null), 0)
+            const k = e.kind === 'enomination' ? 'sheet-enomination' : e.kind === 'death' ? 'sheet-death' : e.kind === 'login' ? 'sheet-login' : 'sheet'
+            setTimeout(() => openArtifactRef.current(k, e.kind === 'login' ? e.topic : e.plan ?? null), 0)
             break
           }
           case 'next':
@@ -720,8 +720,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     const c = convRef.current?.activeCase
     if (!E) return
     const sheetNote = 'For the person helping to type it in. The worker sits beside them and says the OTP aloud only there. Shesh adds no UAN, Aadhaar, OTP or names; anything typed or dictated into the complaint is included as said.'
-    if (kind === 'sheet-enomination' || kind === 'sheet-death') {
-      const s = kind === 'sheet-death' ? E.helpsheet.deathClaimSheet() : E.helpsheet.enominationSheet(plan ?? convRef.current?.lastNomPlan ?? null)
+    if (kind === 'sheet-enomination' || kind === 'sheet-death' || kind === 'sheet-login') {
+      const s = kind === 'sheet-death' ? E.helpsheet.deathClaimSheet() : kind === 'sheet-login' ? E.helpsheet.loginSheet(typeof plan === 'string' ? plan : 'otp') : E.helpsheet.enominationSheet(plan ?? convRef.current?.lastNomPlan ?? null)
       dispatch({ type: 'set', patch: { artifact: { kind, title: s.title, body: E.helpsheet.sheetText(s), filename: `shesh-${kind}.txt`, note: sheetNote } } })
       return
     }

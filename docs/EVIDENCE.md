@@ -160,6 +160,22 @@ Run with `node tools/field-check.mjs` (no dependencies). Results on 6 Dec 2026:
 | Provider fails mid-conversation | Every `/api` call after the first turn answers "No credits available" | Conversation carries on; status pill changes from "Sarvam live" to "Browser speech"; next answer buttons shown |
 | Microphone refused | `getUserMedia` and speech recognition both say "not allowed" | Worker is told the microphone is blocked and to type; the text box still works |
 | Nominee, death claim, helper sheet with no typing and no microphone (7 Dec) | Only the on-screen buttons. (A worker who can't read uses the voice path: spoken questions and replies, and saying “पर्चा”. The buttons test the flow, not literacy.) | Nominee: 5 taps to a plan (wife and 2 children, 34/33/33%) and the e-nomination sheet with what to bring. Death claim: 2 taps to the sheet naming Forms 20, 10D and 5(IF). Case: the “पर्चा” button opens the helper sheet, with Print. **Helper's shared link**: opens read-only; its “Helper sheet” button shows the sheet with the complaint to paste; no names, no “undefined” |
+| Before the portal: login help and the classic page (7 Dec) | Web: tap “OTP नहीं आता / UAN नहीं पता”. Classic page: type a nominee story, “password bhool gaya”, a death story, and a sentence with a mobile number | Web: the answer is spoken and the login sheet opens (Aadhaar Service Centre first). Classic: nominee, login and death-claim sheets all open on the page; the mobile number never appears on screen |
 | Screen reader's view | Chrome accessibility tree | 23 controls, **0 unnamed**; 0 unlabelled images; 3 live regions for Shesh's replies; 9 headings; page language `hi` |
 
 **Limits.** Emulated, not a real ₹6,000 phone. On Slow 3G the new interface is still slow; the classic page or WhatsApp is the better channel for that worker, and the web interface suits helpers and desks better. Screen-reader check is structural (names, roles, live regions), not a session with a blind user.
+
+## 9. Languages: a Telugu-speaking worker, end to end (scripted, not native-reviewed)
+
+**Why.** The pitch is in Telangana. Before 7 Dec the rules reader knew Hindi, Hinglish and English only, so without a language model a Telugu speaker could not reach the nominee, death-claim or login routes, and could not answer yes/no.
+
+**What was built.** Telugu words in the rules reader (yes/no, "don't know", money, "came" / "didn't come" with the negation fused into the verb, wait/stop, PF, salary), in the scope reader (settled, under process, returned, death, nominee), in the nominee planner (relations, person-counting numbers such as ఇద్దరు, "equal", stop), and in login help ("ఓటీపీ రావడం లేదు").
+
+**Checked by** `tests/login-telugu.test.mjs`: scripted Telugu workers complete every route: settled-not-received to an open case, the nominee planner to the e-nomination sheet (wife and two children, 34/33/33), stopping the planner, the death-claim route (yes and no), the family claim, and login help.
+
+**Limits.**
+- The Telugu words were written by the developer's AI assistant and are **not native-reviewed**. A native speaker should check them (list: `public/meaninglock.js`, `public/scope.js`, `public/helpsheet.js`, lines marked “Telugu”).
+- Scripted sentences are clean; real Telugu speech will vary (dialect, English mixing, ASR spelling).
+- Replies are written in Hindi. With a provider, they are translated to Telugu and number-checked (§5). **Without one, a Telugu speaker hears Hindi.**
+- Tamil, Bengali, Marathi, Kannada and Gujarati still rely on the language model for understanding.
+

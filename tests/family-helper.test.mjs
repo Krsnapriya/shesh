@@ -108,7 +108,7 @@ test('helper sheet: one block per step left, the complaint to paste, OTP safety,
   const withUtr = addUtr(markFiled(c.activeCase, 'EPFIGMS/E/2026/0012345', '2026-12-07'), 'N326261234567890', '2026-12-08');
   const s = caseSheet(withUtr), t = sheetText(s);
   const left = buildLadder(withUtr).filter(r => !r.done).map(r => r.id);
-  assert.deepEqual(s.blocks.map(b => b.id), left, 'every remaining step has instructions');
+  assert.deepEqual(s.blocks.map(b => b.id), ['login', ...left], 'the login check first, then every remaining step');
   assert.doesNotMatch(t, /Ramesh|Yadav/, 'no names'); assert.doesNotMatch(t, /N326261234567890/, 'no full UTR'); assert.match(t, /…7890/);
   assert.doesNotMatch(t, /\b\d{12}\b/, 'no 12-digit numbers (Aadhaar/UAN)');
   assert.match(t, /OTP/); assert.match(t, /never on a call or WhatsApp/); assert.match(t, /Modify Basic Details|KYC/);

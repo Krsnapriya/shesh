@@ -5,6 +5,9 @@ import {READBACK_PHRASES} from './readback-i18n.js';
 import {detectMergedBank, checkIfsc, matchNames, partialReasons, detectReturned} from './diagnose.js';
 import {newCase, nextStep, markFiled, addUtr, withDiagnosis, rtiDraft, icsFor, shareLink, sharedFields, syncCase, readShared, store, withPassbook, addDiary, hrMessage, smsSummary, deskSummary, deskCsv} from './casefile.js';
 import {reconcile, parseStatementText, reconcileLedger} from './reconcile.js';
+import {sanitize} from './conversation.js';
+import {loginHelp, loginSheet, HELPER_WHERE, enominationSheet, deathClaimSheet, sheetText} from './helpsheet.js';
+import {classifyScope, SCOPE_TEXT} from './scope.js';
 
 const $ = s => document.querySelector(s);
 const els = {
@@ -48,13 +51,7 @@ async function api(path,body,{timeout=15000,raw=false,headers}={}){
     const j=await r.json().catch(()=>({}));if(!r.ok){const msg=j.error||`HTTP ${r.status}`;if(j.providerDown||/no credits|credit|quota|daily demo limit/i.test(msg))markSarvamDown(msg);throw new Error(msg);}return j;}
   finally{clearTimeout(t);}
 }
-function sanitize(raw){
-  let s=String(raw||'');let hit=false;
-  s=s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi,()=>{hit=true;return '[REDACTED]';});
-  s=s.replace(/(?<![A-Za-z])(?:password|पासवर्ड)\s*(?:is|hai|है|:)?\s*[A-Za-z0-9@#$!]{4,}/gi,()=>{hit=true;return '[REDACTED]';});
-  if(!/utr|यूटीआर|यू टी आर|registration|रजिस्ट्रेशन|number|नंबर|epfigms/i.test(s))s=s.replace(/(?:[0-9०-९][ -]?){9,18}[0-9०-९]/g,()=>{hit=true;return '[REDACTED]';});
-  return {text:s,hit};
-}
+// One redactor for every channel: public/conversation.js (mobile and Aadhaar numbers are hidden even after the word "number").
 const splitSentences=t=>(String(t).match(/[^।?!.\n]+[।?!.]?/g)||[String(t)]).map(x=>x.trim()).filter(Boolean);
 
 /* ---------- conversation log ---------- */
@@ -235,6 +232,18 @@ async function handleUtteranceNow(raw,meta={}){
     const l=meta.lang,p=Number(meta.prob??1);
     if(l==='hi-IN')replyLang='hi-IN';else if(LANG_NAMES[l]&&l!=='en-IN'&&p>=0.6)replyLang=l;else if(l==='en-IN'&&p>=0.9&&!/[ऀ-ॿ]/.test(text))replyLang='en-IN';
     if(replyLang!=='hi-IN')els.badge.title=`Replying in ${LANG_NAMES[replyLang]}`;
+  }
+  // Login trouble and "where do I find a helper": answered at any point, from short utterances (same as the main app).
+  const lh=loginHelp(text);
+  if(lh){showSheet(loginSheet(lh.id));return say(`${lh.hi} मददगार के लिए इसका पर्चा स्क्रीन पर है।`);}
+  if(text.trim().split(/\s+/).length<=12&&HELPER_WHERE.rx.test(text))return say(HELPER_WHERE.hi);
+  // Nominee or a death in the family, as the first story: give the sheet and the route. Nothing is dismissed: the worker can tell it again.
+  if(!activeCase&&!diag.step&&(state.phase===PHASES.WELCOME||state.phase===PHASES.PROBLEM)){
+    const sc=classifyScope(text);
+    if(sc.scope==='nominee'||sc.scope==='death_claim'){
+      showSheet(sc.scope==='nominee'?enominationSheet(null):deathClaimSheet());
+      return say(`${SCOPE_TEXT[sc.scope].refer} मददगार के लिए पर्चा स्क्रीन पर है। बात कुछ और हो, तो फिर से बताइए।`);
+    }
   }
   if(pendingEvidence){
     const pe=pendingEvidence;pendingEvidence=null;const k=classifyUtterance(text,PHASES.CONSENT).kind;
@@ -456,6 +465,8 @@ async function voiceNote(){
     const a=document.createElement('a');a.href=`data:audio/${j.codec||'mpeg'};base64,${j.audio}`;a.download=`shesh-${activeCase.id}-next-step.${j.codec==='wav'?'wav':'mp3'}`;a.click();
     toast('Voice note saved. Forward it on WhatsApp to someone without a smartphone.');}catch{toast('Could not make the voice note.');}
 }
+function showSheet(sh){const p=$('#sheetPanel');if(!p)return;$('#sheetTitle').textContent=sh.title;$('#sheetText').value=sheetText(sh);p.classList.remove('hidden');p.scrollIntoView({behavior:'smooth',block:'nearest'});}
+$('#sheetCopy')?.addEventListener('click',()=>{navigator.clipboard?.writeText($('#sheetText').value).then(()=>toast('Copied'),()=>{});});
 function showRti(){const t=$('#rtiText');t.value=rtiDraft(activeCase);t.classList.remove('hidden');t.scrollIntoView({behavior:'smooth',block:'nearest'});}
 let shareArmed=0;
 async function shareCase(){

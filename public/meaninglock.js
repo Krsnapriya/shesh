@@ -7,26 +7,28 @@ import { HI_0_99 } from './speech-text.js';
 export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',FULL_CONFIRM:'full_confirm',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
 const has = (s, re)=>re.test(String(s||'').normalize('NFKC'));
 const norm = s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[।!?.,:;]+/g,' ').replace(/\s+/g,' ').trim();
-const yes = s=>has(norm(s),/(?:^|\s)(?:haan|han|ha|yes|yeah|yep|ji|जी|हाँ|हां|सही|ठीक|theek|bilkul|बिल्कुल)(?:\s|$)/i);
-const no = s=>has(norm(s),/(?:^|\s)(?:nahi|nahin|nhi|no|nope|नहीं|नही|गलत)(?:\s|$)/i);
-const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|unsure|पता\s*नहीं|समझ\s*नहीं|unknown|maloom\s*nahi/i);
-const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages/i);
-const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ/i);
-const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha/i);
-const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)/i);
+const yes = s=>has(norm(s),/(?:^|\s)(?:haan|han|ha|yes|yeah|yep|ji|जी|हाँ|हां|सही|ठीक|theek|bilkul|बिल्कुल|అవును|అవునండి|ఔను|సరే|సరేనండి|అవ్)(?:\s|$)/i);
+const no = s=>has(norm(s),/(?:^|\s)(?:nahi|nahin|nhi|no|nope|नहीं|नही|गलत|లేదు|లేదండి|కాదు|కాదండి|వద్దు|వద్దండి|తప్పు)(?:\s|$)/i);
+const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|unsure|पता\s*नहीं|समझ\s*नहीं|unknown|maloom\s*nahi|తెలియదు|తెలీదు|తెలియట్లేదు|గుర్తు\s*లేదు/i);
+const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages|జీతం|జీతము|శాలరీ|సాలరీ/i);
+const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ|పీఎఫ్|పిఎఫ్|ఈపీఎఫ్ఓ/i);
+const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha|డబ్బు|పైసలు|పేమెంట్|అమౌంట్|వచ్చింది|వచ్చాయి/i);
+const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
 const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
   // Hindi often puts the negation AFTER the verb: "पैसा आया नहीं", "paise aaye hi nahi", "paisa mila nahi".
-  ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i);
-const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट/i);
+  ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i)
+  // Telugu (not native-reviewed): the negation is fused into the verb: రాలేదు (didn't come), పడలేదు, జమ కాలేదు, అందలేదు.
+  ||has(norm(s),/(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్|ఏమీ|ఏం|ఏ\s*పేమెంట్|ఇంకా|ఇప్పటి\s*వరకు).{0,40}(రాలేదు|రాలే|పడలేదు|జమ\s*కాలేదు|క్రెడిట్\s*కాలేదు|అందలేదు|రావడం\s*లేదు)/i);
+const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
-const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b/i);
+const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b|(?:^|\s)(?:ఆపు|ఆపండి|ఆపేయి|ఆపేయండి)(?:\s|$)/i);
 // Latin command words are whole-word only: "already" must not read as "read", nor "credited" as "edit".
-const repeat=s=>has(norm(s),/\b(dobara|repeat|phir\s*sunao)\b|दुबारा|दोबारा|फिर\s*सुनाओ/i);
+const repeat=s=>has(norm(s),/\b(dobara|repeat|phir\s*sunao)\b|दुबारा|दोबारा|फिर\s*सुनाओ|మళ్ళీ\s*చెప్ప|మళ్లీ\s*చెప్ప/i);
 const english=s=>has(norm(s),/\b(english|inglish|angrezi)\b|अंग्रेज़ी|अंग्रेजी/i);
 const hindi=s=>has(norm(s),/\bhindi\b|हिंदी|हिन्दी/i);
 const short=s=>has(norm(s),/\b(short|chhota)\b|छोटा|संक्षिप्त|कम\s*शब्द/i);
 const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बदलो|सुधार|बदल\s*(दो|दीजिए)/i);
-const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao/i);
+const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao|మెసేజ్|మెసెజ్|ఫిర్యాదు|కంప్లైంట్|తయారు\s*చేయ/i);
 const copy=s=>has(norm(s),/\bcopy\b|कॉपी/i);
 const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो/i);
 const amounts=s=>{
@@ -89,7 +91,7 @@ export function classifyUtterance(input,phase){
    if(yes(s)&&!no(s))return {kind:'yes'};
    if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
  }
- if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|sab|सारा|सारे/))return {kind:'amount',amount:-1};}
+ if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|sab|सारा|सारे|పూర్తి|మొత్తం|అంతా/))return {kind:'amount',amount:-1};}
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};

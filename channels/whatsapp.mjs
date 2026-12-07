@@ -8,7 +8,7 @@ import { newConversation, startDocument, addStatement, addLedger, turn } from '.
 import { classifyUtterance, PHASES } from '../public/meaninglock.js';
 import { parseStatementText } from '../public/reconcile.js';
 import { nextStep, buildLadder, shareLink, rtiDraft, hrMessage } from '../public/casefile.js';
-import { caseSheet, enominationSheet, deathClaimSheet, sheetText } from '../public/helpsheet.js';
+import { caseSheet, enominationSheet, deathClaimSheet, loginSheet, sheetText } from '../public/helpsheet.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
@@ -162,7 +162,7 @@ async function reply(to, rec, o, services) {
     if (e.type === 'share' && conv.activeCase) await sendText(to, `मदद करने वाले (यूनियन, NGO, परिवार) को यह लिंक भेजिए। इसमें नाम और पूरा UTR नहीं है:\n${shareLink(conv.activeCase, ORIGIN)}`);
     if (e.type === 'next' && e.step?.link) await sendText(to, e.step.link);
     if (e.type === 'sheet') {
-      const sh = e.kind === 'case' && conv.activeCase ? caseSheet(conv.activeCase) : e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : null;
+      const sh = e.kind === 'case' && conv.activeCase ? caseSheet(conv.activeCase) : e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : e.kind === 'login' ? loginSheet(e.topic) : null;
       if (sh) await sendText(to, `🧾 मदद करने वाले के लिए पर्चा (इसे उन्हें दिखाइए या आगे भेजिए):\n\n${sheetText(sh)}`);
     }
   }

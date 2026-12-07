@@ -125,6 +125,28 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   };
 }
 
+// 2d. Before the portal: login help by tapping (web), and the classic page's sheets (nominee, death, login) by typing.
+{
+  await fresh();
+  const chip = (await chipLabels()).find((c) => /OTP नहीं आता/.test(c));
+  if (chip) { await clickText(chip); await sleep(1500); }
+  const d = await js(`const d=document.querySelector('[role=dialog]'); return d ? d.innerText + '\\n' + (d.querySelector('textarea')?.value || '') : ''`);
+  const said = await text();
+  await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1`); await sleep(400);
+  const web = { chip: !!chip, sheetOpened: /getting into the UAN portal/.test(d), aadhaarCentre: /Aadhaar Service Centre/.test(d), spokenAnswer: /आधार सेवा केंद्र/.test(said) };
+  // classic page
+  await send('Page.navigate', { url: 'about:blank' }); await sleep(200); await send('Page.navigate', { url: SITE + 'classic.html' }); await sleep(2500);
+  const typeClassic = async (t) => { await js(`const i=document.querySelector('#textInput'); i.value=${JSON.stringify(t)}; document.querySelector('#sendBtn').click(); return 1`); await sleep(1800);
+    return js(`const p=document.querySelector('#sheetPanel'); return p && !p.classList.contains('hidden') ? document.querySelector('#sheetTitle').textContent + '\\n' + document.querySelector('#sheetText').value : ''`); };
+  const cNom = await typeClassic('mujhe PF mein nominee jodna hai');
+  const cLogin = await typeClassic('password bhool gaya');
+  await send('Page.navigate', { url: 'about:blank' }); await sleep(200); await send('Page.navigate', { url: SITE + 'classic.html' }); await sleep(2500);
+  const cDeath = await typeClassic('papa ki death ho gayi, PF kaise milega');
+  const cRedact = await js(`const i=document.querySelector('#textInput'); i.value='mera naya mobile number 98765 43210 hai'; document.querySelector('#sendBtn').click(); return 1`).then(() => sleep(1200)).then(() => js(`return document.body.innerText.includes('98765')`));
+  results.beforeLogin = { web, classic: { nomineeSheet: /e-nomination/.test(cNom), loginSheet: /getting into the UAN portal/.test(cLogin) && /Forgot Password/.test(cLogin), deathSheet: /claims after a PF member dies/.test(cDeath), mobileNumberShown: cRedact } };
+  await shot('2d-classic-sheet');
+}
+
 // 3. Provider fails mid-conversation (credits run out): every /api call after the first turn answers "no credits".
 {
   await fresh();

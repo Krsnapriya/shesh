@@ -212,7 +212,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rung a{font-size:13px}
 .case-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .small{font-size:12px;margin-top:10px}
-#rtiText{width:100%;margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;color:var(--text);font-family:var(--mono)}
+#rtiText,#sheetText{width:100%;margin-top:10px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px;font-size:13px;color:var(--text);font-family:var(--mono)}
 .case.ready{border-color:rgba(255,43,214,.5);box-shadow:var(--glow-pink)}
 .helper-banner{background:linear-gradient(90deg,rgba(255,43,214,.25),rgba(34,240,255,.2));border-bottom:1px solid var(--pink);padding:10px 22px;font-size:14px;text-align:center}
 @media (max-width:980px){.diag-form{grid-template-columns:1fr}}

@@ -247,10 +247,10 @@ export function caseView(c: CaseFileData | null, E: Engine): CaseFile | null {
 // ---------- Shortcut chips (typed shortcuts, same as saying it) ----------
 type Chip = [label: string, value: string]
 const CHIPS: Record<string, Chip[]> = {
-  welcome: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya']],
+  welcome: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya'], ['OTP नहीं आता / UAN नहीं पता', 'OTP nahi aata']],
   full_confirm: [['हाँ, पूरे आ गए', 'haan'], ['नहीं, पूरे नहीं', 'nahi']],
   evidence: [['हाँ, सही है', 'haan'], ['नहीं, गलत है', 'nahi']],
-  problem: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya']],
+  problem: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya'], ['OTP नहीं आता / UAN नहीं पता', 'OTP nahi aata']],
   problem_confirm: [['हाँ', 'haan'], ['रुको, कल एक payment आया था…', 'रुको, कल एक payment आया था, PF का था या salary का, पता नहीं']],
   source: [['कोई पेमेंट नहीं आया', 'nahi, koi payment nahi aaya'], ['PF का था', 'haan EPFO likha tha'], ['Salary थी', 'nahi, salary thi'], ['पता नहीं', 'pata nahi']],
   amount: [['पूरे आए', 'poore aa gaye'], ['दस हज़ार', 'das hazaar'], ['पता नहीं', 'pata nahi']],
@@ -267,6 +267,8 @@ const CASE_CHIPS: Chip[] = [
   ['File कर दिया…', 'file kar diya, number EPFIGMS/E/2026/0012345'],
   ['UTR मिला…', 'UTR mila N326261234567890'],
   ['पर्चा: मददगार के लिए', 'parcha'],
+  ['मदद कहाँ मिलेगी?', 'madad kahan milegi'],
+  ['OTP नहीं आता', 'OTP nahi aata'],
 ]
 const PENDING_YESNO: Chip[] = [['हाँ', 'haan'], ['नहीं', 'nahi']]
 // Planning nominees by voice: relations only, never names or Aadhaar.
