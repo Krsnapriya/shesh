@@ -270,3 +270,10 @@
   .scan-line { top: 35%; }
   .ticker { animation: none; }
 }
+
+/* Printing a helper sheet: only the sheet itself, in plain black on white. */
+@media print {
+  body * { visibility: hidden !important; }
+  [data-print-sheet], [data-print-sheet] * { visibility: visible !important; }
+  [data-print-sheet] { position: absolute; inset: 0 auto auto 0; width: 100%; color: #000; background: #fff; }
+}

@@ -247,10 +247,10 @@ export function caseView(c: CaseFileData | null, E: Engine): CaseFile | null {
 // ---------- Shortcut chips (typed shortcuts, same as saying it) ----------
 type Chip = [label: string, value: string]
 const CHIPS: Record<string, Chip[]> = {
-  welcome: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए']],
+  welcome: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya']],
   full_confirm: [['हाँ, पूरे आ गए', 'haan'], ['नहीं, पूरे नहीं', 'nahi']],
   evidence: [['हाँ, सही है', 'haan'], ['नहीं, गलत है', 'nahi']],
-  problem: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए']],
+  problem: [['Complaint बंद हो गई, पर पैसे नहीं आए', 'Complaint बंद हो गई, पर मेरे पैसे नहीं आए'], ['नॉमिनी जोड़ना है', 'mujhe PF mein nominee jodna hai'], ['घर में मृत्यु: PF कैसे मिले', 'ghar mein PF member ki death ho gayi, PF kaise milega'], ['मृत्यु के बाद क्लेम Settled, पैसा नहीं', 'papa ki death ke baad claim settled hua par paisa nahi aaya']],
   problem_confirm: [['हाँ', 'haan'], ['रुको, कल एक payment आया था…', 'रुको, कल एक payment आया था, PF का था या salary का, पता नहीं']],
   source: [['कोई पेमेंट नहीं आया', 'nahi, koi payment nahi aaya'], ['PF का था', 'haan EPFO likha tha'], ['Salary थी', 'nahi, salary thi'], ['पता नहीं', 'pata nahi']],
   amount: [['पूरे आए', 'poore aa gaye'], ['दस हज़ार', 'das hazaar'], ['पता नहीं', 'pata nahi']],
@@ -266,12 +266,20 @@ const CASE_CHIPS: Chip[] = [
   ['आगे क्या करूँ?', 'aage kya karun'],
   ['File कर दिया…', 'file kar diya, number EPFIGMS/E/2026/0012345'],
   ['UTR मिला…', 'UTR mila N326261234567890'],
+  ['पर्चा: मददगार के लिए', 'parcha'],
 ]
 const PENDING_YESNO: Chip[] = [['हाँ', 'haan'], ['नहीं', 'nahi']]
+// Planning nominees by voice: relations only, never names or Aadhaar.
+const NOM_CHIPS: Record<string, Chip[]> = {
+  who: [['पत्नी और दो बच्चे', 'patni aur do bachche'], ['पति और बेटी', 'pati aur beti'], ['माँ और पिता', 'maa aur pita'], ['छोड़ें', 'chhodo']],
+  share: [['हाँ, बराबर', 'haan'], ['छोड़ें', 'chhodo']],
+  minor: [['हाँ', 'haan'], ['नहीं', 'nahi']],
+}
 
 export function chipsFor(conv: Conv | null): Chip[] {
   if (!conv) return CHIPS.welcome
   if (conv.pendingScope || conv.pendingCaseAction || conv.pendingConflict || conv.pendingEvidence || conv.session?.pending) return PENDING_YESNO
+  if (conv.nom) return NOM_CHIPS[conv.nom.step] ?? []
   if (conv.diag?.step) return DIAG_CHIPS[conv.diag.step] ?? []
   const phase = conv.session?.phase
   if (conv.activeCase && ['review', 'summary', 'welcome'].includes(phase)) return CASE_CHIPS

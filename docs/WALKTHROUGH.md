@@ -23,6 +23,9 @@
 | 4 | Give the bank and both names | Does the merged-bank and name warning match what they see at their desk? | | |
 | 5 | Read "Where your complaint goes" | Is any step wrong, missing or in the wrong order? | | |
 | 6 | Say: "mera claim abhi under process hai" (new case: tap reset first) | Does Shesh route it sensibly? | | |
+| 7 | In the case, tap **“Helper sheet: how to fill each step”**, then follow it on the real portal *without logging in* | Which step can't they follow? Any wrong menu name? Is anything missing for a worker who can't read? | | |
+| 8 | Reset, tap **“नॉमिनी जोड़ना है”**, plan “wife and 3 children”, open the e-nomination sheet | Would this list save them time at the desk? Is anything EPFO asks for missing? | | |
+| 9 | Reset, tap **“घर में मृत्यु: PF कैसे मिले”** and read the death-claim sheet | Is anything wrong or missing for a widow they would help? (rows 21–36 in docs/FACTS.md) | | |
 
 ## Six questions afterwards
 1. Of the workers you help, how many have "Settled but money not received"? ☐ few ☐ some ☐ many
@@ -31,6 +34,7 @@
 4. Would you use this at your desk, give it to workers, or neither? Why?
 5. What would stop a worker trusting it?
 6. What is the one thing it must do that it doesn't?
+7. For a death claim with **no nomination**, how does your office divide the PF amount, and what proof does a family member need to change the bank account for a settled death claim? *(Open: docs/FACTS.md rows 30 and 36.)*
 
 ## After
 - Copy the notes into `~/shesh-study/walkthroughs/<date>-<role>.md` (this stays out of the repo).

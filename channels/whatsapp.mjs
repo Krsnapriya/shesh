@@ -8,6 +8,7 @@ import { newConversation, startDocument, addStatement, addLedger, turn } from '.
 import { classifyUtterance, PHASES } from '../public/meaninglock.js';
 import { parseStatementText } from '../public/reconcile.js';
 import { nextStep, buildLadder, shareLink, rtiDraft, hrMessage } from '../public/casefile.js';
+import { caseSheet, enominationSheet, deathClaimSheet, sheetText } from '../public/helpsheet.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
@@ -41,7 +42,18 @@ async function send(to, message) {
   if (MOCK) { outbox.push({ to, ...message }); return; }
   await graph(`/${process.env.WA_PHONE_NUMBER_ID}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to, ...message }) });
 }
-async function sendText(to, body) { for (let i = 0; i < body.length; i += 3800) await send(to, { type: 'text', text: { body: body.slice(i, i + 3800), preview_url: false } }); }
+// WhatsApp caps a text at 4,096 characters. Long texts (helper sheets) are split between lines, never inside a word or a Devanagari syllable.
+export function splitText(body, max = 3800) {
+  const parts = []; let cur = '';
+  for (const line of String(body).split('\n')) {
+    if (cur && cur.length + 1 + line.length > max) { parts.push(cur); cur = ''; }
+    if (line.length > max) { for (const w of line.split(' ')) { if (cur && cur.length + 1 + w.length > max) { parts.push(cur); cur = ''; } cur = cur ? `${cur} ${w}` : w; } }
+    else cur = cur ? `${cur}\n${line}` : line;
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+async function sendText(to, body) { for (const part of splitText(body)) await send(to, { type: 'text', text: { body: part, preview_url: false } }); }
 async function sendVoice(to, mp3) {
   if (MOCK) { outbox.push({ to, type: 'audio', audio: { bytes: mp3.length, mime: 'audio/mpeg' } }); return; }
   const form = new FormData(); form.append('messaging_product', 'whatsapp'); form.append('type', 'audio/mpeg');
@@ -149,13 +161,17 @@ async function reply(to, rec, o, services) {
     if (e.type === 'hr' && conv.activeCase) await sendText(to, hrMessage(conv.activeCase, 'hi'));
     if (e.type === 'share' && conv.activeCase) await sendText(to, `मदद करने वाले (यूनियन, NGO, परिवार) को यह लिंक भेजिए। इसमें नाम और पूरा UTR नहीं है:\n${shareLink(conv.activeCase, ORIGIN)}`);
     if (e.type === 'next' && e.step?.link) await sendText(to, e.step.link);
+    if (e.type === 'sheet') {
+      const sh = e.kind === 'case' && conv.activeCase ? caseSheet(conv.activeCase) : e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : null;
+      if (sh) await sendText(to, `🧾 मदद करने वाले के लिए पर्चा (इसे उन्हें दिखाइए या आगे भेजिए):\n\n${sheetText(sh)}`);
+    }
   }
 }
 function ladderText(c) {
   // Hindi first for the worker; the portal names and dates stay exact so a helper can act on them.
   const rungs = buildLadder(c).filter(r => !r.done);
   return `🧭 केस ${c.id}: आगे का रास्ता\n\n` + rungs.map((r, i) => `${i + 1}. ${r.hi}\n   कहाँ: ${r.where}\n   कब: ${r.when}${r.tel ? `\n   फ़ोन: ${r.tel}` : ''}${r.link ? `\n   ${r.link}` : ''}`).join('\n\n') +
-    `\n\nकाम होने पर बताइए: "file kar diya, number …", "UTR mila …", या "aage kya karun?"\nकिसी मददगार को केस भेजना हो तो "share" लिखिए।`;
+    `\n\nकाम होने पर बताइए: "file kar diya, number …", "UTR mila …", या "aage kya karun?"\nकिसी मददगार को केस भेजना हो तो "share" लिखिए। पढ़ना-लिखना मुश्किल हो तो "parcha" लिखिए या बोलिए: मददगार के लिए हर कदम।`;
 }
 
 // ---------- webhook ----------

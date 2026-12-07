@@ -50,3 +50,21 @@ test('whatsapp: webhook signature is required for a real number', async () => {
   assert.equal(W.signatureOk(raw, 'sha256=deadbeef'), false);
   delete process.env.WA_APP_SECRET;
 });
+
+test('whatsapp: the helper sheet and the death-claim sheet arrive as text, with no identifiers', async () => {
+  const F2 = '919800000077'; let k = 0;
+  const m2 = m => ({ from: F2, id: `wamid.s.${k++}`, ...m }); const t2 = s => m2({ type: 'text', text: { body: s } });
+  await W.handleMessage(t2('hi'), services); out();
+  await W.handleMessage(m2({ type: 'interactive', interactive: { button_reply: { id: 'consent_yes' } } }), services); out();
+  for (const s of ['mere pati ki death ho gayi PF kaise milega', 'haan']) await W.handleMessage(t2(s), services);
+  const sent = out().map(x => x.text?.body || '').join('\n');
+  assert.match(sent, /मदद करने वाले के लिए पर्चा/); assert.match(sent, /Form 10D/); assert.match(sent, /never on a call or WhatsApp/);
+  assert.doesNotMatch(sent, /9800000077/);
+});
+
+test('whatsapp: long texts split between lines, under the 4,096-character limit, losing nothing', () => {
+  const body = Array.from({ length: 400 }, (_, i) => `पंक्ति ${i}: मदद करने वाले के लिए पर्चा, line ${i}`).join('\n');
+  const parts = W.splitText(body);
+  assert.ok(parts.length > 1); assert.ok(parts.every(p => p.length <= 3800));
+  assert.equal(parts.join('\n'), body);
+});

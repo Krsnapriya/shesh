@@ -1,6 +1,6 @@
 'use client'
 
-import { BellPlus, CheckCircle2, FileText, Hash, MessageSquare, NotebookPen, Phone, Share2, Smartphone } from 'lucide-react'
+import { ClipboardList, BellPlus, CheckCircle2, FileText, Hash, MessageSquare, NotebookPen, Phone, Share2, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import type { Rung } from '@/lib/shesh/types'
 import { cn } from '@/lib/utils'
@@ -47,6 +47,14 @@ export function LadderPanel() {
       </ol>
 
       {caseFile.regNo && <MonoNote tone="sage">Grievance no. on file: {caseFile.regNo}</MonoNote>}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <ActionButton variant={state.readOnly ? 'primary' : 'outline'} onClick={() => openArtifact('sheet')}>
+          <ClipboardList className="size-4" aria-hidden="true" />
+          Helper sheet: how to fill each step
+        </ActionButton>
+        <span className="text-sm text-muted-foreground">For a CSC operator, union desk or family member. The worker stays beside them for the OTP.</span>
+      </div>
       {caseFile.utr && <MonoNote tone="sage">UTR on file: {caseFile.utr}</MonoNote>}
 
       {!state.readOnly && (

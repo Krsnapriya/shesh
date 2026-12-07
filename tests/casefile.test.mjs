@@ -16,7 +16,7 @@ test('a case starts with filing on EPFiGMS and has a dated escalation ladder', (
   assert.deepEqual(c.ladder.map(r => r.id), ['file','remind','rti','escalate']);
   const filed = markFiled(c, 'EPFIGMS/E/2026/12345', '2026-11-14');
   assert.equal(nextStep(filed).id, 'remind');
-  assert.equal(filed.ladder.find(r => r.id === 'remind').due, '2026-11-29');
+  assert.equal(filed.ladder.find(r => r.id === 'remind').due, '2026-11-24', '7 working days (EPFO Citizens’ Charter), weekends skipped');
   assert.ok(filed.ladder.every(r => r.where && r.who && r.what && r.when), 'every rung says where, who, what, when');
 });
 
@@ -38,7 +38,7 @@ test('RTI draft asks for the facts that settle the question', () => {
 
 test('reminders export as a calendar file', () => {
   const ics = icsFor(markFiled(newCase(draftedState()), 'R', '2026-11-14'));
-  assert.match(ics, /BEGIN:VCALENDAR/); assert.match(ics, /DTSTART;VALUE=DATE:20261129/);
+  assert.match(ics, /BEGIN:VCALENDAR/); assert.match(ics, /DTSTART;VALUE=DATE:20261124/);   // 7 working days after 14 Nov
 });
 
 test('helper link carries the case in the fragment and round-trips (incl. Hindi text)', () => {

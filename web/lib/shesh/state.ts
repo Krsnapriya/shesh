@@ -19,8 +19,11 @@ export const OPENING = {
   en: 'Hello, I am Shesh. Your PF shows “Settled” but the money never came? Tell me in your own language, by speaking or typing.',
 }
 
+/** Helper sheets: assisted filing for a case, e-nomination, and claims after a member dies. */
+export type ArtifactKind = 'rti' | 'hr' | 'sms' | 'share' | 'sheet' | 'sheet-enomination' | 'sheet-death'
+
 export interface TextArtifact {
-  kind?: 'rti' | 'hr' | 'sms' | 'share'
+  kind?: ArtifactKind
   title: string
   body: string
   filename: string

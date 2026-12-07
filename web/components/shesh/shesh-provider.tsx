@@ -13,7 +13,7 @@ import * as api from '@/lib/shesh/api'
 import { names, setProviderNames } from '@/lib/shesh/provider-names'
 import { type Conv, type Engine, type Reader as EngineReader, type TurnOut, loadEngine } from '@/lib/shesh/engine'
 import { splitSentences } from '@/lib/shesh/speech-text'
-import { OPENING, createInitialState, reducer, uid, type SheshState, type TextArtifact } from '@/lib/shesh/state'
+import { OPENING, createInitialState, reducer, uid, type SheshState, type TextArtifact, type ArtifactKind } from '@/lib/shesh/state'
 import type { Capabilities, Gate, LangCode } from '@/lib/shesh/types'
 import { useVoice, type VoiceError } from '@/lib/shesh/use-voice'
 import {
@@ -54,7 +54,7 @@ interface SheshContextValue {
   explain: (hiText: string) => void
   editDraft: (text: string) => void
   addDiary: (who: string, what: string) => void
-  openArtifact: (kind: 'rti' | 'hr' | 'sms' | 'share') => void
+  openArtifact: (kind: ArtifactKind, plan?: unknown) => void
   closeArtifact: () => void
   shareNow: () => void
   downloadIcs: () => void
@@ -339,6 +339,11 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
           case 'share':
             setTimeout(() => openArtifactRef.current('share'), 0)
             break
+          case 'sheet': {
+            const k = e.kind === 'enomination' ? 'sheet-enomination' : e.kind === 'death' ? 'sheet-death' : 'sheet'
+            setTimeout(() => openArtifactRef.current(k, e.plan ?? null), 0)
+            break
+          }
           case 'next':
           case 'reminders':
             document.getElementById('p-ladder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -710,12 +715,22 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     [sync],
   )
 
-  const openArtifact = useCallback((kind: 'rti' | 'hr' | 'sms' | 'share') => {
+  const openArtifact = useCallback((kind: ArtifactKind, plan?: unknown) => {
     const E = engineRef.current
     const c = convRef.current?.activeCase
-    if (!E || !c) return
+    if (!E) return
+    const sheetNote = 'For the person helping to type it in. The worker sits beside them and says the OTP aloud only there. No UAN, Aadhaar, OTP or names are on this sheet.'
+    if (kind === 'sheet-enomination' || kind === 'sheet-death') {
+      const s = kind === 'sheet-death' ? E.helpsheet.deathClaimSheet() : E.helpsheet.enominationSheet(plan ?? convRef.current?.lastNomPlan ?? null)
+      dispatch({ type: 'set', patch: { artifact: { kind, title: s.title, body: E.helpsheet.sheetText(s), filename: `shesh-${kind}.txt`, note: sheetNote } } })
+      return
+    }
+    if (!c) return
     let a: TextArtifact
-    if (kind === 'rti') a = { title: 'RTI request to EPFO', body: E.casefile.rtiDraft(c), filename: `rti-${c.id}.txt`, note: 'File it at rtionline.gov.in (₹10 fee). The officer must reply within 30 days.' }
+    if (kind === 'sheet') {
+      const s = E.helpsheet.caseSheet(c)
+      a = { title: s.title, body: E.helpsheet.sheetText(s), filename: `helper-sheet-${c.id}.txt`, note: sheetNote }
+    } else if (kind === 'rti') a = { title: 'RTI request to EPFO', body: E.casefile.rtiDraft(c), filename: `rti-${c.id}.txt`, note: 'File it at rtionline.gov.in (₹10 fee). The officer must reply within 30 days.' }
     else if (kind === 'hr')
       a = {
         title: 'Message to HR',

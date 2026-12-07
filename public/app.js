@@ -401,7 +401,7 @@ function caseCommand(text){
   if(shortCmd&&/(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t)&&/(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)){
     const m=text.match(/[A-Za-z0-9][A-Za-z0-9\/-]{5,}/g);const reg=m?m.find(x=>/\d/.test(x)):null;
     activeCase=store.save(markFiled(activeCase,reg||'',todayISO()));renderCase();const n=activeCase.ladder.find(r=>r.id==='remind');
-    say(`बहुत बढ़िया, दर्ज कर लिया${reg?`, नंबर ${reg}`:''}। अगर ${n?.due?spokenDate(n.due):'15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए। कैलेंडर में याद दिलाने के लिए Add reminders दबाइए।`);return true;}
+    say(`बहुत बढ़िया, दर्ज कर लिया${reg?`, नंबर ${reg}`:''}। अगर ${n?.due?spokenDate(n.due):'7 कामकाजी दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए। कैलेंडर में याद दिलाने के लिए Add reminders दबाइए।`);return true;}
   if(/rti|आरटीआई|आर टी आई/.test(t)){showRti();say('RTI का मसौदा नीचे तैयार है। इसमें भुगतान की तारीख, IFSC, UTR और पैसा लौटा या नहीं, यह सब माँगा गया है।');return true;}
   if(/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक)/.test(t)){const n=nextStep(activeCase);
     say(n?`अगला कदम: ${n.hi}`:'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।');return true;}

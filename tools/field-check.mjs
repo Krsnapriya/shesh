@@ -89,6 +89,30 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   await shot('2b-scope-returned');
 }
 
+// 2c. A worker who cannot read: nominee planning, the death-claim route and the helper sheet, by tapping only.
+{
+  const tapThrough = async (picks) => { const path = []; for (const pick of picks) { if ((await chipLabels()).includes(pick)) { path.push(pick); await clickText(pick); await sleep(1500); } } return path; };
+  const dialog = () => js(`const d=document.querySelector('[role=dialog]'); return d ? d.innerText + '\\n' + (d.querySelector('textarea')?.value || '') : ''`);   // the sheet itself is in the textarea
+  const closeDialog = () => js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1`);
+  await fresh();
+  const nomPath = await tapThrough(['नॉमिनी जोड़ना है', 'हाँ', 'पत्नी और दो बच्चे', 'हाँ, बराबर', 'नहीं']);
+  const nomSheet = await dialog(); await closeDialog(); await sleep(500);
+  await fresh();
+  const deathPath = await tapThrough(['घर में मृत्यु: PF कैसे मिले', 'हाँ']);
+  const deathSheet = await dialog(); await closeDialog(); await sleep(500);
+  await fresh();
+  const casePath = await tapThrough(['Complaint बंद हो गई, पर पैसे नहीं आए', 'हाँ', 'कोई पेमेंट नहीं आया', 'हाँ, बनाओ', 'छोड़ें', 'छोड़ें', 'पर्चा: मददगार के लिए']);
+  const caseSheetText = await dialog();
+  const printable = await js(`return !!document.querySelector('[data-print-sheet]') && [...document.querySelectorAll('[role=dialog] button')].some(b=>b.textContent.trim()==='Print')`);
+  await shot('2c-helper-sheet'); await closeDialog(); await sleep(500);
+  const ladderButton = await js(`return [...document.querySelectorAll('#p-ladder button')].some(b=>/Helper sheet/.test(b.textContent))`);
+  results.assisted = {
+    nominee: { path: nomPath, sheetOpened: /e-nomination/.test(nomSheet), sharesShown: /34%/.test(nomSheet) && /33%/.test(nomSheet), whatToBring: /Aadhaar no\., name and DOB/.test(nomSheet) },
+    death: { path: deathPath, sheetOpened: /claims after a PF member dies/.test(deathSheet), formsNamed: /Form 20/.test(deathSheet) && /Form 10D/.test(deathSheet) },
+    caseSheet: { path: casePath, opened: /Helper sheet for case/.test(caseSheetText), otpRule: /never on a call or WhatsApp/.test(caseSheetText), printable, ladderButton },
+  };
+}
+
 // 3. Provider fails mid-conversation (credits run out): every /api call after the first turn answers "no credits".
 {
   await fresh();

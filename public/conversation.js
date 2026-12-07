@@ -7,7 +7,8 @@ import { reconcile, reconcileLedger } from './reconcile.js';
 import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addDiary, syncCase } from './casefile.js';
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
 import { spokenDate } from './fixture.js';
-import { classifyScope, SCOPE_TEXT, OUT_OF_SCOPE } from './scope.js';
+import { classifyScope, SCOPE_TEXT, OUT_OF_SCOPE, mentionsNominee } from './scope.js';
+import { parseNominees, equalShares, parseShares, nomineeNotes, caseSheet } from './helpsheet.js';
 
 export const LANG_NAMES = { 'hi-IN': 'हिंदी', 'en-IN': 'English', 'te-IN': 'తెలుగు', 'ta-IN': 'தமிழ்', 'bn-IN': 'বাংলা', 'mr-IN': 'मराठी', 'kn-IN': 'ಕನ್ನಡ', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
 const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
@@ -16,7 +17,7 @@ const emptyDiag = returned => ({ step: null, bank: null, bankText: '', nameA: ''
 
 export function newConversation({ today = new Date().toISOString().slice(0, 10), lang = 'auto' } = {}) {
   // Real channels resolve "kal" / "parson" against today, not the web demo's fixed fictional date.
-  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, pendingCaseAction: null, pendingScope: null, scopeAsked: false, saidBankIssue: false, passbookResult: null,
+  return { session: { ...newSession(), sessionDate: today }, diag: emptyDiag(), activeCase: null, pendingEvidence: null, pendingConflict: null, pendingCaseAction: null, pendingScope: null, familyClaim: false, nom: null, lastNomPlan: null, scopeAsked: false, saidBankIssue: false, passbookResult: null,
     replyLang: lang === 'auto' ? 'hi-IN' : lang, langMode: lang, helper: false, today };
 }
 
@@ -34,6 +35,7 @@ function currentDiagnosis(c) {
   if (g.returned) d.returned = g.returned;
   if (g.bank) d.bankName = { into: g.bank.into, name: g.bank.names[0], year: g.bank.year };
   if (c.saidBankIssue && !g.bank) d.bankIssue = true;
+  if (c.familyClaim) d.familyClaim = true;
   if (g.nameA && g.nameB) { const r = matchNames(g.nameA, g.nameB); d.name = { verdict: r.verdict, score: r.score, a: g.nameA, b: g.nameB }; }
   return d;
 }
@@ -125,7 +127,7 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
     const pa = c.pendingCaseAction; c.pendingCaseAction = null; const k = classifyUtterance(text, PHASES.CONSENT).kind;
     if (k === 'yes' && c.activeCase) {
       if (pa.type === 'filed') { saveCase(o, markFiled(c.activeCase, pa.reg || '', c.today)); const n = c.activeCase.ladder.find(r => r.id === 'remind');
-        fx(o, { type: 'reminders' }); return say(o, `दर्ज कर लिया${pa.reg ? `, नंबर ${pa.reg}` : ''}। अगर ${n?.due ? spokenDate(n.due) : '15 दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए।`); }
+        fx(o, { type: 'reminders' }); return say(o, `दर्ज कर लिया${pa.reg ? `, नंबर ${pa.reg}` : ''}। अगर ${n?.due ? spokenDate(n.due) : '7 कामकाजी दिन'} तक काम का जवाब न आए, तो रिमाइंडर भेजिए और 14470 पर फ़ोन कीजिए।`); }
       if (pa.type === 'utr') { saveCase(o, addUtr(c.activeCase, pa.utr, c.today)); return say(o, 'UTR दर्ज कर लिया। अब बैंक से पूछिए कि यह पैसा किस खाते में गया। यह कदम केस में जोड़ दिया है।'); }
     }
     if (k === 'no') return say(o, 'ठीक है, कुछ दर्ज नहीं किया।');
@@ -133,6 +135,27 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
   if (c.pendingScope) {
     // Out-of-scope routes are only given after the worker says yes; "no" goes back to the normal flow with their story.
     const ps = c.pendingScope; c.pendingScope = null; const k = classifyUtterance(text, PHASES.CONSENT).kind;
+    if (ps.scope === 'family_claim') {
+      if (k === 'yes') {
+        c.familyClaim = true; c.session = { ...c.session, familyClaim: true }; fx(o, { type: 'scope', scope: 'family_claim' });
+        if (ps.then === 'returned' && !c.diag.returned) { c.pendingScope = { scope: 'returned', text: ps.text, lang: ps.lang }; return say(o, SCOPE_TEXT.returned.ask); }
+        say(o, 'ठीक है, यह क्लेम आपके नाम से आगे बढ़ाएँगे।');
+        return interpret(o, ps.text, { understand, lang: ps.lang });
+      }
+      if (k === 'no') say(o, 'ठीक है, मैं गलत समझी।');
+      return interpret(o, ps.text, { understand, lang: ps.lang });
+    }
+    if (k === 'yes' && ps.scope === 'nominee') {
+      fx(o, { type: 'scope', scope: 'nominee' }); c.nom = { step: 'who', tries: 0 };
+      return say(o, `${SCOPE_TEXT.nominee.refer} किन-किन को नॉमिनी बनाना है? रिश्ते बताइए, जैसे “पत्नी और दो बेटियाँ”।`);
+    }
+    if (k === 'yes' && ps.scope === 'death_claim') {
+      // They confirmed it is a late member's claim: if it later turns out "settled, not received", the complaint is the claimant's.
+      c.familyClaim = true; c.session = { ...c.session, familyClaim: true };
+      fx(o, { type: 'scope', scope: 'death_claim' }); fx(o, { type: 'sheet', kind: 'death' });
+      return say(o, SCOPE_TEXT.death_claim.refer);
+    }
+    if (ps.mid) return say(o, `ठीक है। ${c.session.lastReply || ''}`);   // a mid-flow question never re-reads the old words
     if (k === 'yes' && ps.scope === 'returned') {
       c.diag = { ...c.diag, returned: c.diag.returned || { date: null, said: true } }; fx(o, { type: 'returned', returned: c.diag.returned }); fx(o, { type: 'scope', scope: 'returned' });
       say(o, SCOPE_TEXT.returned.note);
@@ -148,13 +171,26 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
     if (k === 'no') { say(o, 'ठीक है, मैं गलत समझी।'); return interpret(o, says ? text : ps.text, { understand, lang: ps.lang }); }
     return interpret(o, says ? text : ps.text, { understand, lang: ps.lang });
   }
+  if (c.nom) return handleNom(o, text);
+  // "Nominee kaise badlun?" at any point: ask first; it never touches the complaint in progress.
+  if (mentionsNominee(text) && text.trim().split(/\s+/).length <= 12 && c.session.phase !== PHASES.WELCOME && !(c.session.phase === PHASES.PROBLEM && !c.scopeAsked)) {
+    c.pendingScope = { scope: 'nominee', text, lang: lang || null, mid: true }; fx(o, { type: 'scope_question', scope: 'nominee', cue: 'nominee' });
+    return say(o, SCOPE_TEXT.nominee.ask);
+  }
   if (c.diag.step) return handleDiag(o, text);
   if (c.activeCase && caseCommand(o, text)) return o;
   if (c.session.phase === PHASES.WELCOME) c.session = startVoiceOnly(c.session).state;
   // The worker's first story: is this the problem Shesh is built for? Ask, never dismiss.
-  if (c.session.phase === PHASES.PROBLEM && !c.scopeAsked && text.trim().split(/\s+/).length >= 5) {
-    const sc = classifyScope(text); c.scopeAsked = true;
+  const words = text.trim().split(/\s+/).length;
+  const sc = c.session.phase === PHASES.PROBLEM && !c.scopeAsked && words >= 2 ? classifyScope(text) : null;
+  if (sc && (words >= 5 || sc.familyClaim || sc.scope === 'nominee')) {
+    c.scopeAsked = true;
     if (sc.bankIssue) c.saidBankIssue = true;
+    if (sc.familyClaim && sc.scope !== 'death_claim') {
+      c.pendingScope = { scope: 'family_claim', text, lang: lang || null, then: sc.scope };
+      fx(o, { type: 'scope_question', scope: 'family_claim', cue: sc.cue });
+      return say(o, SCOPE_TEXT.family_claim.ask);
+    }
     if (OUT_OF_SCOPE.has(sc.scope) || (sc.scope === 'returned' && !c.diag.returned)) {
       c.pendingScope = { scope: sc.scope, text, lang: lang || null };
       fx(o, { type: 'scope_question', scope: sc.scope, cue: sc.cue });
@@ -213,13 +249,13 @@ function handleDiag(o, text) {
     const m = text.toUpperCase().match(/\b[A-Z]{4}0[A-Z0-9]{6}\b/); const ifsc = m ? checkIfsc(m[0]) : null;
     fx(o, { type: 'diag', bankText: g.bankText, merged, ifsc });
     g.step = 'name_bank'; if (c.activeCase) saveCase(o, withDiagnosis(c.activeCase, currentDiagnosis(c)));
-    const lead = merged ? `ध्यान दीजिए: ${merged.names[0].replace(/\b\w/g, x => x.toUpperCase())} अब ${merged.into} का हिस्सा है। अगर UAN में पुराना IFSC है, तो पैसा वापस लौट सकता है। इसे सबसे पहले ठीक करना होगा।` : skip ? 'ठीक है।' : 'ठीक है, यह बैंक किसी विलय से नहीं बदला है।';
+    const lead = merged ? `ध्यान दीजिए: ${merged.names[0].replace(/\b\w/g, x => x.toUpperCase())} अब ${merged.into} का हिस्सा है। ${c.familyClaim ? 'अगर क्लेम में पुराना IFSC दिया है' : 'अगर UAN में पुराना IFSC है'}, तो पैसा वापस लौट सकता है। इसे सबसे पहले ठीक करना होगा।` : skip ? 'ठीक है।' : 'ठीक है, यह बैंक किसी विलय से नहीं बदला है।';
     return say(o, `${lead} अब बताइए, बैंक पासबुक पर आपका नाम ठीक कैसे लिखा है?`);
   }
   if (g.step === 'name_bank') {
     g.nameA = skip ? '' : cleanName(text); g.step = 'name_epfo';
     if (skip) { g.step = null; return finishDiag(o, ''); }
-    return say(o, 'और EPFO या UAN में आपका नाम कैसे लिखा है? पता न हो तो “पता नहीं” कहिए।');
+    return say(o, c.familyClaim ? 'और क्लेम या नॉमिनेशन में आपका नाम कैसे लिखा है? पता न हो तो “पता नहीं” कहिए।' : 'और EPFO या UAN में आपका नाम कैसे लिखा है? पता न हो तो “पता नहीं” कहिए।');
   }
   if (g.step === 'name_epfo') {
     g.step = null;
@@ -227,7 +263,7 @@ function handleDiag(o, text) {
     g.nameB = cleanName(text); const r = matchNames(g.nameA, g.nameB);
     fx(o, { type: 'diag', bankText: g.bankText, merged: g.bank, name: r, a: g.nameA, b: g.nameB });
     const line = r.verdict === 'same' ? 'दोनों नाम एक ही हैं, बस लिखावट या लिपि अलग है। यह रुकावट की वजह नहीं लगती।'
-      : r.verdict === 'variant' ? 'नाम लगभग एक जैसे हैं, पर पूरी तरह नहीं, जैसे छोटा अक्षर या अधूरा नाम। EPFO इसे mismatch मान सकता है, इसलिए HR से ठीक करवाना अच्छा रहेगा।'
+      : r.verdict === 'variant' ? `नाम लगभग एक जैसे हैं, पर पूरी तरह नहीं, जैसे छोटा अक्षर या अधूरा नाम। EPFO इसे mismatch मान सकता है, ${c.familyClaim ? 'इसलिए शिकायत में यह बात लिखिए।' : 'इसलिए HR से ठीक करवाना अच्छा रहेगा।'}`
       : 'बैंक और EPFO में नाम अलग हैं। यह पैसा अटकने की असली वजह हो सकती है। इसे केस में पहले कदम में रखा है।';
     return finishDiag(o, line);
   }
@@ -237,7 +273,49 @@ function finishDiag(o, line) {
   const c = o.conv; c.diag = { ...c.diag, step: null };
   saveCase(o, c.activeCase ? withDiagnosis(c.activeCase, currentDiagnosis(c)) : newCase(c.session, { diagnosis: currentDiagnosis(c), now: c.today }));
   const first = nextStep(c.activeCase); const who = first.id === 'file' ? ' इसे आपके EPFO क्षेत्रीय कार्यालय की शिकायत शाखा पढ़ेगी।' : '';
-  return say(o, `${line ? line + ' ' : ''}आपका केस ${c.activeCase.id.replaceAll('-', ' ')} तैयार है। पहला कदम: ${first.hi}${who} आगे का पूरा रास्ता भेज दिया है: कहाँ जाएगा, कौन देखेगा, और कब आगे बढ़ना है।`);
+  return say(o, `${line ? line + ' ' : ''}आपका केस ${c.activeCase.id.replaceAll('-', ' ')} तैयार है। पहला कदम: ${first.hi}${who} आगे का पूरा रास्ता भेज दिया है: कहाँ जाएगा, कौन देखेगा, और कब आगे बढ़ना है। पढ़ना-लिखना मुश्किल हो तो “पर्चा” कहिए: मदद करने वाले के लिए हर कदम लिख दूँगी।`);
+}
+
+// ---------- nominees by voice: who, what share, any minors. Names, Aadhaar and bank details are never asked here ----------
+const STOP_NOM = /^(chhodo|छोड़ो|छोड़ें|cancel|band karo|बंद करो|rehne do|रहने दो|baad mein|बाद में)\b/i;
+const groupHi = people => { const m = new Map(); for (const p of people) m.set(p.hi, (m.get(p.hi) || 0) + 1); return [...m].map(([h, n]) => n > 1 ? `${n} ${h}` : h).join(', '); };
+function handleNom(o, text) {
+  const c = o.conv; const n = { ...c.nom }; c.nom = n;
+  if (STOP_NOM.test(text.trim())) { c.nom = null; return say(o, 'ठीक है, नॉमिनी की सूची छोड़ दी।'); }
+  const finish = minor => {
+    const plan = { people: n.people, shares: n.shares || null, minor }; c.nom = null; c.lastNomPlan = plan;
+    fx(o, { type: 'sheet', kind: 'enomination', plan });
+    const notes = nomineeNotes(plan).filter(x => !/शादी के बाद/.test(x.hi)).map(x => x.hi).slice(0, 2);
+    return say(o, `नॉमिनी की सूची तैयार है: ${n.people.map((p, i) => `${p.hi}${n.shares ? ` ${n.shares[i]}%` : ''}`).join(', ')}। ${notes.join(' ')} मददगार के लिए पर्चा भेज दिया है। हर नॉमिनी का आधार, नाम और जन्मतिथि आधार के हिसाब से, पता, बैंक खाता और फ़ोटो साथ लाइए; ये मुझे मत बताइए।`);
+  };
+  if (n.step === 'who') {
+    const people = parseNominees(text);
+    if (!people.length) {
+      if (++n.tries >= 2) { c.nom = null; fx(o, { type: 'sheet', kind: 'enomination', plan: null }); return say(o, 'मैं रिश्ते समझ नहीं पाई। मददगार के लिए नॉमिनेशन का पूरा पर्चा भेज दिया है; उसमें सब लिखा है।'); }
+      return say(o, 'रिश्ते बताइए, जैसे “पत्नी और दो बेटियाँ” या “माँ और भाई”। नाम मत बताइए।');
+    }
+    n.people = people; n.tries = 0;
+    if (people.length === 1) { n.shares = [100]; n.step = 'minor'; return say(o, `${groupHi(people)}। एक ही नॉमिनी हैं, तो पूरा 100% उन्हीं का। क्या वे 18 साल से कम उम्र के हैं?`); }
+    n.step = 'share';
+    return say(o, `${groupHi(people)}: कुल ${people.length} लोग। क्या PF का पैसा सब में बराबर बाँटना है? हाँ कहिए, या इसी क्रम में हर एक का हिस्सा प्रतिशत में बोलिए, जैसे “50, 25, 25”।`);
+  }
+  if (n.step === 'share') {
+    const k = classifyUtterance(text, PHASES.CONSENT).kind;
+    const sh = parseShares(text, n.people.length) || (k === 'yes' ? equalShares(n.people.length) : null);
+    if (!sh) {
+      if (++n.tries >= 2) { n.shares = null; n.step = 'minor'; n.tries = 0; return say(o, 'हिस्से 100 के बराबर नहीं बने। यह मददगार के साथ तय कर लीजिए; कुल 100% होना चाहिए। क्या कोई नॉमिनी 18 साल से कम उम्र का है?'); }
+      return say(o, `${n.people.length} हिस्से बताइए जिनका जोड़ 100 हो, या बराबर बाँटने के लिए “हाँ” कहिए।`);
+    }
+    n.shares = sh; n.step = 'minor'; n.tries = 0;
+    return say(o, `हिस्से: ${n.people.map((p, i) => `${p.hi} ${sh[i]}%`).join(', ')}। क्या कोई नॉमिनी 18 साल से कम उम्र का है?`);
+  }
+  if (n.step === 'minor') {
+    const k = classifyUtterance(text, PHASES.CONSENT).kind;
+    if (k === 'yes' || k === 'no') return finish(k === 'yes');
+    if (++n.tries >= 2) return finish(null);
+    return say(o, 'हाँ या नहीं: क्या कोई नॉमिनी 18 साल से कम उम्र का है?');
+  }
+  c.nom = null; return o;
 }
 
 function caseCommand(o, text) {
@@ -245,6 +323,11 @@ function caseCommand(o, text) {
   // Case-changing commands are short. A long story that mentions "file" or "madad" is a story, not a command (same rule as MeaningLock).
   // (A long "14470 ne bola ki …" is still saved to the diary: that only records what the worker said.)
   const shortCmd = text.trim().split(/\s+/).length <= 12;
+  // Assisted filing: a sheet for whoever helps the worker type it in, with the worker beside them for the OTP.
+  if (shortCmd && /(parcha|parchi|पर्चा|पर्ची|helper sheet|\bsheet\b|kaise bhar|कैसे भर|form kaise|फ़ॉर्म कैसे|फॉर्म कैसे|kaise file|कैसे फ़ाइल|कैसे फाइल|padh nahi|पढ़ नहीं|likh nahi|लिख नहीं|anpadh|अनपढ़|padhna nahi|पढ़ना नहीं)/.test(t)) {
+    const s = caseSheet(c.activeCase); fx(o, { type: 'sheet', kind: 'case' });
+    say(o, `${s.forWorker} ${s.safety[1].hi}`); return true;
+  }
   // Recording a filing or a UTR changes the case and its deadlines, so Shesh reads it back first.
   if (shortCmd && /utr|यूटीआर|यू टी आर/.test(t)) {
     const m = text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/); if (!m) { say(o, 'UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या लिखकर भेजिए।'); return true; }

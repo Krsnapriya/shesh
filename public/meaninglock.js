@@ -154,9 +154,12 @@ export function buildDraft(state,lang=state.draftLanguage){
  const d=state.document;const amount=d?rupees(d.amount):'राशि स्पष्ट नहीं';
  const part=typeof state.worker.amountReceived==='number' && d && state.worker.amountReceived<d.amount;
  const source=state.worker.origin;
+ // A nominee or family member claiming after the member's death: same request, about the late member's claim.
+ const fam=!!state.familyClaim;
  const textHi=([
- 'विषय: PF निकासी के भुगतान विवरण की पुष्टि का अनुरोध',
+ fam?'विषय: स्वर्गीय PF सदस्य के डेथ क्लेम के भुगतान विवरण की पुष्टि का अनुरोध':'विषय: PF निकासी के भुगतान विवरण की पुष्टि का अनुरोध',
  '',
+ fam?`मैं अपने स्वर्गीय परिवार-सदस्य (UAN: ____________) के PF का दावेदार/नॉमिनी हूँ। ${d?`डेथ क्लेम में ${amount} “Settled” दिखाया गया है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'डेथ क्लेम “Settled” दिखाया गया है।'}`:
  d?`मेरे उपलब्ध क्लेम रिकॉर्ड में ${amount} की निकासी “Settled” दिखाई गई है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'मैं अपने PF निकासी भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।',
  source==='salary'?'मेरे अनुसार हाल का एक बैंक क्रेडिट वेतन का था; PF भुगतान की पहचान अभी नहीं हुई है।':
  part?`मेरे अनुसार PF के रूप में ${rupees(state.worker.amountReceived)} प्राप्त हुए हैं, जबकि दावा ${amount} का दिख रहा है। शेष राशि स्पष्ट नहीं है।`:
@@ -165,7 +168,8 @@ export function buildDraft(state,lang=state.draftLanguage){
  '', 'धन्यवाद।'
  ]).join('\n');
  const textEn=([
- 'Subject: Request to clarify PF withdrawal payment details','',
+ fam?'Subject: Request to clarify the payment of a death claim (PF of a deceased member)':'Subject: Request to clarify PF withdrawal payment details','',
+ fam?`I am the claimant/nominee for the PF of my late family member (UAN: ____________). ${d?`The death claim reports ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'The death claim is shown as “Settled”.'}`:
  d?`My available claim record reports a withdrawal of ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'I am requesting clarification of my PF withdrawal payment details.',
  source==='salary'?'I believe a recent credit was salary, and I have not identified the PF credit.':
  part?`I report receiving ${rupees(state.worker.amountReceived)} as PF against a reported claim amount of ${amount}; the remainder is unclear.`:

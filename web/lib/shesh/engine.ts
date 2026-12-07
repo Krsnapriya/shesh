@@ -76,6 +76,12 @@ export interface Engine {
     gateTranslate: (hi: string, target: string, tr: (t: string, target: string) => Promise<string>, phrases?: any) => Promise<{ text: string; lang: string; checked: boolean; reviewed?: boolean; fellBack?: boolean }>
   }
   readback: { READBACK_PHRASES: any }
+  helpsheet: {
+    caseSheet: (c: CaseFileData) => any
+    enominationSheet: (plan?: any) => any
+    deathClaimSheet: () => any
+    sheetText: (s: any) => string
+  }
   fixture: { DEMO_DATE: string; SAMPLE_READS: any; rupees: (n: number) => string; spokenDate: (iso: string) => string }
 }
 
@@ -93,7 +99,8 @@ export function loadEngine(): Promise<Engine> {
     load('/speech-text.js'),
     load('/readback-i18n.js'),
     load('/fixture.js'),
-  ]).then(([conversation, meaninglock, reconcile, casefile, diagnose, speech, readback, fixture]) => ({
+    load('/helpsheet.js'),
+  ]).then(([conversation, meaninglock, reconcile, casefile, diagnose, speech, readback, fixture, helpsheet]) => ({
     conversation,
     meaninglock,
     reconcile,
@@ -102,6 +109,7 @@ export function loadEngine(): Promise<Engine> {
     speech,
     readback,
     fixture,
+    helpsheet,
   }))
   cached.catch(() => {
     cached = null

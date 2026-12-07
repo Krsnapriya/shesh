@@ -1,6 +1,6 @@
 'use client'
 
-import { Copy, Download, Send, Share2, Smartphone } from 'lucide-react'
+import { Copy, Download, Printer, Send, Share2, Smartphone } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -28,11 +28,16 @@ export function TextDialog() {
           <DialogTitle className="text-lg">{a.title}</DialogTitle>
           {a.note && <DialogDescription className="text-muted-foreground">{a.note}</DialogDescription>}
         </DialogHeader>
+        {a.kind?.startsWith('sheet') && (
+          <pre data-print-sheet className="hidden whitespace-pre-wrap font-mono text-xs print:block">
+            {a.body}
+          </pre>
+        )}
         <textarea
           readOnly
           value={a.body}
-          rows={a.kind === 'share' || a.kind === 'sms' ? 4 : 14}
-          className="w-full rounded-md border-[1.5px] border-ink/70 bg-card p-3 font-mono text-sm leading-relaxed break-all text-foreground"
+          rows={a.kind === 'share' || a.kind === 'sms' ? 4 : a.kind?.startsWith('sheet') ? 18 : 14}
+          className={`w-full rounded-md border-[1.5px] border-ink/70 bg-card p-3 font-mono text-sm leading-relaxed text-foreground ${a.kind === 'share' ? 'break-all' : 'break-words'}`}
           aria-label={a.title}
         />
         <div className="flex flex-wrap gap-2">
@@ -70,6 +75,12 @@ export function TextDialog() {
               }}
             >
               {busy ? 'Making voice note…' : 'Voice note of the next step (MP3)'}
+            </ActionButton>
+          )}
+          {a.kind?.startsWith('sheet') && (
+            <ActionButton onClick={() => window.print()}>
+              <Printer className="size-4" aria-hidden="true" />
+              Print
             </ActionButton>
           )}
           <ActionButton onClick={copy}>

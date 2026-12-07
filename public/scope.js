@@ -15,16 +15,32 @@ const RX = {
   partial: /\bonly\b[^.]{0,30}(rs\.?|inr|₹|\d)|less (amount|money)|\bremaining\b|reduction|(received|credited|got)[^.]{0,40}\binstead\b|instead of (rs\.?|inr|₹)|(received|credited|got)[^.]{0,30}\bout of\b|didn.?t (get|got) full|(received|got) (my )?(employee|employer|pf|epf)[^.]{0,40}share|will i get (my )?pension|not (the )?full|10 ?c\b[^.]{0,80}\b(credit|receiv|got|get)\w*[^.]{0,80}\b(19|not)\b|form ?19\b[^.]{0,60}\bnot (yet )?(credit|receiv)|pension[^.]{0,50}(not|didn.?t) (receiv|credit|get)|(got|received|credited) (my )?(pension|eps)[^.]{0,60}(not|didn.?t)[^.]{0,30}(pf|epf)|(i just got|only got|received only)|कम पैसा|कम रकम|आधा|बाकी (पैसा|रकम)|baki/i,
   bankIssue: /\bifsc\b|account (no\.?|number|details?)?[^.]{0,25}(wrong|incorrect|closed|galat|changed|missing|inactive|mistake)|(wrong|incorrect|galat) (bank|account|a\/c|ifsc|details)|bank (account )?details (were |was |are )?(wrong|incorrect)|leading ?0|\b0 (is )?missing|starting (\"?0\"?|digit|zero)|last (\d|four|4|5) digit|account (is |was |got )?(closed|inactive|dormant)|merg(ed|er)|new ifsc|old ifsc|गलत|galat|खाता बंद|बंद खाता/i,
   nameIssue: /name[^.]{0,30}(mismatch|wrong|different|not match|spelling|galat)|wrong name|नाम (गलत|अलग)/i,
+  // A PF member has died: the family claims. Checked before everything else (docs/FACTS.md rows 21-30).
+  death: /\b(died|dead|death|expired|passed away|demise|deceased|no more|late (father|mother|husband|wife|son|daughter|papa|pati))\b|death claim|guzar ga|gujar ga|guzar chuk|nahi rahe|नहीं रहे|गुज़र|गुजर|मृत्यु|निधन|देहांत|स्वर्गवास|swargwas|\bmaut\b|मौत|form[ -]?20\b|फ़ॉर्म 20|फॉर्म 20|\bedli\b|widow pension|vidhwa|विधवा/i,
+  nominee: /nomin|नॉमिनी|नोमिनी|नामिनी|नामांकन|नामनिर्देशन/i,
   received: /^(yes,? )?i (have )?received (my|the) (amount|money|pf)\b|got (my|the) (amount|money) (credited|today)|both (my )?epf (&|and) eps (has been |got )?credited|(amount|money|pf) (got |has been )?credited (just|today|yesterday)/i,
 };
 
 const last = (rx, t) => { let i = -1; const g = new RegExp(rx.source, rx.flags.includes('g') ? rx.flags : rx.flags + 'g'); for (const m of t.matchAll(g)) i = m.index; return i; };
 
 /**
- * @returns {{scope: 'not_received'|'returned'|'partial'|'under_process'|'rejected'|'transfer'|'other', bankIssue: boolean, nameIssue: boolean, cue: string}}
+ * @returns {{scope: 'not_received'|'returned'|'partial'|'under_process'|'rejected'|'transfer'|'nominee'|'death_claim'|'other', familyClaim: boolean, bankIssue: boolean, nameIssue: boolean, cue: string}}
  */
 export function classifyScope(raw) {
   const t = ' ' + String(raw || '').replace(/\s+/g, ' ') + ' ';
+  const base = baseScope(t);
+  // A family claiming after a member's death. If it is "settled, but the money didn't come", it is still Shesh's
+  // problem, with the claimant as the worker (familyClaim). Anything else about a death claim gets its own route.
+  if (RX.death.test(t)) {
+    const settled = last(RX.settled, t) >= 0;
+    if (settled && ['not_received', 'returned', 'partial'].includes(base.scope)) return { ...base, familyClaim: true, cue: t.match(RX.death)[0] };
+    return { ...base, scope: 'death_claim', familyClaim: true, cue: t.match(RX.death)[0] };
+  }
+  // Adding or changing a nominee: a different job (e-nomination), unless the story is really about a settled claim.
+  if (RX.nominee.test(t) && !(last(RX.settled, t) >= 0 && ['not_received', 'returned', 'partial'].includes(base.scope))) return { ...base, scope: 'nominee', familyClaim: false, cue: t.match(RX.nominee)[0] };
+  return { ...base, familyClaim: false };
+}
+function baseScope(t) {
   const bankIssue = RX.bankIssue.test(t), nameIssue = RX.nameIssue.test(t);
   const out = (scope, cue) => ({ scope, bankIssue, nameIssue, cue });
   const settledAt = last(RX.settled, t), notSettledAt = last(RX.notSettled, t);
@@ -58,10 +74,22 @@ export const SCOPE_TEXT = {
     ask: 'आपकी बात से लगता है कि यह PF ट्रांसफर का मामला है, यानी पुराने PF खाते से नए में, बैंक में पैसा नहीं। क्या यही बात है?',
     refer: 'ट्रांसफर में पैसा बैंक में नहीं, आपके नए PF खाते में आता है। नए खाते की पासबुक देखिए। वहाँ न दिखे तो EPFiGMS पर शिकायत कीजिए, या 14470 पर पूछिए। मैं अभी बैंक में न आए पैसे की मदद करती हूँ, ट्रांसफर की नहीं।',
   },
+  nominee: {
+    ask: 'आपकी बात से लगता है कि आप PF में नॉमिनी जोड़ना या बदलना चाहते हैं। क्या यही बात है?',
+    refer: 'नॉमिनी UAN पोर्टल पर ई-नॉमिनेशन से जुड़ता है, और आख़िर में आधार OTP से साइन होता है। अगर शादी हुई है या बच्चे हैं, तो नॉमिनी परिवार से ही होना चाहिए। मैं आपके साथ नॉमिनी की सूची बना देती हूँ, फिर मददगार के लिए पर्चा।',
+  },
+  death_claim: {
+    ask: 'बहुत अफ़सोस है। आपकी बात से लगता है कि परिवार में किसी PF सदस्य की मृत्यु के बाद उनका PF, पेंशन या बीमा लेना है। क्या यही बात है?',
+    refer: 'इसके लिए डेथ क्लेम भरा जाता है: PF के लिए फ़ॉर्म 20, पेंशन के लिए 10D, और नौकरी के दौरान मृत्यु हुई हो तो बीमा के लिए 5(IF), तीनों एक ही फ़ॉर्म में। नॉमिनेशन हुआ था तो नॉमिनी अपने आधार OTP से ऑनलाइन क्लेम कर सकता है, वरना EPFO दफ़्तर जाना होगा। मददगार के लिए पूरा पर्चा बना दिया है। अगर क्लेम “Settled” दिखता है पर पैसा नहीं आया, तो कहिए: “settled hai par paisa nahi aaya”, फिर मैं उसकी शिकायत बनाऊँगी।',
+  },
+  family_claim: {
+    ask: 'बहुत अफ़सोस है। यह पैसा परिवार के उस सदस्य के PF का है जिनकी मृत्यु हुई, और आप नॉमिनी या परिवार के तौर पर क्लेम कर रहे हैं, सही?',
+  },
   returned: {
     ask: 'आपकी बात से लगता है कि पैसा भेजा गया था पर बैंक से वापस लौट गया। क्या यही बात है?',
     note: 'लौटा हुआ पैसा EPFO के पास वापस जाता है, खोता नहीं। पहले बैंक की जानकारी ठीक करवानी होगी, फिर EPFO से दोबारा भुगतान माँगना होगा। यह कदम आपके केस में सबसे ऊपर रहेगा।',
   },
 };
 
-export const OUT_OF_SCOPE = new Set(['under_process', 'rejected', 'transfer']);
+export const mentionsNominee = t => RX.nominee.test(String(t || ''));
+export const OUT_OF_SCOPE = new Set(['under_process', 'rejected', 'transfer', 'nominee', 'death_claim']);
