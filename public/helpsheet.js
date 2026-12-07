@@ -68,7 +68,8 @@ function block(r, c) {
       src: SRC.charter, sure: 'verified' };
     case 'rti': return { id: r.id, title: 'Ask for the facts under RTI', where: 'rtionline.gov.in', url: 'https://rtionline.gov.in/',
       steps: ['Submit a request to EPFO (Employees’ Provident Fund Organisation) as the public authority; follow the screen.', 'Paste Shesh’s RTI text (below) and fill the name, UAN and address fields in person.', 'Pay the ₹10 fee online and keep the registration number. EPFO must reply within 30 days.'],
-      paste: { label: 'Paste this as the RTI request', text: rtiDraft(c) }, src: SRC.rti, sure: 'secondary' };
+      // The diary quotes officials verbatim and may carry names, so this copy leaves it out; the full RTI stays in the case.
+      paste: { label: 'Paste this as the RTI request (the diary of what officials said is in the full RTI in the case, not here)', text: rtiDraft({ ...c, diary: [] }) }, src: SRC.rti, sure: 'secondary' };
     case 'escalate': return { id: r.id, title: 'Escalate', where: 'pgportal.gov.in (CPGRAMS)', url: 'https://pgportal.gov.in/',
       steps: ['Lodge a grievance on CPGRAMS (EPFO’s charter lists it next to EPFiGMS).', 'Give the EPFiGMS number, the RTI reply if any, and Shesh’s case summary.'], src: SRC.charter, sure: 'verified' };
     case 'bank': return { id: r.id, title: 'Ask the bank where the UTR went', where: 'Your bank branch, then cms.rbi.org.in', url: SRC.rbi.url,
@@ -198,6 +199,6 @@ export function sheetText(s) {
     if (b.paste) L.push(`  ${b.paste.label}:`, '  ----------', ...b.paste.text.split('\n').map(t => `  ${t}`), '  ----------');
     L.push(`  Source: ${b.src.label}${b.sure === 'secondary' ? ' (menu labels not in an EPFO document: follow the screen)' : ''}`, '');
   });
-  L.push('Made by Shesh. Contains no UAN, Aadhaar, password, OTP or names. Fictional demo: not an EPFO app.');
+  L.push('Made by Shesh. Shesh adds no UAN, Aadhaar, password, OTP or names; text the worker typed or dictated into the complaint is included as they said it. Fictional demo: not an EPFO app.');
   return L.join('\n');
 }

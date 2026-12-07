@@ -13,6 +13,9 @@ import { parseNominees, equalShares, parseShares, nomineeNotes, caseSheet } from
 export const LANG_NAMES = { 'hi-IN': 'हिंदी', 'en-IN': 'English', 'te-IN': 'తెలుగు', 'ta-IN': 'தமிழ்', 'bn-IN': 'বাংলা', 'mr-IN': 'मराठी', 'kn-IN': 'ಕನ್ನಡ', 'gu-IN': 'ગુજરાતી', 'ml-IN': 'മലയാളം', 'pa-IN': 'ਪੰਜਾਬੀ', 'od-IN': 'ଓଡ଼ିଆ' };
 const SKIP = /^(skip|chhodo|छोड़ो|छोड़ें|baad mein|बाद में)$|pata nahi|पता नहीं|nahi pata|नहीं पता|don.?t know|rehne do|रहने दो|chhod do|छोड़ दो|skip karo/i;
 const cleanName = t => String(t).replace(/^(mera|meri|मेरा|मेरी|my)\s+(naam|नाम|name)\s*(hai|है|is)?\s*/i, '').replace(/\s*(hai|है|likha hai|लिखा है|likha|लिखा)\s*[।.]?$/i, '').replace(/[।.]$/, '').trim();
+// Where the conversation was before a side question (nominee): the pending bank/name check, or Shesh's last question.
+const DIAG_ASK = { bank: 'अब बताइए, आपका खाता किस बैंक में है?', name_bank: 'बैंक पासबुक पर आपका नाम कैसे लिखा है?', name_epfo: 'EPFO में आपका नाम कैसे लिखा है?' };
+const resumeAsk = c => (c.diag?.step ? (c.diag.step === 'name_epfo' && c.familyClaim ? 'क्लेम या नॉमिनेशन में आपका नाम कैसे लिखा है?' : DIAG_ASK[c.diag.step]) : c.session.lastReply) || '';
 const emptyDiag = returned => ({ step: null, bank: null, bankText: '', nameA: '', nameB: '', returned: returned || null });
 
 export function newConversation({ today = new Date().toISOString().slice(0, 10), lang = 'auto' } = {}) {
@@ -155,7 +158,7 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
       fx(o, { type: 'scope', scope: 'death_claim' }); fx(o, { type: 'sheet', kind: 'death' });
       return say(o, SCOPE_TEXT.death_claim.refer);
     }
-    if (ps.mid) return say(o, `ठीक है। ${c.session.lastReply || ''}`);   // a mid-flow question never re-reads the old words
+    if (ps.mid) return say(o, `ठीक है। ${resumeAsk(c)}`);   // a mid-flow question never re-reads the old words
     if (k === 'yes' && ps.scope === 'returned') {
       c.diag = { ...c.diag, returned: c.diag.returned || { date: null, said: true } }; fx(o, { type: 'returned', returned: c.diag.returned }); fx(o, { type: 'scope', scope: 'returned' });
       say(o, SCOPE_TEXT.returned.note);
@@ -281,17 +284,18 @@ const STOP_NOM = /^(chhodo|छोड़ो|छोड़ें|cancel|band karo|�
 const groupHi = people => { const m = new Map(); for (const p of people) m.set(p.hi, (m.get(p.hi) || 0) + 1); return [...m].map(([h, n]) => n > 1 ? `${n} ${h}` : h).join(', '); };
 function handleNom(o, text) {
   const c = o.conv; const n = { ...c.nom }; c.nom = n;
-  if (STOP_NOM.test(text.trim())) { c.nom = null; return say(o, 'ठीक है, नॉमिनी की सूची छोड़ दी।'); }
+  const back = () => (c.diag?.step || c.activeCase ? ` ${resumeAsk(c)}` : '');
+  if (STOP_NOM.test(text.trim())) { c.nom = null; return say(o, `ठीक है, नॉमिनी की सूची छोड़ दी।${back()}`); }
   const finish = minor => {
     const plan = { people: n.people, shares: n.shares || null, minor }; c.nom = null; c.lastNomPlan = plan;
     fx(o, { type: 'sheet', kind: 'enomination', plan });
     const notes = nomineeNotes(plan).filter(x => !/शादी के बाद/.test(x.hi)).map(x => x.hi).slice(0, 2);
-    return say(o, `नॉमिनी की सूची तैयार है: ${n.people.map((p, i) => `${p.hi}${n.shares ? ` ${n.shares[i]}%` : ''}`).join(', ')}। ${notes.join(' ')} मददगार के लिए पर्चा भेज दिया है। हर नॉमिनी का आधार, नाम और जन्मतिथि आधार के हिसाब से, पता, बैंक खाता और फ़ोटो साथ लाइए; ये मुझे मत बताइए।`);
+    return say(o, `नॉमिनी की सूची तैयार है: ${n.people.map((p, i) => `${p.hi}${n.shares ? ` ${n.shares[i]}%` : ''}`).join(', ')}। ${notes.join(' ')} मददगार के लिए पर्चा भेज दिया है। हर नॉमिनी का आधार, नाम और जन्मतिथि आधार के हिसाब से, पता, बैंक खाता और फ़ोटो साथ लाइए; ये मुझे मत बताइए।${c.diag?.step ? back() : ''}`);
   };
   if (n.step === 'who') {
     const people = parseNominees(text);
     if (!people.length) {
-      if (++n.tries >= 2) { c.nom = null; fx(o, { type: 'sheet', kind: 'enomination', plan: null }); return say(o, 'मैं रिश्ते समझ नहीं पाई। मददगार के लिए नॉमिनेशन का पूरा पर्चा भेज दिया है; उसमें सब लिखा है।'); }
+      if (++n.tries >= 2) { c.nom = null; fx(o, { type: 'sheet', kind: 'enomination', plan: null }); return say(o, `मैं रिश्ते समझ नहीं पाई। मददगार के लिए नॉमिनेशन का पूरा पर्चा भेज दिया है; उसमें सब लिखा है।${c.diag?.step ? back() : ''}`); }
       return say(o, 'रिश्ते बताइए, जैसे “पत्नी और दो बेटियाँ” या “माँ और भाई”। नाम मत बताइए।');
     }
     n.people = people; n.tries = 0;

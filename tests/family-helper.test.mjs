@@ -124,3 +124,28 @@ test('e-nomination sheet: EPFO’s steps, what to bring per nominee, and the pla
   const t = sheetText(enominationSheet({ people: parseNominees('patni aur beti'), shares: [60, 40], minor: false }));
   for (const must of [/Manage → E-nomination/, /e-sign/, /Virtual ID/, /add up to 100/, /Wife \(पत्नी\): 60%/, /Daughter \(बेटी\): 40%/, /under 100 KB/, /field offices/]) assert.match(t, must);
 });
+
+test('helper sheet: names in the diary (officials quoted verbatim) never reach the sheet', async () => {
+  const { c } = await say(['Complaint बंद हो गई, पर मेरे पैसे नहीं आए', 'haan', 'nahi, koi payment nahi aaya', 'haan bana do', 'skip', 'skip', '14470 helpline ne bola ki Sharma ji dekhenge, 10 din lagenge']);
+  assert.ok(c.activeCase.diary.some(d => /Sharma/.test(d.said)), 'the diary has the name');
+  assert.match(rtiDraft(c.activeCase), /Sharma/, 'the full RTI in the case keeps it');
+  assert.doesNotMatch(sheetText(caseSheet(c.activeCase)), /Sharma/);
+});
+test('helper sheet from a shared link (no names in the link) never prints “undefined”', async () => {
+  const { c } = await say(['Complaint बंद हो गई, पर मेरे पैसे नहीं आए', 'haan', 'nahi, koi payment nahi aaya', 'haan bana do', 'SBI', 'Ramesh Kumar Yadav', 'Suresh Patel']);
+  const { shareLink, readShared } = await import('../public/casefile.js');
+  const shared = readShared('#' + shareLink(c.activeCase, 'https://x.example').split('#')[1]);
+  const t = sheetText(caseSheet(shared));
+  assert.doesNotMatch(t, /undefined/); assert.match(t, /Modify Basic Details/); assert.doesNotMatch(t, /Ramesh|Suresh/);
+  assert.doesNotMatch(buildLadder(shared).map(r => r.what).join(' '), /undefined/);
+});
+test('a nominee question during the bank check comes back to the bank question, either way', async () => {
+  const base = await say(['Complaint बंद हो गई, पर मेरे पैसे नहीं आए', 'haan', 'nahi, koi payment nahi aaya', 'haan bana do']);
+  assert.equal(base.c.diag.step, 'bank');
+  let o = await C.turn(base.c, 'nominee kaise badlun'); o = await C.turn(o.conv, 'nahi');
+  assert.match(o.replies.join(' '), /किस बैंक में है/);
+  o = await C.turn(base.c, 'nominee kaise badlun'); o = await C.turn(o.conv, 'haan'); o = await C.turn(o.conv, 'maa'); o = await C.turn(o.conv, 'nahi');
+  assert.match(o.replies.join(' '), /किस बैंक में है/, 'after the planner, Shesh asks the bank question again');
+  o = await C.turn(o.conv, 'Syndicate Bank');
+  assert.match(o.replies.join(' '), /Canara/, 'the next answer is read as the bank');
+});

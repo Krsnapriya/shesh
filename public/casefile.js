@@ -55,13 +55,13 @@ export function buildLadder(c) {
   }
   if (d.name && d.name.verdict !== 'same' && fam) {
     rungs.push({ id: 'kyc-name', title: 'Your name in the claim differs from your bank passbook', where: 'EPFiGMS (your complaint), or your EPFO regional office',
-      who: 'Your EPFO regional office', what: `Bank: “${d.name.a}”. Claim/nomination: “${d.name.b}”. Mention it in the complaint and ask what EPFO needs to accept it.`,
+      who: 'Your EPFO regional office', what: `${d.name.a && d.name.b ? `Bank: “${d.name.a}”. Claim/nomination: “${d.name.b}”. ` : 'The names in the claim and the bank passbook differ. '}Mention it in the complaint and ask what EPFO needs to accept it.`,
       when: 'With the grievance', hi: 'बैंक और क्लेम में आपका नाम अलग लिखा है। शिकायत में यह बताइए और पूछिए कि EPFO को क्या चाहिए।' });
   } else if (d.name && d.name.verdict !== 'same') {
     rungs.push({ id: 'kyc-name', title: 'Fix the name mismatch',
       where: 'UAN portal → Modify basic details / Joint Declaration (employer verifies)',
       who: 'Employer verifies, then your EPFO office approves',
-      what: `Bank: “${d.name.a}”. EPFO: “${d.name.b}”. Ask HR to correct it so the records match.`,
+      what: `${d.name.a && d.name.b ? `Bank: “${d.name.a}”. EPFO: “${d.name.b}”. ` : 'The names in the bank passbook and in EPFO differ. '}Ask HR to correct it so the records match.`,
       when: 'Before re-claiming', hi: 'बैंक और EPFO में आपका नाम अलग लिखा है। HR से नाम ठीक करवाइए।' });
   }
   rungs.push(

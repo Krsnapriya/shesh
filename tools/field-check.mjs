@@ -89,7 +89,7 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   await shot('2b-scope-returned');
 }
 
-// 2c. A worker who cannot read: nominee planning, the death-claim route and the helper sheet, by tapping only.
+// 2c. No typing, no microphone: nominee planning, the death-claim route and the helper sheet, by on-screen buttons only; then the helper's own view.
 {
   const tapThrough = async (picks) => { const path = []; for (const pick of picks) { if ((await chipLabels()).includes(pick)) { path.push(pick); await clickText(pick); await sleep(1500); } } return path; };
   const dialog = () => js(`const d=document.querySelector('[role=dialog]'); return d ? d.innerText + '\\n' + (d.querySelector('textarea')?.value || '') : ''`);   // the sheet itself is in the textarea
@@ -106,10 +106,22 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   const printable = await js(`return !!document.querySelector('[data-print-sheet]') && [...document.querySelectorAll('[role=dialog] button')].some(b=>b.textContent.trim()==='Print')`);
   await shot('2c-helper-sheet'); await closeDialog(); await sleep(500);
   const ladderButton = await js(`return [...document.querySelectorAll('#p-ladder button')].some(b=>/Helper sheet/.test(b.textContent))`);
+  // The helper's own view: open the case from its share link in a fresh page and open the sheet there.
+  await js(`const b=[...document.querySelectorAll('#p-ladder button')].find(x=>/Share with a helper/.test(x.textContent)); b && b.click(); return 1`); await sleep(800);
+  const link = await js(`return document.querySelector('[role=dialog] textarea')?.value || ''`); await closeDialog(); await sleep(300);
+  let helperView = { link: /#case=/.test(link) };
+  if (helperView.link) {
+    await send('Page.navigate', { url: 'about:blank' }); await sleep(200); await send('Page.navigate', { url: link }); await sleep(3000);
+    await js(`const b=[...document.querySelectorAll('#p-ladder button')].find(x=>/Helper sheet/.test(x.textContent)); b && b.click(); return 1`); await sleep(800);
+    const hv = await dialog();
+    helperView = { link: true, readOnly: /Helper view/.test(await text()), sheetOpened: /Helper sheet for case/.test(hv), complaintToPaste: /Paste this as the complaint/.test(hv), undefinedShown: /undefined/.test(hv) };
+    await shot('2c-helper-view-sheet'); await closeDialog();
+  }
   results.assisted = {
     nominee: { path: nomPath, sheetOpened: /e-nomination/.test(nomSheet), sharesShown: /34%/.test(nomSheet) && /33%/.test(nomSheet), whatToBring: /Aadhaar no\., name and DOB/.test(nomSheet) },
     death: { path: deathPath, sheetOpened: /claims after a PF member dies/.test(deathSheet), formsNamed: /Form 20/.test(deathSheet) && /Form 10D/.test(deathSheet) },
     caseSheet: { path: casePath, opened: /Helper sheet for case/.test(caseSheetText), otpRule: /never on a call or WhatsApp/.test(caseSheetText), printable, ladderButton },
+    helperView,
   };
 }
 
