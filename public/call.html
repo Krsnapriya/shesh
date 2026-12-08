@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#05050b"/>
+<title>shesh. · phone call</title>
+<link rel="stylesheet" href="./styles.css"/>
+<link rel="stylesheet" href="./call.css"/>
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+<header class="bar">
+  <div class="logo">shesh<span>.</span><small>phone call · help desk</small></div>
+  <div class="bar-mid"><span class="pill warn">Fictional demo · Not an official government app</span></div>
+  <div class="bar-right"><span id="mode" class="pill mode">…</span> <a class="pill" href="./">← app</a></div>
+</header>
+<main class="call-main">
+  <section class="call-intro">
+    <h1>Shesh calls the worker and asks the questions by voice.</h1>
+    <p>For a worker who never opens an app: a help desk (CSC operator, union desk, EPFO facilitation counter) starts a call, Shesh asks only what it needs, and the case and the helper sheet land on the desk’s screen. The two callers below are <b>fictional</b>; their claim records are made up.</p>
+  </section>
+
+  <section class="call-grid" aria-label="Choose a fictional caller">
+    <button type="button" class="persona" data-id="ramesh" aria-pressed="true"></button>
+    <button type="button" class="persona" data-id="lakshmi" aria-pressed="false"></button>
+  </section>
+
+  <section class="call-panel" aria-labelledby="simTitle">
+    <h2 id="simTitle">1 · Simulated call <small>no phone needed</small></h2>
+    <p class="note">Each caller line is spoken by a <b>synthetic voice</b>, squeezed to <b>8 kHz phone audio</b>, and only then sent to speech recognition, so Shesh hears roughly what it would hear on a real phone line. Without a voice provider the lines go in as text, and the page says so.</p>
+    <div class="row"><button type="button" id="simStart" class="primary-btn">▶ Start simulated call</button><button type="button" id="simStop" class="ghost-btn" disabled>Stop</button>
+      <label class="chk"><input type="checkbox" id="simAudio" checked/> play the audio</label></div>
+  </section>
+
+  <section class="call-panel" aria-labelledby="realTitle">
+    <h2 id="realTitle">2 · Call a real phone <small>help desk only</small></h2>
+    <p class="note" id="realNote">Shesh rings the number, says who is calling and that it is a fictional demo, and continues only if the person presses 1. Each answer is recorded by Twilio, transcribed once and then deleted from Twilio; the phone number is never stored. Only numbers on the help desk’s allowed list can be called.</p>
+    <form id="realForm" class="row" autocomplete="off">
+      <label>Phone number <input id="realNumber" inputmode="tel" placeholder="98765 43210" required/></label>
+      <label>Help-desk PIN <input id="realPin" type="password" required/></label>
+      <button type="submit" class="primary-btn" id="realStart">☎ Call this number</button>
+    </form>
+    <p id="realStatus" class="status" role="status"></p>
+  </section>
+
+  <section class="call-panel" aria-labelledby="liveTitle">
+    <h2 id="liveTitle">Live transcript</h2>
+    <ol id="transcript" class="transcript" aria-live="polite"></ol>
+  </section>
+
+  <section class="call-panel hidden" id="outPanel" aria-labelledby="outTitle">
+    <h2 id="outTitle">What reached the help desk</h2>
+    <h3>Case steps</h3><ol id="outSteps"></ol>
+    <h3>Complaint text (for EPFiGMS)</h3><textarea id="outDraft" readonly rows="6"></textarea>
+    <h3>Helper sheet</h3><textarea id="outSheet" readonly rows="12"></textarea>
+  </section>
+</main>
+<script type="module" src="./call.js"></script>
+</body>
+</html>

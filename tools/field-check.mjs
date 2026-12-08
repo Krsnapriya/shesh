@@ -9,6 +9,8 @@ const OUT = process.argv[2] || '/tmp/shesh-field'; rmSync(OUT, { recursive: true
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const APP = Number(process.env.APP_PORT || 3017), DBG = 9341, SITE = process.env.SITE || `http://localhost:${APP}/`;   // SITE=https://… checks a deployed copy instead
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// A server left running on the test port would answer with old code: refuse to run instead.
+if (!process.env.SITE) { let busy = false; try { await fetch(SITE); busy = true; } catch {} if (busy) { console.error(`port ${APP} is already in use: stop the old server first`); process.exit(2); } }
 const server = process.env.SITE ? { kill() {} } : spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SARVAM_MOCK: '1' }, stdio: 'ignore' });
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${join(OUT, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
 const results = {}; let ws, seq = 0; const pending = new Map(); const events = [];
@@ -145,6 +147,26 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   const cRedact = await js(`const i=document.querySelector('#textInput'); i.value='mera naya mobile number 98765 43210 hai'; document.querySelector('#sendBtn').click(); return 1`).then(() => sleep(1200)).then(() => js(`return document.body.innerText.includes('98765')`));
   results.beforeLogin = { web, classic: { nomineeSheet: /e-nomination/.test(cNom), loginSheet: /getting into the UAN portal/.test(cLogin) && /Forgot Password/.test(cLogin), deathSheet: /claims after a PF member dies/.test(cDeath), mobileNumberShown: cRedact } };
   await shot('2d-classic-sheet');
+}
+
+// 2e. Phone call: the simulated call for both fictional callers reaches a case and the helper sheet, with no page errors.
+{
+  const errs = []; const onEv = ev => { const m = JSON.parse(ev.data); if (m.method === 'Runtime.exceptionThrown' || (m.method === 'Log.entryAdded' && m.params.entry.level === 'error' && ['javascript', 'security'].includes(m.params.entry.source))) errs.push(JSON.stringify(m.params).slice(0, 200)); };
+  ws.addEventListener('message', onEv); await send('Log.enable').catch(() => {});
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  const call = {};
+  for (const id of ['ramesh', 'lakshmi']) {
+    await send('Page.navigate', { url: new URL('call.html', SITE).href });
+    for (let i = 0; i < 60; i++) { if (await js(`return !!document.querySelector('.persona b')`).catch(() => false)) break; await sleep(200); }
+    await js(`document.querySelector('#simAudio').checked=false; document.querySelector('.persona[data-id=${id}]').click(); document.querySelector('#simStart').click(); return 1`);
+    let t = ''; for (let i = 0; i < 300; i++) { t = await js(`return document.querySelector('#transcript').innerText`); if (/Call ended|Error:/.test(t)) break; await sleep(300); }
+    const out = await js(`return { steps:[...document.querySelectorAll('#outSteps li')].map(l=>l.textContent), sheet:document.querySelector('#outSheet').value, draft:document.querySelector('#outDraft').value, realOff:document.querySelector('#realStart').disabled, wide:document.documentElement.scrollWidth }`);
+    call[id] = { ended: /Call ended after \d+ answers/.test(t), answers: Number((t.match(/after (\d+) answers/) || [])[1] || 0), steps: out.steps.length, firstStep: out.steps[0] || '',
+      sheetHasOtpRule: /OTP/.test(out.sheet), draft: out.draft.length > 40, recordWording: /आपके रिकॉर्ड में|మీ రికార్డ్/.test(t) || /रिकॉर्ड/.test(t), fitsPhone: out.wide <= 390, realCallOffWithoutTwilio: out.realOff };
+    await shot('2e-call-' + id);
+  }
+  ws.removeEventListener('message', onEv);
+  results.call = { ...call, pageErrors: errs };
 }
 
 // 3. Provider fails mid-conversation (credits run out): every /api call after the first turn answers "no credits".

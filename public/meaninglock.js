@@ -495,6 +495,7 @@ export function startFromDocument(state,doc){
   const when=s.document.settledDate?` ${spokenDate(s.document.settledDate)} को`:'';
   const closed=s.document.disposedDate?` शिकायत ${spokenDate(s.document.disposedDate)} को बंद हुई।`:'';
   const st=s.document.status==='unclear'?'की स्थिति साफ नहीं पढ़ी गई':`‘${s.document.status}’ दिख रहा है`;
-  const reply=`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ${st}।${closed} सही पढ़ा?`;
+  // On a phone call there is no screenshot: a help desk loaded the record, so Shesh says where the fields came from.
+  const reply=doc?.source==='record'?`आपके रिकॉर्ड में ${rupees(amount)} का क्लेम${when} ${st}।${closed} क्या यह सही है?`:`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ${st}।${closed} सही पढ़ा?`;
   s.lastReply=reply;return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'SCREENSHOT_FIELDS_NEED_CONFIRMATION'});
 }

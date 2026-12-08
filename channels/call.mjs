@@ -1,0 +1,234 @@
+// Phone-call channel: a help desk enters a phone number, Shesh calls it and asks its questions by voice.
+// Same decision path as the web app and WhatsApp (public/conversation.js), so the Breaker's results apply here too.
+//
+// Safety, before anything else:
+// - Only a help desk can start a call: CALL_PIN is required, and the number must be on CALL_ALLOWED_NUMBERS.
+//   A public "enter any number" box would let anyone make this site ring anyone.
+// - A daily cap (CALL_DAILY_LIMIT, default 20) bounds the cost.
+// - The caller hears who is calling, that it is a fictional demo, and who processes the audio, and must press 1.
+// - Each answer is recorded by Twilio, fetched once for transcription and then DELETED from Twilio.
+// - The phone number is never stored: it is used once, in the request that places the call.
+// - Twilio webhooks must carry a valid X-Twilio-Signature (real mode).
+//
+// Env: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a non-Indian number: calls into India from +91 numbers fail),
+//      CALL_PIN, CALL_ALLOWED_NUMBERS (comma-separated, E.164), CALL_DAILY_LIMIT, PUBLIC_ORIGIN.
+//      CALL_MOCK=1 (or no Twilio account) runs a fake Twilio for tests and the simulator.
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { newConversation, startDocument, turn, sanitize } from '../public/conversation.js';
+import { PERSONAS, callDone } from '../public/personas.js';
+import { caseSheet, sheetText } from '../public/helpsheet.js';
+import { buildLadder } from '../public/casefile.js';
+import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
+import { READBACK_PHRASES } from '../public/readback-i18n.js';
+import * as store from './store.mjs';
+
+const SID = process.env.TWILIO_ACCOUNT_SID || '';
+const TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
+const MOCK = process.env.CALL_MOCK === '1' || !SID;
+const ORIGIN = (process.env.PUBLIC_ORIGIN || 'https://shesh-alpha.vercel.app').replace(/\/$/, '');
+const SIGN_KEY = createHash('sha256').update('shesh-call-audio|' + (process.env.SESSION_KEY || process.env.CALL_PIN || 'dev')).digest();
+const CALL_TTL = 3600;            // a call's state (transcript, case) lives one hour, then expires
+const MAX_TURNS = 24;
+export const outbox = [];         // fake Twilio only: calls placed and recordings deleted
+
+const allowed = () => String(process.env.CALL_ALLOWED_NUMBERS || '').split(',').map(s => normalizeNumber(s)).filter(Boolean);
+export function normalizeNumber(raw) {
+  const d = String(raw || '').replace(/[^\d+]/g, '');
+  if (/^[6-9]\d{9}$/.test(d)) return '+91' + d;
+  if (/^0[6-9]\d{9}$/.test(d)) return '+91' + d.slice(1);
+  if (/^91[6-9]\d{9}$/.test(d)) return '+' + d;
+  if (/^\+\d{8,15}$/.test(d)) return d;
+  return '';
+}
+const mask = n => n ? n.slice(0, 3) + '•••••' + n.slice(-2) : '';
+export function pinOk(pin) {
+  const want = process.env.CALL_PIN || (MOCK ? 'demo' : '');
+  if (!want) return false;
+  const a = createHash('sha256').update(String(pin || '')).digest(), b = createHash('sha256').update(want).digest();
+  return timingSafeEqual(a, b);
+}
+
+export const callInfo = () => ({ mock: MOCK, personas: Object.values(PERSONAS).map(p => ({ id: p.id, label: p.label, who: p.who, group: p.group, lang: p.lang })),
+  allowlist: allowed().length, pinSet: !!process.env.CALL_PIN, store: store.storeKind });
+export function readiness() {
+  const missing = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM', 'CALL_PIN', 'CALL_ALLOWED_NUMBERS', 'PUBLIC_ORIGIN'].filter(k => !process.env[k]);
+  const s = store.productionReady(); return { ok: !missing.length && s.ok, missing: [...missing, ...(s.missing || [])] };
+}
+
+// ---------- Twilio REST (or the fake) ----------
+const auth = () => 'Basic ' + Buffer.from(`${SID}:${TOKEN}`).toString('base64');
+async function twilio(path, init = {}) {
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}${path}`, { ...init, headers: { Authorization: auth(), ...(init.headers || {}) } });
+  if (!r.ok && r.status !== 204) throw Object.assign(new Error(`Twilio ${r.status}: ${(await r.text()).slice(0, 160)}`), { status: 502 });
+  return r.status === 204 ? null : r.json();
+}
+async function fetchRecording(url) {
+  if (MOCK) { const said = decodeURIComponent(String(url).replace(/^mock:\/\//, '')); return { bytes: Buffer.from('MOCK:' + said), mime: 'audio/wav' }; }
+  if (!/^https:\/\/api\.twilio\.com\//.test(url)) throw Object.assign(new Error('Unexpected recording host'), { status: 400 });
+  // A recording can take a moment to become available after <Record> ends: retry briefly on 404.
+  let r; for (let i = 0; i < 4; i++) { r = await fetch(url + '.wav', { headers: { Authorization: auth() } }); if (r.status !== 404) break; await new Promise(ok => setTimeout(ok, 400)); }
+  if (!r.ok) throw Object.assign(new Error(`Recording ${r.status}`), { status: 502 });
+  return { bytes: Buffer.from(await r.arrayBuffer()), mime: 'audio/wav' };
+}
+async function deleteRecording(recSid) {
+  if (!recSid) return;
+  if (MOCK) { outbox.push({ type: 'recording_deleted', sid: recSid }); return; }
+  await twilio(`/Recordings/${encodeURIComponent(recSid)}.json`, { method: 'DELETE' });
+}
+
+// Twilio signs every webhook: HMAC-SHA1 over the full URL plus the sorted POST parameters.
+export function signatureOk(fullUrl, params, header) {
+  if (MOCK) return true;
+  const data = fullUrl + Object.keys(params).sort().map(k => k + params[k]).join('');
+  const want = createHmac('sha1', TOKEN).update(data).digest('base64');
+  const a = Buffer.from(want), b = Buffer.from(String(header || ''));
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+// ---------- starting a call ----------
+export async function startCall({ persona, to, pin }, services) {
+  if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
+  const p = PERSONAS[persona]; if (!p) return { status: 400, body: { error: 'Pick one of the two demo personas.' } };
+  const number = normalizeNumber(to);
+  if (!number) return { status: 400, body: { error: 'That does not look like a phone number.' } };
+  if (!MOCK && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS). Demo calls go only to numbers that agreed to receive them.' } };
+  if (!MOCK && !readiness().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: readiness().missing } };
+  if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return { status: 429, body: { error: 'Today’s demo-call limit is reached.' } };
+  const id = randomBytes(12).toString('base64url');
+  await store.saveAny('call', id, { id, persona: p.id, status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  if (MOCK) { outbox.push({ type: 'call', id, to: mask(number) }); return { status: 200, body: { id, mock: true, to: mask(number) } }; }
+  const form = new URLSearchParams({ To: number, From: process.env.TWILIO_FROM, Url: `${ORIGIN}/api/call/voice?id=${id}`, Method: 'POST',
+    StatusCallback: `${ORIGIN}/api/call/status?id=${id}`, StatusCallbackMethod: 'POST', Timeout: '30', TimeLimit: '600' });
+  const r = await twilio('/Calls.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
+  const st = await store.loadAny('call', id); st.callSid = r.sid; await store.saveAny('call', id, st, CALL_TTL);
+  return { status: 200, body: { id, to: mask(number) } };
+}
+
+// ---------- TwiML ----------
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const xml = verbs => `<?xml version="1.0" encoding="UTF-8"?><Response>${verbs.join('')}</Response>`;
+const hangup = (verbs = []) => xml([...verbs, '<Hangup/>']);
+
+// Shesh's voice: synthesised now (so Twilio's fetch is a cache hit), served from a short-lived signed URL.
+// If the voice provider is down, Twilio's own Hindi voice reads the Hindi text instead, so the call never goes silent.
+async function voice(text, lang, services, hindiFallback) {
+  try {
+    const out = [];
+    const chunks = lang === 'hi-IN' ? speechChunks(toSpoken(text), 450) : speechChunks(text, 450);
+    for (const c of chunks) {
+      await services.speakText(c, lang);
+      const k = createHash('sha256').update(lang + '|' + c).digest('hex').slice(0, 24);
+      await store.saveAny('aud', k, { text: c, lang }, CALL_TTL);
+      const e = Math.floor(Date.now() / 1000) + CALL_TTL; const s = createHmac('sha256', SIGN_KEY).update(k + '.' + e).digest('base64url');
+      out.push(`<Play>${esc(`${ORIGIN}/api/call/audio?k=${k}&e=${e}&s=${s}`)}</Play>`);
+    }
+    return out.join('');
+  } catch {
+    return `<Say language="hi-IN" voice="Polly.Aditi">${esc(toSpoken(hindiFallback || text))}</Say>`;
+  }
+}
+export async function audioFor(q, services) {
+  const k = String(q.get('k') || ''), e = Number(q.get('e') || 0), s = String(q.get('s') || '');
+  const want = createHmac('sha256', SIGN_KEY).update(k + '.' + e).digest('base64url');
+  if (!k || e < Date.now() / 1000 || want.length !== s.length || !timingSafeEqual(Buffer.from(want), Buffer.from(s))) return null;
+  const rec = await store.loadAny('aud', k); if (!rec) return null;
+  const a = await services.speakText(rec.text, rec.lang);
+  return { bytes: Buffer.from(a.audio, 'base64'), type: a.codec === 'mpeg' ? 'audio/mpeg' : 'audio/wav' };
+}
+
+const listen = id => `<Record action="${esc(`${ORIGIN}/api/call/turn?id=${id}`)}" method="POST" maxLength="25" timeout="3" playBeep="false" trim="trim-silence" finishOnKey="#"/>` +
+  `<Redirect method="POST">${esc(`${ORIGIN}/api/call/noinput?id=${id}`)}</Redirect>`;
+const STOP = /band\s*karo|बंद\s*करो|फ़ोन\s*रख|फोन\s*रख|रहने\s*दो|stop\s*the\s*call|ఆపు|ఆపండి|ఫోన్\s*పెట్టేయ/i;
+const INTRO = 'नमस्ते, मैं शेष हूँ, PF के अटके पैसे में मदद करने वाली आवाज़। यह एक काल्पनिक डेमो कॉल है, इसमें अपना असली नाम या नंबर मत बोलिए। आपकी आवाज़ समझने के लिए Twilio और {P} तक जाती है, और समझते ही रिकॉर्डिंग मिटा दी जाती है। आगे बढ़ना हो तो 1 दबाइए। नहीं तो फ़ोन रख दीजिए।';
+
+async function say(st, hindi, services) {
+  const p = PERSONAS[st.persona];
+  const g = p.lang === 'hi-IN' ? { text: hindi, lang: 'hi-IN' } : await gateTranslate(hindi, p.lang, async (t, target) => (await services.translateText(t, target)).text, READBACK_PHRASES).catch(() => ({ text: hindi, lang: 'hi-IN' }));
+  st.log.push({ who: 'shesh', text: g.text, lang: g.lang, ...(g.lang !== 'hi-IN' ? { hindi } : {}) });
+  return voice(g.text, g.lang, services, hindi);
+}
+
+export async function onVoice(id, services) {
+  const st = await store.loadAny('call', id); if (!st) return hangup();
+  st.status = 'answered'; const intro = INTRO.replace('{P}', services.providerInfo?.().name || 'Sarvam');
+  const v = await say(st, intro, services); await store.saveAny('call', id, st, CALL_TTL);
+  return xml([`<Gather numDigits="1" timeout="8" method="POST" action="${esc(`${ORIGIN}/api/call/consent?id=${id}`)}">${v}</Gather>`,
+    `<Say language="hi-IN" voice="Polly.Aditi">कोई बटन नहीं दबाया गया। धन्यवाद।</Say>`, '<Hangup/>']);
+}
+
+export async function onConsent(id, params, services) {
+  const st = await store.loadAny('call', id); if (!st) return hangup();
+  if (String(params.Digits || '') !== '1') { await store.forgetAny('call', id); return hangup([`<Say language="hi-IN" voice="Polly.Aditi">ठीक है। कुछ भी नहीं रखा गया। धन्यवाद।</Say>`]); }
+  const p = PERSONAS[st.persona];
+  st.consentAt = new Date().toISOString(); st.status = 'in_progress';
+  let conv = newConversation({ today: new Date().toISOString().slice(0, 10), lang: p.lang });
+  const o = startDocument(conv, { ...p.record, source: 'record' });
+  st.conv = o.conv;
+  return reply(st, o, services);
+}
+
+async function reply(st, o, services) {
+  const verbs = [await say(st, o.replies.filter(Boolean).join(' '), services)];
+  st.turns++;
+  if (callDone(st.conv) || st.turns >= MAX_TURNS) {
+    st.status = 'done'; st.outputs = outputs(st.conv);
+    verbs.push(await say(st, 'आपका केस और मददगार के लिए पर्चा हेल्प डेस्क की स्क्रीन पर भेज दिया है। धन्यवाद, नमस्ते।', services));
+    await store.saveAny('call', st.id, st, CALL_TTL);
+    return hangup(verbs);
+  }
+  await store.saveAny('call', st.id, st, CALL_TTL);
+  return xml([...verbs, listen(st.id)]);
+}
+
+export async function onTurn(id, params, services) {
+  const st = await store.loadAny('call', id); if (!st || !st.conv) return hangup();
+  const p = PERSONAS[st.persona];
+  let heard = { transcript: '' };
+  try {
+    if (params.RecordingUrl) {
+      const { bytes, mime } = await fetchRecording(String(params.RecordingUrl));
+      heard = await services.transcribeAudio(bytes, mime, p.lang === 'hi-IN' ? 'auto' : p.lang);
+    }
+  } finally {
+    // Deleted whatever happens above: the transcript is all Shesh keeps.
+    try { await deleteRecording(String(params.RecordingSid || '')); } catch (e) { console.error('call: recording not deleted', e?.message); st.recordingNotDeleted = true; }
+  }
+  const text = sanitize(String(heard.transcript || '')).text.trim();
+  if (!text) return reprompt(st, services, 'आवाज़ साफ नहीं आई। एक बार फिर बोलिए।');
+  st.misses = 0; st.log.push({ who: 'caller', text });
+  if (STOP.test(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
+  const o = await turn(st.conv, text, { understand: services.understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 });
+  st.conv = o.conv;
+  return reply(st, o, services);
+}
+
+export async function onNoInput(id, services) {
+  const st = await store.loadAny('call', id); if (!st) return hangup();
+  return reprompt(st, services, 'मुझे आपकी आवाज़ नहीं आई। ' + (st.conv?.session?.lastReply || 'जवाब बोलिए।'));
+}
+async function reprompt(st, services, hindi) {
+  st.misses = (st.misses || 0) + 1;
+  if (st.misses > 2) { st.status = 'no_answer'; const v = await say(st, 'लगता है लाइन साफ नहीं है। हेल्प डेस्क आपको फिर से कॉल करेगा। धन्यवाद।', services); await store.saveAny('call', st.id, st, CALL_TTL); return hangup([v]); }
+  const v = await say(st, hindi, services); await store.saveAny('call', st.id, st, CALL_TTL);
+  return xml([v, listen(st.id)]);
+}
+
+export async function onStatus(id, params) {
+  const st = await store.loadAny('call', id); if (!st) return;
+  const s = String(params.CallStatus || '');
+  if (['busy', 'no-answer', 'failed', 'canceled'].includes(s)) st.status = s;
+  if (s === 'completed' && !['done', 'stopped', 'no_answer'].includes(st.status)) st.status = st.consentAt ? 'hung_up' : 'declined';
+  await store.saveAny('call', id, st, CALL_TTL);
+}
+
+// What the help desk sees: the transcript (already redacted) and, once the case is open, the case and the helper sheet.
+function outputs(conv) {
+  if (!conv?.activeCase) return null;
+  const c = conv.activeCase;
+  return { caseId: c.id, steps: buildLadder(c).map(r => r.title), draft: conv.session?.draft || '', sheet: sheetText(caseSheet(c)) };
+}
+export async function callLog(id, pin) {
+  if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
+  const st = await store.loadAny('call', id); if (!st) return { status: 404, body: { error: 'Call not found or expired.' } };
+  return { status: 200, body: { status: st.status, persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || null, recordingNotDeleted: !!st.recordingNotDeleted } };
+}

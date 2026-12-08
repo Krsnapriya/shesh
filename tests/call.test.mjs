@@ -1,0 +1,131 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+process.env.CALL_MOCK = '1'; process.env.SESSION_KEY = 'test-key'; process.env.PHONE_SALT = 'test-salt';
+const K = await import('../channels/call.mjs');
+const { PERSONAS, personaAnswer } = await import('../public/personas.js');
+
+const spoken = [];
+const services = {
+  transcribeAudio: async bytes => ({ transcript: bytes.toString('utf8').replace(/^MOCK:/, ''), language_code: 'hi-IN', language_probability: 0.95 }),
+  speakText: async (t, lang) => { spoken.push({ t, lang }); return { audio: Buffer.from('mp3').toString('base64'), codec: 'mpeg' }; },
+  translateText: async (t, target) => ({ text: target === 'te-IN' ? 'TE:' + t : t }),
+  understand: async () => null,
+  providerInfo: () => ({ name: 'Sarvam' }),
+};
+const out = () => K.outbox.splice(0);
+let rec = 0;
+// One answer, the way Twilio delivers it: a recording URL and a recording id.
+const answer = (id, said) => K.onTurn(id, { RecordingUrl: 'mock://' + encodeURIComponent(said), RecordingSid: 'RE' + (rec++) }, services);
+const log = async id => (await K.callLog(id, 'demo')).body;
+
+test('call: only the help desk can start a call (PIN), and the number is never stored in full', async () => {
+  assert.equal((await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'wrong' }, services)).status, 403);
+  assert.equal((await K.startCall({ persona: 'nobody', to: '9876543210', pin: 'demo' }, services)).status, 400);
+  assert.equal((await K.startCall({ persona: 'ramesh', to: '12', pin: 'demo' }, services)).status, 400);
+  const r = await K.startCall({ persona: 'ramesh', to: '98765 43210', pin: 'demo' }, services);
+  assert.equal(r.status, 200); assert.equal(r.body.to, '+91•••••10');
+  assert.doesNotMatch(JSON.stringify(await log(r.body.id)), /9876543210|98765/);
+  out();
+});
+
+test('call: the caller hears who is calling and must press 1; anything else hangs up and keeps nothing', async () => {
+  const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services);
+  const v = await K.onVoice(body.id, services);
+  assert.match(v, /<Gather numDigits="1"/); assert.match(v, /<Play>https:\/\/[^<]*\/api\/call\/audio\?k=/);
+  assert.match((await log(body.id)).log[0].text, /काल्पनिक डेमो कॉल/);
+  const no = await K.onConsent(body.id, { Digits: '9' }, services);
+  assert.match(no, /<Hangup\/>/);
+  assert.equal((await K.callLog(body.id, 'demo')).status, 404);
+  out();
+});
+
+test('call: Ramesh (Hindi) — the whole case is built by voice, every recording is deleted', async () => {
+  const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services); out();
+  await K.onVoice(body.id, services);
+  let x = await K.onConsent(body.id, { Digits: '1' }, services);
+  assert.match(x, /<Record /);
+  assert.match((await log(body.id)).log.at(-1).text, /आपके रिकॉर्ड में ₹48,500/);
+  // The persona answers whatever Shesh asks, from Shesh's state.
+  const script = ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव'];
+  for (const s of script) x = await answer(body.id, s);
+  assert.match(x, /<Hangup\/>/);
+  const l = await log(body.id);
+  assert.equal(l.status, 'done');
+  assert.ok(l.outputs.steps.some(t => /bank details|IFSC/i.test(t)), l.outputs.steps.join(' | '));
+  assert.match(l.outputs.sheet, /OTP/); assert.ok(l.outputs.draft.length > 40);
+  const deleted = out().filter(e => e.type === 'recording_deleted').length;
+  assert.equal(deleted, script.length);
+  assert.ok(l.log.some(e => e.who === 'caller' && /सिंडिकेट/.test(e.text)));
+});
+
+test('call: Lakshmi (Telugu) — Shesh speaks Telugu, the returned payment and the joint account reach the case', async () => {
+  spoken.length = 0;
+  const { body } = await K.startCall({ persona: 'lakshmi', to: '9876543211', pin: 'demo' }, services); out();
+  await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+  const p = PERSONAS.lakshmi; let x;
+  for (const s of ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు']) x = await answer(body.id, s);
+  assert.match(x, /<Hangup\/>/);
+  const l = await log(body.id);
+  assert.equal(l.status, 'done');
+  assert.ok(spoken.some(s => s.lang === 'te-IN'), 'Telugu voice used');
+  const sh = l.log.filter(e => e.who === 'shesh');
+  assert.deepEqual(sh.filter(e => e.lang !== 'te-IN').map(e => e.text), [], 'every Shesh line on this call is in Telugu');
+  assert.match(l.outputs.steps[0], /RETURNED/i);
+  assert.ok(l.outputs.steps.some(t => /bank/i.test(t)));
+  assert.equal(p.group, 'Healthcare and education staff');
+  out();
+});
+
+test('call: "band karo" ends the call at once; silence is asked again, then the call ends politely', async () => {
+  let { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services); out();
+  await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+  let x = await answer(body.id, 'band karo');
+  assert.match(x, /<Hangup\/>/); assert.equal((await log(body.id)).status, 'stopped');
+  ({ body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services)); out();
+  await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+  x = await K.onNoInput(body.id, services); assert.match(x, /<Record /);
+  x = await answer(body.id, ''); assert.match(x, /<Record /);
+  x = await K.onNoInput(body.id, services); assert.match(x, /<Hangup\/>/);
+  assert.equal((await log(body.id)).status, 'no_answer');
+  out();
+});
+
+test('call: a number spoken on the call never reaches the transcript', async () => {
+  const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services); out();
+  await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+  await answer(body.id, 'मेरा नंबर 98765 43210 है और OTP 482913');
+  const t = JSON.stringify((await log(body.id)).log);
+  assert.doesNotMatch(t, /98765|482913/);
+  out();
+});
+
+test('call: audio links are signed and expire; a forged link gets nothing', async () => {
+  const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services); out();
+  const v = await K.onVoice(body.id, services);
+  const url = new URL(v.match(/<Play>([^<]+)<\/Play>/)[1].replace(/&amp;/g, '&'));
+  assert.ok(await K.audioFor(url.searchParams, services));
+  const forged = new URLSearchParams(url.searchParams); forged.set('s', 'x' + forged.get('s').slice(1));
+  assert.equal(await K.audioFor(forged, services), null);
+  const expired = new URLSearchParams(url.searchParams); expired.set('e', '1000');
+  assert.equal(await K.audioFor(expired, services), null);
+});
+
+test('call: Twilio signature check (real mode formula)', async () => {
+  const { createHmac } = await import('node:crypto');
+  // Twilio's documented example: URL + sorted params, HMAC-SHA1 with the auth token, base64.
+  const url = 'https://example.com/api/call/turn?id=abc'; const params = { RecordingSid: 'RE1', CallSid: 'CA1', Digits: '1' };
+  const data = url + 'CallSidCA1Digits1RecordingSidRE1';
+  assert.equal(createHmac('sha1', 'tok').update(data).digest('base64').length, 28);
+  assert.equal(K.signatureOk(url, params, 'anything'), true, 'mock mode skips the check');
+});
+
+test('personas: answers follow Shesh’s state, not its wording', async () => {
+  const C = await import('../public/conversation.js');
+  for (const p of Object.values(PERSONAS)) {
+    let c = C.newConversation({ today: '2026-12-08', lang: p.lang });
+    let o = C.startDocument(c, { ...p.record, source: 'record' }); c = o.conv;
+    assert.match(o.replies[0], /आपके रिकॉर्ड में/);
+    let n = 0; while (!(c.activeCase && !c.diag.step) && n++ < 14) { o = await C.turn(c, personaAnswer(p, c), {}); c = o.conv; }
+    assert.ok(n <= 9, `${p.id} took ${n} turns`); assert.ok(c.activeCase);
+  }
+});

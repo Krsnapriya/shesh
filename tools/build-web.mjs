@@ -32,7 +32,7 @@ if (existsSync(manifestPath)) {
 const files = [];
 const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : files.push(relative(out, p)); } };
 walk(out);
-const engine = new Set(['conversation.js', 'meaninglock.js', 'reconcile.js', 'casefile.js', 'diagnose.js', 'speech-text.js', 'readback-i18n.js', 'fixture.js', 'scope.js', 'helpsheet.js', 'redact.js', 'breaker-core.js', 'classic.html', 'breaker.html', 'recorder.html']);
+const engine = new Set(['conversation.js', 'meaninglock.js', 'reconcile.js', 'casefile.js', 'diagnose.js', 'speech-text.js', 'readback-i18n.js', 'fixture.js', 'scope.js', 'helpsheet.js', 'redact.js', 'personas.js', 'call.js', 'call.css', 'call.html', 'breaker-core.js', 'classic.html', 'breaker.html', 'recorder.html']);
 for (const f of files) if (engine.has(f)) throw new Error(`web build would overwrite ${f}`);
 cpSync(out, pub, { recursive: true });
 

@@ -242,6 +242,7 @@ function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)re
   if(Buffer.isBuffer(req.body))return Promise.resolve(req.body);
   return Promise.reject(Object.assign(new Error('Raw request body unavailable for signature check'),{status:500})); }
 let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mjs'));
+let kc=null; const callChannel=async()=>kc||(kc=await import('./channels/call.mjs'));
 const conversation=()=>import('./public/conversation.js');
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(...a)=>speakText(...a), translateText:(...a)=>translateText(...a),
   providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
@@ -265,6 +266,36 @@ export async function handler(req,res){
         return json(res,200,{ok:true});
       }
     }
+    if(url.pathname.startsWith('/api/call/')){
+      const K=await callChannel();
+      const form=async()=>{ if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return Object.fromEntries(Object.entries(req.body).map(([k,v])=>[k,String(v)]));
+        return Object.fromEntries(new URLSearchParams((await readBody(req,64*1024)).toString('utf8'))); };
+      const twiml=x=>{res.writeHead(200,{'Content-Type':'text/xml; charset=utf-8','Cache-Control':'no-store'});return res.end(x);};
+      const id=String(url.searchParams.get('id')||'');
+      if(url.pathname==='/api/call/info'&&req.method==='GET')return json(res,200,{...K.callInfo(),ready:!K.callInfo().mock&&K.readiness().ok});
+      // Without a Twilio account the channel runs a fake Twilio: allowed only in tests and the local demo, never on a public server.
+      if(K.callInfo().mock&&!MOCK&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Phone calls are not set up on this server (no Twilio account). Use the simulated call above.'});
+      if(url.pathname==='/api/call/start'&&req.method==='POST'){ if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        const b=await readJSON(req,4096);const r=await K.startCall(b,services);return json(res,r.status,r.body); }
+      if(url.pathname==='/api/call/log'&&req.method==='POST'){ if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        const b=await readJSON(req,4096);const r=await K.callLog(String(b.id||''),b.pin);return json(res,r.status,r.body); }
+      if(url.pathname==='/api/call/audio'&&req.method==='GET'){ const a=await K.audioFor(url.searchParams,services);if(!a)return json(res,404,{error:'Not found'});
+        res.writeHead(200,{'Content-Type':a.type,'Cache-Control':'private, max-age=600'});return res.end(a.bytes); }
+      // Twilio webhooks: signed, form-encoded, answered with TwiML.
+      if(req.method==='POST'&&['/api/call/voice','/api/call/consent','/api/call/turn','/api/call/noinput','/api/call/status'].includes(url.pathname)){
+        const params=await form();
+        const origin=(process.env.PUBLIC_ORIGIN||'https://shesh-alpha.vercel.app').replace(/\/$/,'');
+        if(!K.signatureOk(origin+url.pathname+url.search,params,req.headers['x-twilio-signature']))return json(res,401,{error:'bad signature'});
+        try{
+          if(url.pathname==='/api/call/voice')return twiml(await K.onVoice(id,services));
+          if(url.pathname==='/api/call/consent')return twiml(await K.onConsent(id,params,services));
+          if(url.pathname==='/api/call/turn')return twiml(await K.onTurn(id,params,services));
+          if(url.pathname==='/api/call/noinput')return twiml(await K.onNoInput(id,services));
+          await K.onStatus(id,params);return json(res,200,{ok:true});
+        }catch(e){console.error('call',e?.message);return twiml('<?xml version="1.0" encoding="UTF-8"?><Response><Say language="hi-IN" voice="Polly.Aditi">माफ़ कीजिए, अभी तकनीकी दिक्कत है। हेल्प डेस्क आपको फिर से कॉल करेगा।</Say><Hangup/></Response>');}
+      }
+      return json(res,404,{error:'Not found'});
+    }
     if(url.pathname==='/api/whatsapp/info'&&req.method==='GET')return json(res,200,(await channel()).whatsappInfo());
     if(url.pathname==='/api/whatsapp/outbox'&&req.method==='GET'){const W=await channel();if(!W.whatsappInfo().mock)return json(res,404,{error:'Not found'});const out=W.outbox.splice(0);return json(res,200,{messages:out});}
     // One conversation turn for any client that keeps its own state (stateless: nothing is stored server-side).
@@ -279,7 +310,7 @@ export async function handler(req,res){
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
       return json(res,200,o);
     }
-    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{configured:!!key,sarvamConfigured:!!key,...PROVIDER_INFO,...(PROVIDER==='sarvam'?{llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null}:{}),...(key?{}:{asrModel:null,ttsModel:null,llmModel:null,visionModel:null}),languages:LANGS});
+    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,sarvamConfigured:!!key,...PROVIDER_INFO,...(PROVIDER==='sarvam'?{llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null}:{}),...(key?{}:{asrModel:null,ttsModel:null,llmModel:null,visionModel:null}),languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
       if(!key){

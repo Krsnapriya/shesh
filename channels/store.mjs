@@ -61,3 +61,14 @@ export async function seenBefore(id) { const k = 'm:' + createHash('sha256').upd
 // Holds only audio of Shesh's own sentences, never anything the worker said. 30-day TTL.
 export async function cacheGet(k) { try { return await backend.get('t:' + createHash('sha256').update(k).digest('hex').slice(0, 32)); } catch { return null; } }
 export async function cacheSet(k, v) { try { await backend.set('t:' + createHash('sha256').update(k).digest('hex').slice(0, 32), v, 30 * 86400); } catch { /* best effort */ } }
+
+// Short-lived records that are not tied to a phone number (a call in progress, a signed audio clip).
+// The key is hashed too, so an id never appears in storage in the clear.
+const anyKey = (ns, id) => ns + ':' + createHash('sha256').update(String(id)).digest('hex').slice(0, 32);
+export async function loadAny(ns, id) { return open(await backend.get(anyKey(ns, id))); }
+export async function saveAny(ns, id, obj, ttlSec) { await backend.set(anyKey(ns, id), seal(obj), ttlSec); }
+export async function forgetAny(ns, id) { await backend.del(anyKey(ns, id)); }
+export async function countToday(ns, limit) {
+  const k = anyKey(ns, new Date().toISOString().slice(0, 10)); const n = Number(await backend.get(k) || 0);
+  if (n >= limit) return false; await backend.set(k, String(n + 1), 86400); return true;
+}
