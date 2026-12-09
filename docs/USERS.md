@@ -16,7 +16,7 @@ Evidence points to tests and docs in this repo. All testing so far uses fictiona
 
 | Group | Status | What Shesh does for them | Gap |
 |---|---|---|---|
-| Field workers and help-desk operators (CSCs, EPFO counters) | **Served** | Helper sheets per step (menu path, text to paste, login checks), the help-desk view with cases and overdue follow-ups, and the phone call a desk starts for a worker. Speaks the worker's language. | Cannot fill the portal itself: filing needs the worker's OTP, by design. |
+| Field workers and help-desk operators (CSCs, EPFO counters) | **Partly** | Helper sheets per step (menu path, text to paste, login checks), the help-desk view with cases and overdue follow-ups, and the phone call a desk starts for a worker. Speaks the worker's language. | Cannot fill the portal itself: filing needs the worker's OTP, by design. |
 | Grievance redressal officers | **Not served** | Indirectly: complaints arrive pre-diagnosed, with what was checked and what is still unknown. | No officer console: no dictating official replies, no queue. Built only for the worker's side. |
 | Data-entry and clerical staff | **Not served** | Indirectly: the helper sheet tells a clerk what to type in which field. | No record updating, no drafting of routine correspondence. |
 

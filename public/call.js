@@ -74,7 +74,8 @@ async function sheshSays(hindi) {
   if (caps.configured) { try { const a = await api('/api/speak', { text: g.lang === 'hi-IN' ? toSpoken(g.text) : g.text, lang: g.lang }); await playB64(a.audio); } catch (e) { if (e.providerDown) caps.configured = false; } }
 }
 
-async function callerSays(text) {
+async function callerSays(text, asText = false) {
+  if (asText) { line('caller', text, 'sent as text: Shesh misheard the spoken line and asked again'); return { transcript: text }; }
   if (!caps.configured) { line('caller', text, 'typed: no voice provider, so this line skips speech recognition'); return { transcript: text }; }
   try {
     const a = await api('/api/speak', { text, speaker: persona.voice });
@@ -97,10 +98,13 @@ async function simulate() {
     let conv = newConversation({ lang: persona.lang });
     let o = startDocument(conv, { ...persona.record, source: 'record' }); conv = o.conv;
     await sheshSays(o.replies.filter(Boolean).join(' '));
-    let n = 0;
+    let n = 0; let prev = '';
+    // If Shesh asks the same question again (the spoken line was misheard), the next line goes in as labelled text,
+    // so the demo cannot loop on one bad recognition.
+    const sig = c => JSON.stringify([c.session.phase, c.diag?.step, !!c.pendingScope, !!c.pendingEvidence, !!c.pendingConflict, !!c.pendingCaseAction, c.session.lastReply]);
     while (!callDone(conv) && n++ < 20 && !stopFlag) {
       const said = personaAnswer(persona, conv); if (said == null) break;
-      const heard = await callerSays(said); if (stopFlag) break;
+      const now = sig(conv); const heard = await callerSays(said, now === prev); prev = now; if (stopFlag) break;
       o = await turn(conv, heard.transcript || '', { understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 }); conv = o.conv;
       await sheshSays(o.replies.filter(Boolean).join(' '));
     }

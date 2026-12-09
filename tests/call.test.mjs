@@ -129,3 +129,41 @@ test('personas: answers follow Shesh’s state, not its wording', async () => {
     assert.ok(n <= 9, `${p.id} took ${n} turns`); assert.ok(c.activeCase);
   }
 });
+
+// ---------- review fixes ----------
+const startRamesh = async () => { const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services); out(); await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services); return body.id; };
+const TO_NAME = ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक'];
+
+test('call: "रहने दो" skips the name question instead of hanging up; a story quoting "फ़ोन रख दो" is a story', async () => {
+  let id = await startRamesh();
+  for (const s of TO_NAME) await answer(id, s);
+  let x = await answer(id, 'रहने दो');
+  let l = await log(id);
+  assert.equal(l.status, 'done', 'skipping the names finishes the case; the call is not stopped');
+  assert.ok(l.outputs.caseId); assert.ok(!l.log.some(e => /कॉल बंद कर रही हूँ/.test(e.text)));
+  id = await startRamesh();
+  x = await answer(id, 'मैंने 14470 पर फ़ोन किया तो उन्होंने कहा फ़ोन रख दो, पैसा आ जाएगा, पर अभी तक नहीं आया');
+  assert.doesNotMatch(x, /<Hangup\/>/); assert.notEqual((await log(id)).status, 'stopped');
+  out();
+});
+
+test('call: "सुनाओ" reads the complaint text on the call; a login sheet Shesh mentions reaches the help desk', async () => {
+  const id = await startRamesh();
+  for (const s of TO_NAME.slice(0, 5)) await answer(id, s);
+  const plays = x => (x.match(/<Play>/g) || []).length;
+  const before = plays(await answer(id, 'दोबारा बोलिए'));
+  const x = await answer(id, 'सुनाओ');
+  assert.ok(plays(x) > before, 'the draft is spoken as extra audio');
+  assert.ok((await log(id)).log.some(e => /reads the complaint text/.test(e.text)));
+  await answer(id, 'OTP nahi aata');
+  const l = await log(id);
+  assert.match(l.outputs.sheet, /UAN portal|Aadhaar/i);
+  out();
+});
+
+test('call: an answer the engine has nothing to say to gets the waiting question again, never silence', async () => {
+  const id = await startRamesh();
+  const x = await answer(id, 'हम्म');
+  assert.match(x, /<Play>/); assert.match(x, /<Record /);
+  out();
+});

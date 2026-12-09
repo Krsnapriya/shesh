@@ -7,7 +7,7 @@
 // - A daily cap (CALL_DAILY_LIMIT, default 20) bounds the cost.
 // - The caller hears who is calling, that it is a fictional demo, and who processes the audio, and must press 1.
 // - Each answer is recorded by Twilio, fetched once for transcription and then DELETED from Twilio.
-// - The phone number is never stored: it is used once, in the request that places the call.
+// - Shesh never stores the phone number: it is used once, in the request that places the call (Twilio's own call log keeps it).
 // - Twilio webhooks must carry a valid X-Twilio-Signature (real mode).
 //
 // Env: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a non-Indian number: calls into India from +91 numbers fail),
@@ -16,7 +16,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { newConversation, startDocument, turn, sanitize } from '../public/conversation.js';
 import { PERSONAS, callDone } from '../public/personas.js';
-import { caseSheet, sheetText } from '../public/helpsheet.js';
+import { caseSheet, enominationSheet, deathClaimSheet, loginSheet, sheetText } from '../public/helpsheet.js';
 import { buildLadder } from '../public/casefile.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
@@ -52,6 +52,8 @@ export const callInfo = () => ({ mock: MOCK, personas: Object.values(PERSONAS).m
   allowlist: allowed().length, pinSet: !!process.env.CALL_PIN, store: store.storeKind });
 export function readiness() {
   const missing = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_FROM', 'CALL_PIN', 'CALL_ALLOWED_NUMBERS', 'PUBLIC_ORIGIN'].filter(k => !process.env[k]);
+  // A short PIN can be guessed through the start route; 8+ characters.
+  if (process.env.CALL_PIN && process.env.CALL_PIN.length < 8) missing.push('CALL_PIN (at least 8 characters)');
   const s = store.productionReady(); return { ok: !missing.length && s.ok, missing: [...missing, ...(s.missing || [])] };
 }
 
@@ -113,15 +115,15 @@ const hangup = (verbs = []) => xml([...verbs, '<Hangup/>']);
 // If the voice provider is down, Twilio's own Hindi voice reads the Hindi text instead, so the call never goes silent.
 async function voice(text, lang, services, hindiFallback) {
   try {
-    const out = [];
     const chunks = lang === 'hi-IN' ? speechChunks(toSpoken(text), 450) : speechChunks(text, 450);
-    for (const c of chunks) {
+    // All chunks at once: Twilio waits at most 15 s for the webhook's answer.
+    const out = await Promise.all(chunks.map(async c => {
       await services.speakText(c, lang);
       const k = createHash('sha256').update(lang + '|' + c).digest('hex').slice(0, 24);
       await store.saveAny('aud', k, { text: c, lang }, CALL_TTL);
       const e = Math.floor(Date.now() / 1000) + CALL_TTL; const s = createHmac('sha256', SIGN_KEY).update(k + '.' + e).digest('base64url');
-      out.push(`<Play>${esc(`${ORIGIN}/api/call/audio?k=${k}&e=${e}&s=${s}`)}</Play>`);
-    }
+      return `<Play>${esc(`${ORIGIN}/api/call/audio?k=${k}&e=${e}&s=${s}`)}</Play>`;
+    }));
     return out.join('');
   } catch {
     return `<Say language="hi-IN" voice="Polly.Aditi">${esc(toSpoken(hindiFallback || text))}</Say>`;
@@ -138,12 +140,16 @@ export async function audioFor(q, services) {
 
 const listen = id => `<Record action="${esc(`${ORIGIN}/api/call/turn?id=${id}`)}" method="POST" maxLength="25" timeout="3" playBeep="false" trim="trim-silence" finishOnKey="#"/>` +
   `<Redirect method="POST">${esc(`${ORIGIN}/api/call/noinput?id=${id}`)}</Redirect>`;
-const STOP = /band\s*karo|बंद\s*करो|फ़ोन\s*रख|फोन\s*रख|रहने\s*दो|stop\s*the\s*call|ఆపు|ఆపండి|ఫోన్\s*పెట్టేయ/i;
+// Ends the call only as a short command: "रहने दो" means "skip this question" to the engine, and a long story that
+// quotes someone ("उन्होंने कहा फ़ोन रख दो") is a story, not a command.
+const STOP_RX = /band\s*karo|बंद\s*करो|फ़ोन\s*रख|फोन\s*रख|stop\s*the\s*call|ఆపు|ఆపండి|ఫోన్\s*పెట్టేయ/i;
+const isStop = t => t.split(/\s+/).length <= 5 && STOP_RX.test(t);
 const INTRO = 'नमस्ते, मैं शेष हूँ, PF के अटके पैसे में मदद करने वाली आवाज़। यह एक काल्पनिक डेमो कॉल है, इसमें अपना असली नाम या नंबर मत बोलिए। आपकी आवाज़ समझने के लिए Twilio और {P} तक जाती है, और समझते ही रिकॉर्डिंग मिटा दी जाती है। आगे बढ़ना हो तो 1 दबाइए। नहीं तो फ़ोन रख दीजिए।';
 
 async function say(st, hindi, services) {
-  const p = PERSONAS[st.persona];
-  const g = p.lang === 'hi-IN' ? { text: hindi, lang: 'hi-IN' } : await gateTranslate(hindi, p.lang, async (t, target) => (await services.translateText(t, target)).text, READBACK_PHRASES).catch(() => ({ text: hindi, lang: 'hi-IN' }));
+  // The language the caller is actually speaking (the engine follows it), else the persona's.
+  const target = st.conv?.replyLang || PERSONAS[st.persona].lang;
+  const g = target === 'hi-IN' ? { text: hindi, lang: 'hi-IN' } : await gateTranslate(hindi, target, async (t, target) => (await services.translateText(t, target)).text, READBACK_PHRASES).catch(() => ({ text: hindi, lang: 'hi-IN' }));
   st.log.push({ who: 'shesh', text: g.text, lang: g.lang, ...(g.lang !== 'hi-IN' ? { hindi } : {}) });
   return voice(g.text, g.lang, services, hindi);
 }
@@ -168,10 +174,18 @@ export async function onConsent(id, params, services) {
 }
 
 async function reply(st, o, services) {
-  const verbs = [await say(st, o.replies.filter(Boolean).join(' '), services)];
+  // Never answer with silence: if the engine had nothing to say, the question that is waiting is asked again.
+  const hindi = o.replies.filter(Boolean).join(' ') || st.conv?.session?.lastReply || 'अपनी बात फिर से बताइए।';
+  const verbs = [await say(st, hindi, services)];
+  for (const e of o.effects || []) {
+    // "सुनाओ": the complaint text is read out on the call (capped; the full text is on the help desk's screen).
+    if (e.type === 'read_draft' && e.draft) { const lang = e.language === 'en-IN' ? 'en-IN' : 'hi-IN'; st.log.push({ who: 'shesh', text: '(reads the complaint text)', lang }); verbs.push(await voice(String(e.draft).slice(0, 1200), lang, services, e.draft)); }
+    // Sheets promised on the call ("पर्चा भेज दिया") go to the help desk's screen.
+    if (e.type === 'sheet' && e.kind !== 'case') { const sh = e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : e.kind === 'login' ? loginSheet(e.topic) : null; if (sh) (st.sheets ||= []).push(sheetText(sh)); }
+  }
   st.turns++;
   if (callDone(st.conv) || st.turns >= MAX_TURNS) {
-    st.status = 'done'; st.outputs = outputs(st.conv);
+    st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
     verbs.push(await say(st, 'आपका केस और मददगार के लिए पर्चा हेल्प डेस्क की स्क्रीन पर भेज दिया है। धन्यवाद, नमस्ते।', services));
     await store.saveAny('call', st.id, st, CALL_TTL);
     return hangup(verbs);
@@ -183,11 +197,11 @@ async function reply(st, o, services) {
 export async function onTurn(id, params, services) {
   const st = await store.loadAny('call', id); if (!st || !st.conv) return hangup();
   const p = PERSONAS[st.persona];
-  let heard = { transcript: '' };
+  let heard = { transcript: '' }; const t0 = Date.now(); const tm = {};
   try {
     if (params.RecordingUrl) {
-      const { bytes, mime } = await fetchRecording(String(params.RecordingUrl));
-      heard = await services.transcribeAudio(bytes, mime, p.lang === 'hi-IN' ? 'auto' : p.lang);
+      const { bytes, mime } = await fetchRecording(String(params.RecordingUrl)); tm.fetchMs = Date.now() - t0;
+      heard = await services.transcribeAudio(bytes, mime, p.lang === 'hi-IN' ? 'auto' : p.lang); tm.sttMs = Date.now() - t0 - tm.fetchMs;
     }
   } finally {
     // Deleted whatever happens above: the transcript is all Shesh keeps.
@@ -196,10 +210,15 @@ export async function onTurn(id, params, services) {
   const text = sanitize(String(heard.transcript || '')).text.trim();
   if (!text) return reprompt(st, services, 'आवाज़ साफ नहीं आई। एक बार फिर बोलिए।');
   st.misses = 0; st.log.push({ who: 'caller', text });
-  if (STOP.test(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
+  if (isStop(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
+  const t1 = Date.now();
   const o = await turn(st.conv, text, { understand: services.understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 });
-  st.conv = o.conv;
-  return reply(st, o, services);
+  st.conv = o.conv; tm.understandMs = Date.now() - t1;
+  // Time per stage, so the first real call reports real numbers (Twilio hangs up on webhooks slower than 15 s).
+  const t2 = Date.now(); st.timing = tm;
+  const x = await reply(st, o, services);
+  tm.speakMs = Date.now() - t2; tm.totalMs = Date.now() - t0; if (!MOCK) console.log('call-timing', JSON.stringify(tm)); await store.saveAny('call', st.id, st, CALL_TTL);
+  return x;
 }
 
 export async function onNoInput(id, services) {
@@ -222,13 +241,13 @@ export async function onStatus(id, params) {
 }
 
 // What the help desk sees: the transcript (already redacted) and, once the case is open, the case and the helper sheet.
-function outputs(conv) {
-  if (!conv?.activeCase) return null;
+function outputs(conv, extra = []) {
+  if (!conv?.activeCase) return extra.length ? { caseId: null, steps: [], draft: '', sheet: extra.join('\n\n') } : null;
   const c = conv.activeCase;
-  return { caseId: c.id, steps: buildLadder(c).map(r => r.title), draft: conv.session?.draft || '', sheet: sheetText(caseSheet(c)) };
+  return { caseId: c.id, steps: buildLadder(c).map(r => r.title), draft: conv.session?.draft || '', sheet: [sheetText(caseSheet(c)), ...extra].join('\n\n') };
 }
 export async function callLog(id, pin) {
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const st = await store.loadAny('call', id); if (!st) return { status: 404, body: { error: 'Call not found or expired.' } };
-  return { status: 200, body: { status: st.status, persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || null, recordingNotDeleted: !!st.recordingNotDeleted } };
+  return { status: 200, body: { status: st.status, persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || outputs(st.conv, st.sheets || []), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
 }

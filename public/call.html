@@ -34,7 +34,7 @@
 
   <section class="call-panel" aria-labelledby="realTitle">
     <h2 id="realTitle">2 · Call a real phone <small>help desk only</small></h2>
-    <p class="note" id="realNote">Shesh rings the number, says who is calling and that it is a fictional demo, and continues only if the person presses 1. Each answer is recorded by Twilio, transcribed once and then deleted from Twilio; the phone number is never stored. Only numbers on the help desk’s allowed list can be called.</p>
+    <p class="note" id="realNote">Shesh rings the number, says who is calling and that it is a fictional demo, and continues only if the person presses 1. Each answer is recorded by Twilio, transcribed once and then deleted from Twilio; Shesh never stores the phone number (Twilio’s own call log keeps it). Only numbers on the help desk’s allowed list can be called.</p>
     <form id="realForm" class="row" autocomplete="off">
       <label>Phone number <input id="realNumber" inputmode="tel" placeholder="98765 43210" required/></label>
       <label>Help-desk PIN <input id="realPin" type="password" required/></label>
