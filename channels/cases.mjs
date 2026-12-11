@@ -24,12 +24,22 @@ export function view(events) {
   return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue };
 }
 
+// Only these summary fields reach the ledger: amounts, ISO dates and flags. Anything else (names, numbers, free text) is dropped.
+const num = v => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1e8) ? v : null;
+const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : null;
+const flag = v => (typeof v === 'boolean' ? v : null);
+export function cleanSummary(s) {
+  if (!s || typeof s !== 'object') return null;
+  return { claimAmount: num(s.claimAmount), amountReceived: num(s.amountReceived), settledDate: day(s.settledDate), disposedDate: day(s.disposedDate),
+    nonreceipt: flag(s.nonreceipt), paymentObserved: flag(s.paymentObserved), origin: ['pf', 'salary', 'unknown'].includes(s.origin) ? s.origin : null };
+}
+
 /* Record a case from a completed handoff. `origin` says where the record came from; it is never "government records". */
 export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null }) {
   const id = ledger.newCaseId();
   const recordData = record ? { amount: record.amount ?? null, status: record.status || null, settledDate: record.settledDate || null, claimRef: record.claimId || null, origin } : { origin };
   let seq = 0;
-  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: summary || null, record: recordData } }, seq++);
+  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: cleanSummary(summary), record: recordData } }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'meaning_confirmed', data: { confirmed: true, how: 'citizen said yes to the read-back of the problem' } }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'consent', data: { given: true, how: 'citizen said yes to sending the case for review' } }, seq++);
   const r = await ledger.append(id, { actor: 'shesh', type: 'submitted', data: {} }, seq++);

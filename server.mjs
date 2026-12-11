@@ -296,11 +296,12 @@ export async function handler(req,res){
       if(url.pathname==='/api/call/audio'&&req.method==='GET'){ const a=await K.audioFor(url.searchParams,services);if(!a)return json(res,404,{error:'Not found'});
         res.writeHead(200,{'Content-Type':a.type,'Cache-Control':'private, max-age=600'});return res.end(a.bytes); }
       // Twilio webhooks: signed, form-encoded, answered with TwiML.
-      if(req.method==='POST'&&['/api/call/voice','/api/call/consent','/api/call/turn','/api/call/noinput','/api/call/status'].includes(url.pathname)){
+      if(req.method==='POST'&&['/api/call/incoming','/api/call/voice','/api/call/consent','/api/call/turn','/api/call/noinput','/api/call/status'].includes(url.pathname)){
         const params=await form();
         const origin=(process.env.PUBLIC_ORIGIN||'https://shesh-alpha.vercel.app').replace(/\/$/,'');
         if(!K.signatureOk(origin+url.pathname+url.search,params,req.headers['x-twilio-signature']))return json(res,401,{error:'bad signature'});
         try{
+          if(url.pathname==='/api/call/incoming')return twiml(await K.onIncoming(params,services));
           if(url.pathname==='/api/call/voice')return twiml(await K.onVoice(id,services));
           if(url.pathname==='/api/call/consent')return twiml(await K.onConsent(id,params,services));
           if(url.pathname==='/api/call/turn')return twiml(await K.onTurn(id,params,services));

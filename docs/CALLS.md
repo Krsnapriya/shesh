@@ -61,3 +61,10 @@ Twilio webhooks must carry a valid `X-Twilio-Signature`. Shesh's audio is served
 - After the call, the worker gets nothing on their own phone: SMS from Twilio to India needs DLT registration, which this demo does not have.
 
 Sources: [Twilio voice pricing, India](https://www.twilio.com/en-us/voice/pricing/in) · [Twilio trial accounts](https://www.twilio.com/docs/usage/trials) · [Twilio India voice guidelines](https://www.twilio.com/en-us/guidelines/in/voice)
+
+## After the conversation: handoff to an officer, incoming calls
+
+When the conversation is done, Shesh asks two more questions before hanging up: a read-back of the problem, then
+whether to send it to an officer. Only two yeses open a case in the demo authority console; the case number is read
+out as its last four characters. Incoming calls (`/api/call/incoming`, Twilio-signed) run the same consent and
+handoff, with a per-caller daily limit; the caller's number is never stored. See [RESOLUTION.md](RESOLUTION.md).

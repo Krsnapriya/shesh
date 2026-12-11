@@ -158,6 +158,21 @@ async function say(st, hindi, services) {
   return voice(g.text, g.lang, services, hindi);
 }
 
+/* Incoming call (Twilio webhook, signed). The caller's number is only used for a daily per-caller limit (HMAC'd by
+ * store.mjs) and is never written to the call state. There is no lookup of the caller: every incoming call plays the
+ * fictional demo record named by INBOUND_PERSONA, and the intro says it is a fictional demo before anything else. */
+export async function onIncoming(params, services) {
+  const busy = `<Say language="hi-IN" voice="Polly.Aditi">माफ़ कीजिए, आज के डेमो कॉल पूरे हो गए। कल फिर से कॉल कीजिए।</Say>`;
+  const from = String(params.From || '');
+  if (from && await store.overSenderLimit(from, Number(process.env.CALL_CALLER_DAILY || 3))) return hangup([busy]);
+  if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return hangup([busy]);
+  const p = PERSONAS[process.env.INBOUND_PERSONA] || PERSONAS.ramesh;
+  const id = randomBytes(12).toString('base64url');
+  await store.saveAny('call', id, { id, persona: p.id, direction: 'inbound', status: 'ringing', log: [], misses: 0, turns: 0, to: 'incoming caller', started: new Date().toISOString() }, CALL_TTL);
+  if (MOCK) outbox.push({ type: 'incoming', id });
+  return onVoice(id, services);
+}
+
 export async function onVoice(id, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
   st.status = 'answered'; const intro = INTRO.replace('{P}', services.providerInfo?.().name || 'Sarvam');
@@ -277,5 +292,5 @@ function outputs(conv, extra = []) {
 export async function callLog(id, pin) {
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const st = await store.loadAny('call', id); if (!st) return { status: 404, body: { error: 'Call not found or expired.' } };
-  return { status: 200, body: { status: st.status, persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || outputs(st.conv, st.sheets || []), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
+  return { status: 200, body: { status: st.status, direction: st.direction || 'outbound', persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || outputs(st.conv, st.sheets || []), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
 }

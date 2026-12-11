@@ -77,3 +77,12 @@ test('HTTP: case routes need the officer PIN, refuse GET writes, and the console
     assert.equal((await post('/api/cases/get', { id: made.caseId, pin: 'demo' })).status, 200);
   } finally { app.kill(); }
 });
+
+test('simulated intake stores only amount, date and flag fields of a client summary', async () => {
+  const r = (await C.simulatedIntake({ persona: 'ramesh', replies: ['हाँ', 'हाँ'], summary: { claimAmount: 48500, name: 'Real Person', uan: '100200300400', settledDate: '2026-11-10', origin: 'pf; drop table', nonreceipt: true } })).body;
+  const v = (await C.getCase(r.caseId, 'demo')).body;
+  const s = v.events[0].data.summary;
+  assert.deepEqual(Object.keys(s).sort(), ['amountReceived', 'claimAmount', 'disposedDate', 'nonreceipt', 'origin', 'paymentObserved', 'settledDate']);
+  assert.equal(s.claimAmount, 48500); assert.equal(s.origin, null);
+  assert.doesNotMatch(JSON.stringify(v.events), /Real Person|100200300400/);
+});

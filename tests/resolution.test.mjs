@@ -126,3 +126,19 @@ test('ledger: hash chain detects any edit, the order is kept, stale writers are 
 test('canonical serialisation does not depend on key order', () => {
   assert.equal(L.canonical({ b: 1, a: { d: 2, c: [3, { f: 4, e: 5 }] } }), L.canonical({ a: { c: [3, { e: 5, f: 4 }], d: 2 }, b: 1 }));
 });
+
+test('IdentityResolve guides from yes/no only; never verifies identity; never asks for digits', async () => {
+  const R = await import('../public/resolution.js');
+  for (const q of R.IDENTITY_QUESTIONS) assert.match(q.hi, /हाँ या नहीं|हाँ\s*या\s*नहीं/);
+  assert.match(R.IDENTITY_QUESTIONS[0].hi, /नंबर मत बोलिए/);
+  assert.equal(R.identityGuide({ knowsUan: false, mobileLinked: true }).steps[0].to, 'epfo_member_portal');
+  assert.equal(R.identityGuide({ knowsUan: false, mobileLinked: false, employerReachable: true }).steps[0].to, 'employer');
+  assert.equal(R.identityGuide({ mobileLinked: false, employerReachable: false }).steps[0].to, 'epfo_office');
+  assert.equal(R.identityGuide({}).steps[0].to, 'help_desk');
+  for (const a of [{}, { knowsUan: true }, { knowsUan: false, mobileLinked: false }]) {
+    const g = R.identityGuide(a); assert.equal(g.verifiesIdentity, false); assert.deepEqual(g.collects, []);
+  }
+  // Guidance never sets I: identity stays unknown until an officer records it.
+  const c = R.foldCase([{ seq: 0, at: '2026-12-11T00:00:00Z', actor: 'shesh', type: 'intake', data: { caseId: 'SH-1', issue: 'settled_not_received' } }]);
+  assert.equal(R.predicates(c).I, null);
+});

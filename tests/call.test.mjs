@@ -178,3 +178,26 @@ test('call: an answer the engine has nothing to say to gets the waiting question
   assert.match(x, /<Play>/); assert.match(x, /<Record /);
   out();
 });
+
+test('incoming call: same consent and handoff as an outbound call; the caller number is never stored; per-caller limit', async () => {
+  out(); process.env.CALL_CALLER_DAILY = '2';
+  const from = '+919812345670';
+  let x = await K.onIncoming({ From: from, CallSid: 'CA1' }, services);
+  assert.match(x, /<Gather numDigits="1"/, 'nothing happens until the caller presses 1');
+  const id = out().find(e => e.type === 'incoming').id;
+  assert.match((await log(id)).log[0].text, /काल्पनिक डेमो कॉल/);
+  await K.onConsent(id, { Digits: '1' }, services);
+  const script = ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव', 'हाँ', 'हाँ'];
+  for (const s of script) x = await answer(id, s);
+  assert.match(x, /<Hangup\/>/);
+  const l = await log(id);
+  assert.equal(l.direction, 'inbound'); assert.match(l.outputs.authorityCase, /^SH-/);
+  assert.doesNotMatch(JSON.stringify(l), /9812345670|98123/, 'the caller number is not in the call state');
+  const C = await import('../channels/cases.mjs');
+  assert.equal((await C.getCase(l.outputs.authorityCase, 'demo')).body.headline.id, 'submitted');
+  // Third call from the same number today: refused before anything is said or stored.
+  await K.onIncoming({ From: from }, services); out();
+  const third = await K.onIncoming({ From: from }, services);
+  assert.match(third, /<Hangup\/>/); assert.doesNotMatch(third, /<Gather/); assert.equal(out().length, 0);
+  delete process.env.CALL_CALLER_DAILY;
+});

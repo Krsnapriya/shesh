@@ -274,3 +274,21 @@ export function handoffStep(h, reply) {
   return { h, done: true, submitted: false, say: '' };
 }
 export const submittedLine = (caseId, lang = 'hi-IN') => HL(lang).submitted(caseId);
+
+/* --- IdentityResolve: guidance only. Asks yes/no questions, never a UAN, Aadhaar, OTP or password, and never marks
+ * identity as verified (only an officer event can). Returns where the citizen should go next, in plain words. --- */
+export const IDENTITY_QUESTIONS = Object.freeze([
+  { k: 'knowsUan', hi: 'क्या आपको अपना UAN नंबर पता है? सिर्फ़ हाँ या नहीं बोलिए, नंबर मत बोलिए।' },
+  { k: 'mobileLinked', hi: 'क्या आपका अभी वाला मोबाइल नंबर PF खाते से जुड़ा है? हाँ या नहीं।' },
+  { k: 'employerReachable', hi: 'क्या आपकी पुरानी कंपनी अभी भी चल रही है और उनसे बात हो सकती है? हाँ या नहीं।' },
+]);
+export function identityGuide(ans = {}) {
+  const steps = [];
+  if (ans.knowsUan === false && ans.mobileLinked !== false) steps.push({ to: 'epfo_member_portal', en: "Use 'Know Your UAN' on the EPFO member portal with the mobile number linked to PF.", hi: 'EPFO मेंबर पोर्टल पर "Know Your UAN" से, PF से जुड़े मोबाइल नंबर के साथ UAN पता कीजिए।' });
+  if (ans.mobileLinked === false) steps.push(ans.employerReachable === false
+    ? { to: 'epfo_office', en: 'Mobile not linked and employer closed: visit the EPFO facilitation counter with ID; an officer updates the record.', hi: 'मोबाइल जुड़ा नहीं और कंपनी बंद है: पहचान पत्र लेकर EPFO सुविधा काउंटर जाइए, अधिकारी रिकॉर्ड ठीक करेंगे।' }
+    : { to: 'employer', en: 'Mobile not linked: ask the employer HR to confirm the UAN and help update KYC.', hi: 'मोबाइल जुड़ा नहीं है: कंपनी के HR से UAN पक्का कराइए और KYC ठीक कराइए।' });
+  if (!steps.length && ans.knowsUan === true) steps.push({ to: 'none', en: 'Citizen knows the UAN; the officer verifies identity directly. Shesh does not ask for it.', hi: 'ठीक है। पहचान की जाँच अधिकारी करेंगे; मुझे नंबर बताने की ज़रूरत नहीं है।' });
+  if (!steps.length) steps.push({ to: 'help_desk', en: 'Answers unclear: the help desk talks to the citizen.', hi: 'हेल्प डेस्क आपसे बात करेगा।' });
+  return { steps, verifiesIdentity: false, collects: [] };
+}
