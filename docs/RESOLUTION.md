@@ -69,12 +69,24 @@ never holds a phone number, name, UAN, Aadhaar or bank details written by Shesh;
 
 ## 5. Callback
 
-After the officer returns a resolution, Shesh calls back (**simulated only**, from the console). It names the case by
-its last four characters, never the amount. It asks whether the money arrived and reads the answer back before
-recording it. Two unclear answers hand over to a person and record nothing that closes the case.
+After the officer returns a resolution, Shesh calls the citizen back. It names the case by its last four characters,
+never the amount. It asks whether the money arrived and reads the answer back before recording it. Two unclear
+answers (or two silences) hand over to a person and record nothing that closes the case.
 
-Real callbacks are not built: calling someone back means storing their number, and [CALLS.md](CALLS.md) promises the
-number is never stored.
+- **Simulated** (console, any server): the citizen's replies come from the fictional caller.
+- **By phone** (console → "Call the citizen", `POST /api/call/callback-start`): the help desk **re-enters the number**.
+  Shesh never kept it from the first call, and the callback keeps only the masked form, so the promise in
+  [CALLS.md](CALLS.md) holds. Same help-desk PIN, allowed-numbers list and daily cap as an intake call; the citizen
+  hears who is calling and presses 1 before anything is asked. The answer is appended to the ledger as
+  `callback_result` (via phone). Without a Twilio account the button is disabled and the route returns 503.
+
+## Keypad fallback
+
+During every yes/no question on a phone call (the handoff and the callback), keys 1 and 2 also end the recording.
+After the first unclear answer Shesh says so out loud: "press 1 for yes, 2 for no" (at the callback's first question:
+1 if the money arrived, 2 if not). A keypress skips speech recognition entirely; the recording is still deleted.
+The keypad is mapped onto the same yes/no rules, so a 1 at the callback's first question still needs a second 1
+after the read-back. Words that also mean a plain "okay" (ठीक है) are deliberately not counted as yes.
 
 ## 6. Incoming calls
 
@@ -93,9 +105,13 @@ the EPFO facilitation counter. It never collects a number and never sets I.
 ## Limits (not established)
 
 - No connection to EPFO, EPFiGMS, CPGRAMS or any bank. "Officer" means the console PIN holder.
-- Telugu handoff and callback lines were written for this build and have not had native review. Hindi lines have not
-  been tested with real callers.
-- Yes/no hearing is keyword-based (`hearYesNo`); dialects and code-mixed answers outside its lists come out "unclear",
-  which hands over to a person instead of guessing.
+- **No real phone call has been placed.** The call, callback and keypad paths are tested against a fake Twilio
+  (signed webhooks, TwiML, recording deletion). A real call needs a Twilio account set up as in [CALLS.md](CALLS.md).
+- **Telugu lines need a native speaker.** All 18 fixed Telugu handoff and callback lines, with their Hindi twins and
+  the English meaning each must keep, are in [native-review/resolution-te.csv](native-review/resolution-te.csv)
+  (regenerate with `node tools/resolution-review-sheet.mjs`). Hindi lines have not been tested with real callers.
+- Yes/no hearing is keyword-based (`hearYesNo`). An answer outside its lists comes out "unclear": on a phone call
+  Shesh then offers the keypad; a second unclear answer goes to a person instead of guessing.
 - The resolution `FITS` table is our reading of which actions address which problem; an EPFO officer may disagree.
-- Simulated calls and callbacks only were exercised end to end; no real phone call was placed for this branch.
+- Storage: without Upstash (`UPSTASH_REDIS_REST_URL`/`TOKEN`) cases live in one server instance's memory. On Vercel
+  they disappear when the instance is recycled and may not appear on another instance.

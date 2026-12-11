@@ -91,6 +91,15 @@ async function intake() {
   } catch (e) { alertBox(e.message); }
 }
 
+let phoneReady = false;
+$('#phoneCb').onsubmit = async e => {
+  e.preventDefault(); if (!current || !phoneReady) return;
+  try {
+    const r = await post('/api/call/callback-start', { caseId: current.case.id, to: $('#cbNumber').value, pin: $('#cbDeskPin').value });
+    $('#cbNumber').value = '';
+    $('#cbPhoneNote').textContent = `Calling ${r.to}… The answer appears in the ledger when the call ends; reopen the case to see it.`;
+  } catch (x) { $('#cbPhoneNote').textContent = x.message; }
+};
 $('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { await loadList(); alertBox(''); } catch (x) { alertBox(x.message); } };
 $('#simIntake').onclick = intake;
 $('#cbRun').onclick = callback;
@@ -101,3 +110,8 @@ try {
   $('#demoNote').textContent = info.notice + (info.open ? '' : ' The console is closed on this server: set OFFICER_PIN (8+ characters).');
   $('#resKind').replaceChildren(...info.resolutionKinds.map(k => el('option', { value: k }, k.replace(/_/g, ' '))));
 } catch { $('#demoNote').textContent = 'Server not reachable.'; }
+try {
+  const ci = await (await fetch('/api/call/info')).json(); phoneReady = !!ci.ready;
+} catch { phoneReady = false; }
+$('#cbPhone').disabled = !phoneReady;
+if (!phoneReady) $('#cbPhoneNote').textContent = 'Real calls are off on this server (needs a Twilio account; see docs/CALLS.md). Use the simulated callback above.';

@@ -5,6 +5,8 @@ const C = await import('../channels/cases.mjs');
 
 const intake = async (persona = 'ramesh', replies = ['हाँ', 'हाँ']) => (await C.simulatedIntake({ persona, replies })).body;
 const act = async (id, type, data = {}, pin = 'demo') => C.officerAction(id, pin, { type, data });
+// A port the OS says is free right now (a random pick could collide with another test file's server).
+const freePort = async () => { const net = await import('node:net'); return new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); }); };
 
 test('simulated intake: the server replays the replies itself; a wrong read-back or a no sends nothing', async () => {
   const ok = await intake(); assert.equal(ok.submitted, true); assert.match(ok.caseId, /^SH-\d{6}-[0-9A-F]{6}$/);
@@ -62,7 +64,7 @@ test('unclear callback hands over to a person and records nothing that closes th
 });
 
 test('HTTP: console reads need the officer PIN, writes need POST, simulated intake works on a demo server', async () => {
-  const port = 3700 + Math.floor(Math.random() * 200);
+  const port = await freePort();
   const { spawn } = await import('node:child_process');
   const app = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(port), CALL_MOCK: '1' }, stdio: 'ignore' });
   try {
@@ -89,7 +91,7 @@ test('simulated intake stores only amount, date and flag fields of a client summ
 
 test('simulated intake is refused on a server with Twilio configured', async () => {
   const { spawn } = await import('node:child_process');
-  const port = 3900 + Math.floor(Math.random() * 90);
+  const port = await freePort();
   const env = { ...process.env, PORT: String(port), TWILIO_ACCOUNT_SID: 'AC_test', TWILIO_AUTH_TOKEN: 'x' }; delete env.CALL_MOCK; delete env.MOCK;
   const app = spawn(process.execPath, ['server.mjs'], { env, stdio: 'ignore' });
   try {

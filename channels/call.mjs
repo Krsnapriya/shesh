@@ -21,7 +21,8 @@ import { buildLadder } from '../public/casefile.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
-import { startHandoff, handoffStep, submittedLine } from '../public/resolution.js';
+import { startHandoff, handoffStep, submittedLine, startCallback, callbackStep, keypadReply, CALLBACK_LINES, foldCase } from '../public/resolution.js';
+import * as ledger from './ledger.mjs';
 // Handoff lines are fixed per language (public/resolution.js): spoken as written, never machine-translated.
 async function sayFixed(st, text, lang, services, hindi) { st.log.push({ who: 'shesh', text, lang, fixed: true }); return voice(text, lang, services, hindi || text); }
 import { createFromHandoff } from './cases.mjs';
@@ -142,7 +143,8 @@ export async function audioFor(q, services) {
   return { bytes: Buffer.from(a.audio, 'base64'), type: a.codec === 'mpeg' ? 'audio/mpeg' : 'audio/wav' };
 }
 
-const listen = id => `<Record action="${esc(`${ORIGIN}/api/call/turn?id=${id}`)}" method="POST" maxLength="25" timeout="3" playBeep="false" trim="trim-silence" finishOnKey="#"/>` +
+// During yes/no questions (handoff, callback) keys 1 and 2 also end the recording: Twilio sends the key as Digits.
+const listen = (id, keys = '#') => `<Record action="${esc(`${ORIGIN}/api/call/turn?id=${id}`)}" method="POST" maxLength="25" timeout="3" playBeep="false" trim="trim-silence" finishOnKey="${keys}"/>` +
   `<Redirect method="POST">${esc(`${ORIGIN}/api/call/noinput?id=${id}`)}</Redirect>`;
 // Ends the call only as a short command: "रहने दो" means "skip this question" to the engine, and a long story that
 // quotes someone ("उन्होंने कहा फ़ोन रख दो") is a story, not a command.
@@ -173,10 +175,54 @@ export async function onIncoming(params, services) {
   return onVoice(id, services);
 }
 
+/* Real callback: the help desk re-enters the citizen's number (PIN, allowed list, daily cap, exactly like an intake
+ * call). Shesh never kept the number from the first call, and keeps only the masked form of this one. */
+export async function startCallbackCall({ caseId, to, pin }, services) {
+  if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
+  const number = normalizeNumber(to);
+  if (!number) return { status: 400, body: { error: 'That does not look like a phone number.' } };
+  const events = await ledger.read(String(caseId || ''));
+  if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const c = foldCase(events);
+  if (!c.milestones.authorityResolved) return { status: 409, body: { error: 'No resolution to call back about yet.' } };
+  if (c.callback && c.callback.outcome !== 'unclear') return { status: 409, body: { error: 'The citizen has already answered for this resolution.' } };
+  if (!MOCK && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS).' } };
+  if (!MOCK && !readiness().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: readiness().missing } };
+  if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return { status: 429, body: { error: 'Today’s demo-call limit is reached.' } };
+  const id = randomBytes(12).toString('base64url');
+  const lang = CALLBACK_LINES[c.lang] ? c.lang : 'hi-IN';
+  await store.saveAny('call', id, { id, kind: 'callback', caseRef: c.id, lang, persona: PERSONAS[c.persona] ? c.persona : (lang === 'te-IN' ? 'lakshmi' : 'ramesh'), status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  if (MOCK) { outbox.push({ type: 'callback', id, caseId: c.id, to: mask(number) }); return { status: 200, body: { id, mock: true, to: mask(number) } }; }
+  const form = new URLSearchParams({ To: number, From: process.env.TWILIO_FROM, Url: `${ORIGIN}/api/call/voice?id=${id}`, Method: 'POST',
+    StatusCallback: `${ORIGIN}/api/call/status?id=${id}`, StatusCallbackMethod: 'POST', Timeout: '30', TimeLimit: '300' });
+  const r = await twilio('/Calls.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form });
+  const st = await store.loadAny('call', id); st.callSid = r.sid; await store.saveAny('call', id, st, CALL_TTL);
+  return { status: 200, body: { id, to: mask(number) } };
+}
+async function callbackTurn(st, text, services) {
+  const hindi = callbackStep({ ...st.cb, lang: 'hi-IN' }, text);
+  const r = callbackStep(st.cb, text); st.cb = r.cb;
+  if (!r.event) { const v = await sayFixed(st, r.say, st.cb.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id, '12#')]); }
+  let line = r.say, lineHi = hindi.say;
+  try {
+    const events = await ledger.read(st.caseRef);
+    await ledger.append(st.caseRef, { actor: 'callback', type: r.event.type, data: { ...r.event.data, via: 'phone' } }, events.length);
+    st.callbackResult = r.event.data.outcome;
+  } catch (e) {
+    console.error('callback: not recorded', e?.message); st.callbackResult = 'not_recorded';
+    line = (CALLBACK_LINES[st.cb.lang] || CALLBACK_LINES['hi-IN']).human; lineHi = CALLBACK_LINES['hi-IN'].human;
+  }
+  st.cb = null; st.status = 'done';
+  const v = await sayFixed(st, line, r.cb.lang, services, lineHi); await store.saveAny('call', st.id, st, CALL_TTL);
+  return hangup([v]);
+}
+
 export async function onVoice(id, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
-  st.status = 'answered'; const intro = INTRO.replace('{P}', services.providerInfo?.().name || 'Sarvam');
-  const v = await say(st, intro, services); await store.saveAny('call', id, st, CALL_TTL);
+  st.status = 'answered';
+  let v;
+  if (st.kind === 'callback') v = await sayFixed(st, (CALLBACK_LINES[st.lang] || CALLBACK_LINES['hi-IN']).intro, st.lang, services, CALLBACK_LINES['hi-IN'].intro);
+  else v = await say(st, INTRO.replace('{P}', services.providerInfo?.().name || 'Sarvam'), services); await store.saveAny('call', id, st, CALL_TTL);
   return xml([`<Gather numDigits="1" timeout="8" method="POST" action="${esc(`${ORIGIN}/api/call/consent?id=${id}`)}">${v}</Gather>`,
     `<Say language="hi-IN" voice="Polly.Aditi">कोई बटन नहीं दबाया गया। धन्यवाद।</Say>`, '<Hangup/>']);
 }
@@ -184,6 +230,12 @@ export async function onVoice(id, services) {
 export async function onConsent(id, params, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
   if (String(params.Digits || '') !== '1') { await store.forgetAny('call', id); return hangup([`<Say language="hi-IN" voice="Polly.Aditi">ठीक है। कुछ भी नहीं रखा गया। धन्यवाद।</Say>`]); }
+  if (st.kind === 'callback') {
+    st.consentAt = new Date().toISOString(); st.status = 'in_progress';
+    const s = startCallback(st.caseRef, st.lang); st.cb = s.cb;
+    const v = await sayFixed(st, s.say, s.cb.lang, services, startCallback(st.caseRef, 'hi-IN').say);
+    await store.saveAny('call', id, st, CALL_TTL); return xml([v, listen(id, '12#')]);
+  }
   const p = PERSONAS[st.persona];
   st.consentAt = new Date().toISOString(); st.status = 'in_progress';
   let conv = newConversation({ today: new Date().toISOString().slice(0, 10), lang: p.lang });
@@ -209,7 +261,7 @@ async function reply(st, o, services) {
     const hs = startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: p.lang });
     st.handoff = hs.h; verbs.push(await sayFixed(st, hs.say, hs.h.lang, services, startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: 'hi-IN' }).say));
     await store.saveAny('call', st.id, st, CALL_TTL);
-    return xml([...verbs, listen(st.id)]);
+    return xml([...verbs, listen(st.id, '12#')]);
   }
   if (callDone(st.conv) || st.turns >= MAX_TURNS) {
     st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
@@ -222,11 +274,13 @@ async function reply(st, o, services) {
 }
 
 export async function onTurn(id, params, services) {
-  const st = await store.loadAny('call', id); if (!st || !st.conv) return hangup();
+  const st = await store.loadAny('call', id); if (!st || (!st.conv && !st.cb)) return hangup();
   const p = PERSONAS[st.persona];
+  const yesNo = st.handoff || st.cb;
+  const key = yesNo ? keypadReply(params.Digits, st.handoff || st.cb) : '';
   let heard = { transcript: '' }; const t0 = Date.now(); const tm = {};
   try {
-    if (params.RecordingUrl) {
+    if (params.RecordingUrl && !key) {
       const { bytes, mime } = await fetchRecording(String(params.RecordingUrl)); tm.fetchMs = Date.now() - t0;
       heard = await services.transcribeAudio(bytes, mime, p.lang === 'hi-IN' ? 'auto' : p.lang); tm.sttMs = Date.now() - t0 - tm.fetchMs;
     }
@@ -234,10 +288,14 @@ export async function onTurn(id, params, services) {
     // Deleted whatever happens above: the transcript is all Shesh keeps.
     try { await deleteRecording(String(params.RecordingSid || '')); } catch (e) { console.error('call: recording not deleted', e?.message); st.recordingNotDeleted = true; }
   }
+  if (key) { st.log.push({ who: 'caller', text: `[pressed ${params.Digits}]` }); return st.cb ? callbackTurn(st, key, services) : handoffTurn(st, key, services); }
   const text = sanitize(String(heard.transcript || '')).text.trim();
+  // Silence or noise during a yes/no question counts as an unclear answer (twice → a person takes over).
+  if (!text && yesNo) return st.cb ? callbackTurn(st, '', services) : handoffTurn(st, '', services);
   if (!text) return reprompt(st, services, 'आवाज़ साफ नहीं आई। एक बार फिर बोलिए।');
   st.misses = 0; st.log.push({ who: 'caller', text });
   if (isStop(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
+  if (st.cb) return callbackTurn(st, text, services);
   if (st.handoff) return handoffTurn(st, text, services);
   const t1 = Date.now();
   const o = await turn(st.conv, text, { understand: services.understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 });
@@ -252,7 +310,7 @@ export async function onTurn(id, params, services) {
 async function handoffTurn(st, text, services) {
   const hindi = handoffStep({ ...st.handoff, lang: 'hi-IN' }, text);   // Hindi twin, for the provider-down fallback voice
   const r = handoffStep(st.handoff, text); st.handoff = r.h;
-  if (!r.done) { const v = await sayFixed(st, r.say, r.h.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id)]); }
+  if (!r.done) { const v = await sayFixed(st, r.say, r.h.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id, '12#')]); }
   st.handoff = null; st.handoffDone = true; st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
   let line = r.say, lineHi = hindi.say;
   if (r.submitted) {
@@ -266,6 +324,8 @@ async function handoffTurn(st, text, services) {
 
 export async function onNoInput(id, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
+  if (st.cb) return callbackTurn(st, '', services);
+  if (st.handoff) return handoffTurn(st, '', services);
   return reprompt(st, services, 'मुझे आपकी आवाज़ नहीं आई। ' + (st.conv?.session?.lastReply || 'जवाब बोलिए।'));
 }
 async function reprompt(st, services, hindi) {
@@ -292,5 +352,5 @@ function outputs(conv, extra = []) {
 export async function callLog(id, pin) {
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const st = await store.loadAny('call', id); if (!st) return { status: 404, body: { error: 'Call not found or expired.' } };
-  return { status: 200, body: { status: st.status, direction: st.direction || 'outbound', persona: st.persona, to: st.to, log: st.log, outputs: st.outputs || outputs(st.conv, st.sheets || []), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
+  return { status: 200, body: { status: st.status, direction: st.direction || 'outbound', kind: st.kind || 'intake', caseRef: st.caseRef || null, callbackResult: st.callbackResult || null, persona: st.persona, to: st.to, log: st.log, outputs: st.kind === 'callback' ? null : (st.outputs || outputs(st.conv, st.sheets || [])), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
 }

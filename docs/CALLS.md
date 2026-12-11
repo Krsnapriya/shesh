@@ -67,4 +67,6 @@ Sources: [Twilio voice pricing, India](https://www.twilio.com/en-us/voice/pricin
 When the conversation is done, Shesh asks two more questions before hanging up: a read-back of the problem, then
 whether to send it to an officer. Only two yeses open a case in the demo authority console; the case number is read
 out as its last four characters. Incoming calls (`/api/call/incoming`, Twilio-signed) run the same consent and
-handoff, with a per-caller daily limit; the caller's number is never stored. See [RESOLUTION.md](RESOLUTION.md).
+handoff, with a per-caller daily limit; the caller's number is never stored. A callback after the officer's
+resolution is started by the help desk, which re-enters the number (it was never kept). During yes/no questions the
+caller can also press 1 or 2. See [RESOLUTION.md](RESOLUTION.md).

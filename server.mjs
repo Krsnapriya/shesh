@@ -291,6 +291,8 @@ export async function handler(req,res){
       if(K.callInfo().mock&&!MOCK&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Phone calls are not set up on this server (no Twilio account). Use the simulated call above.'});
       if(url.pathname==='/api/call/start'&&req.method==='POST'){ if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,4096);const r=await K.startCall(b,services);return json(res,r.status,r.body); }
+      if(url.pathname==='/api/call/callback-start'&&req.method==='POST'){ if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        const b=await readJSON(req,4096);const r=await K.startCallbackCall(b,services);return json(res,r.status,r.body); }
       if(url.pathname==='/api/call/log'&&req.method==='POST'){ if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,4096);const r=await K.callLog(String(b.id||''),b.pin);return json(res,r.status,r.body); }
       if(url.pathname==='/api/call/audio'&&req.method==='GET'){ const a=await K.audioFor(url.searchParams,services);if(!a)return json(res,404,{error:'Not found'});

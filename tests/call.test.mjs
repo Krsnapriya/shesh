@@ -201,3 +201,70 @@ test('incoming call: same consent and handoff as an outbound call; the caller nu
   assert.match(third, /<Hangup\/>/); assert.doesNotMatch(third, /<Gather/); assert.equal(out().length, 0);
   delete process.env.CALL_CALLER_DAILY;
 });
+
+test('real callback: help desk re-enters the number; received / not received / unclear; keypad works; number never stored', async () => {
+  const C = await import('../channels/cases.mjs');
+  const resolved = async (persona = 'ramesh', replies = ['हाँ', 'हाँ']) => {
+    const { caseId } = (await C.simulatedIntake({ persona, replies })).body;
+    await C.officerAction(caseId, 'demo', { type: 'accepted' });
+    await C.officerAction(caseId, 'demo', { type: 'resolution_returned', data: { kind: 'payment_reprocessed' } });
+    return caseId;
+  };
+  const dial = async (caseId, to = '9876501234') => { out(); const r = await K.startCallbackCall({ caseId, to, pin: 'demo' }, services); return r; };
+  const head = async id => (await C.getCase(id, 'demo')).body.headline.id;
+
+  // Guards: PIN, number, unresolved case
+  let caseId = await resolved();
+  assert.equal((await K.startCallbackCall({ caseId, to: '9876501234', pin: 'x' }, services)).status, 403);
+  assert.equal((await K.startCallbackCall({ caseId, to: '12', pin: 'demo' }, services)).status, 400);
+  const fresh = (await C.simulatedIntake({ persona: 'ramesh', replies: ['हाँ', 'हाँ'] })).body.caseId;
+  assert.equal((await K.startCallbackCall({ caseId: fresh, to: '9876501234', pin: 'demo' }, services)).status, 409);
+
+  // Received, by voice: consent first, then the read-back, then recorded. No amount spoken.
+  let r = await dial(caseId); assert.equal(r.status, 200);
+  let x = await K.onVoice(r.body.id, services); assert.match(x, /<Gather numDigits="1"/);
+  assert.match((await log(r.body.id)).log[0].text, /डेमो कॉल/);
+  x = await K.onConsent(r.body.id, { Digits: '1' }, services); assert.match(x, /finishOnKey="12#"/);
+  assert.match((await log(r.body.id)).log.at(-1).text, /PF शिकायत/);
+  x = await answer(r.body.id, 'हाँ, आज आ गए'); x = await answer(r.body.id, 'हाँ');
+  assert.match(x, /<Hangup\/>/);
+  let l = await log(r.body.id);
+  assert.equal(l.kind, 'callback'); assert.equal(l.callbackResult, 'received'); assert.equal(await head(caseId), 'citizen_confirmed');
+  assert.ok(l.log.every(e => !/₹|48,?500/.test(e.text)), 'the callback never reads the amount');
+  assert.doesNotMatch(JSON.stringify(l), /9876501234|98765/, 'only the masked number is kept');
+  assert.equal((await K.startCallbackCall({ caseId, to: '9876501234', pin: 'demo' }, services)).status, 409, 'already answered');
+
+  // Not received, by keypad (Telugu case): 2 then 1 (confirm) → disputed. The recording is still deleted.
+  caseId = await resolved('lakshmi', ['అవును', 'అవును']);
+  r = await dial(caseId); await K.onVoice(r.body.id, services); await K.onConsent(r.body.id, { Digits: '1' }, services);
+  assert.match((await log(r.body.id)).log.at(-1).text, /పీఎఫ్ ఫిర్యాదు/);
+  x = await K.onTurn(r.body.id, { Digits: '2', RecordingUrl: 'mock://', RecordingSid: 'REk1' }, services);
+  x = await K.onTurn(r.body.id, { Digits: '1', RecordingUrl: 'mock://', RecordingSid: 'REk2' }, services);
+  assert.match(x, /<Hangup\/>/); assert.equal(await head(caseId), 'disputed');
+  assert.equal(out().filter(e => e.type === 'recording_deleted').length, 2);
+
+  // Silence twice → a person takes over; nothing closes the case.
+  caseId = await resolved();
+  r = await dial(caseId); await K.onVoice(r.body.id, services); await K.onConsent(r.body.id, { Digits: '1' }, services);
+  x = await K.onNoInput(r.body.id, services); assert.match((await log(r.body.id)).log.at(-1).text, /1 दबाइए/, 'the second ask offers the keypad');
+  x = await K.onNoInput(r.body.id, services); assert.match(x, /<Hangup\/>/);
+  assert.equal((await log(r.body.id)).callbackResult, 'unclear'); assert.equal(await head(caseId), 'authority_resolved');
+
+  // Declining the callback (not pressing 1) keeps nothing.
+  caseId = await resolved(); r = await dial(caseId); await K.onVoice(r.body.id, services);
+  assert.match(await K.onConsent(r.body.id, { Digits: '3' }, services), /<Hangup\/>/);
+  assert.equal((await K.callLog(r.body.id, 'demo')).status, 404); assert.equal(await head(caseId), 'authority_resolved');
+});
+
+test('handoff on a call accepts the keypad: 1 and 1 open a case; 2 at the read-back sends nothing', async () => {
+  const run = async keys => {
+    const { body } = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'demo' }, services);
+    await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+    let x; for (const s of ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव']) x = await answer(body.id, s);
+    assert.match(x, /finishOnKey="12#"/, 'the yes/no question accepts keys');
+    for (const k of keys) x = await K.onTurn(body.id, { Digits: k, RecordingSid: 'REh' + k }, services);
+    out(); return log(body.id);
+  };
+  assert.match((await run(['1', '1'])).outputs.authorityCase, /^SH-/);
+  assert.equal((await run(['2'])).outputs.authorityCase, undefined);
+});
