@@ -266,6 +266,20 @@ export async function handler(req,res){
         return json(res,200,{ok:true});
       }
     }
+    // Authority console and ResolutionLock (channels/cases.mjs). Officer PIN on every read and write.
+    if(url.pathname.startsWith('/api/cases')){
+      const C=await import('./channels/cases.mjs');
+      if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,C.consoleInfo());
+      if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+      if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const b=await readJSON(req,16*1024); const send=r=>json(res,r.status,r.body);
+      if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
+      if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
+      if(url.pathname==='/api/cases/get')return send(await C.getCase(String(b.id||''),b.pin));
+      if(url.pathname==='/api/cases/act')return send(await C.officerAction(String(b.id||''),b.pin,b));
+      if(url.pathname==='/api/cases/callback-simulated')return send(await C.simulatedCallback(String(b.id||''),b.pin,b));
+      return json(res,404,{error:'Not found'});
+    }
     if(url.pathname.startsWith('/api/call/')){
       const K=await callChannel();
       const form=async()=>{ if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return Object.fromEntries(Object.entries(req.body).map(([k,v])=>[k,String(v)]));

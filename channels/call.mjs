@@ -21,6 +21,8 @@ import { buildLadder } from '../public/casefile.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
+import { startHandoff, handoffStep, submittedLine } from '../public/resolution.js';
+import { createFromHandoff } from './cases.mjs';
 
 const SID = process.env.TWILIO_ACCOUNT_SID || '';
 const TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
@@ -184,6 +186,14 @@ async function reply(st, o, services) {
     if (e.type === 'sheet' && e.kind !== 'case') { const sh = e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : e.kind === 'login' ? loginSheet(e.topic) : null; if (sh) (st.sheets ||= []).push(sheetText(sh)); }
   }
   st.turns++;
+  // Before hanging up: read the problem back and ask whether it may go to an officer (ResolutionLock's M and A).
+  if (callDone(st.conv) && !st.handoff && !st.handoffDone && st.turns < MAX_TURNS) {
+    const p = PERSONAS[st.persona];
+    const hs = startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: p.lang });
+    st.handoff = hs.h; verbs.push(await say(st, hs.say, services));
+    await store.saveAny('call', st.id, st, CALL_TTL);
+    return xml([...verbs, listen(st.id)]);
+  }
   if (callDone(st.conv) || st.turns >= MAX_TURNS) {
     st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
     verbs.push(await say(st, 'आपका केस और मददगार के लिए पर्चा हेल्प डेस्क की स्क्रीन पर भेज दिया है। धन्यवाद, नमस्ते।', services));
@@ -211,6 +221,7 @@ export async function onTurn(id, params, services) {
   if (!text) return reprompt(st, services, 'आवाज़ साफ नहीं आई। एक बार फिर बोलिए।');
   st.misses = 0; st.log.push({ who: 'caller', text });
   if (isStop(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
+  if (st.handoff) return handoffTurn(st, text, services);
   const t1 = Date.now();
   const o = await turn(st.conv, text, { understand: services.understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 });
   st.conv = o.conv; tm.understandMs = Date.now() - t1;
@@ -219,6 +230,20 @@ export async function onTurn(id, params, services) {
   const x = await reply(st, o, services);
   tm.speakMs = Date.now() - t2; tm.totalMs = Date.now() - t0; if (!MOCK) console.log('call-timing', JSON.stringify(tm)); await store.saveAny('call', st.id, st, CALL_TTL);
   return x;
+}
+
+async function handoffTurn(st, text, services) {
+  const r = handoffStep(st.handoff, text); st.handoff = r.h;
+  if (!r.done) { const v = await say(st, r.say, services); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id)]); }
+  st.handoff = null; st.handoffDone = true; st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
+  let line = r.say;
+  if (r.submitted) {
+    const p = PERSONAS[st.persona];
+    const made = await createFromHandoff({ issue: r.h.issue, lang: p.lang, record: p.record, summary: st.conv.activeCase?.summary, origin: 'fictional persona record (phone call)', persona: p.id });
+    st.caseRef = made.id; if (st.outputs) st.outputs.authorityCase = made.id; line = submittedLine(made.id);
+  }
+  const v = await say(st, line, services); await store.saveAny('call', st.id, st, CALL_TTL);
+  return hangup([v]);
 }
 
 export async function onNoInput(id, services) {

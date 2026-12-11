@@ -48,13 +48,18 @@ test('call: Ramesh (Hindi) — the whole case is built by voice, every recording
   // The persona answers whatever Shesh asks, from Shesh's state.
   const script = ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव'];
   for (const s of script) x = await answer(body.id, s);
+  // Handoff: the problem is read back, then consent to send it to an officer is asked, separately from "press 1".
+  assert.doesNotMatch(x, /<Hangup\/>/); assert.match((await log(body.id)).log.at(-1).text, /मैंने यह समझा/);
+  x = await answer(body.id, 'हाँ'); assert.match((await log(body.id)).log.at(-1).text, /जाँच के लिए अधिकारी/);
+  x = await answer(body.id, 'हाँ');
   assert.match(x, /<Hangup\/>/);
   const l = await log(body.id);
-  assert.equal(l.status, 'done');
+  assert.equal(l.status, 'done'); assert.match(l.outputs.authorityCase, /^SH-/);
+  assert.doesNotMatch(l.log.at(-1).text, /₹|\d{4,}/, 'the case number is spelled, no amounts');
   assert.ok(l.outputs.steps.some(t => /bank details|IFSC/i.test(t)), l.outputs.steps.join(' | '));
   assert.match(l.outputs.sheet, /OTP/); assert.ok(l.outputs.draft.length > 40);
   const deleted = out().filter(e => e.type === 'recording_deleted').length;
-  assert.equal(deleted, script.length);
+  assert.equal(deleted, script.length + 2, 'the two handoff answers are deleted too');
   assert.ok(l.log.some(e => e.who === 'caller' && /सिंडिकेट/.test(e.text)));
 });
 
@@ -63,8 +68,8 @@ test('call: Lakshmi (Telugu) — Shesh speaks Telugu, the returned payment and t
   const { body } = await K.startCall({ persona: 'lakshmi', to: '9876543211', pin: 'demo' }, services); out();
   await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
   const p = PERSONAS.lakshmi; let x;
-  for (const s of ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు']) x = await answer(body.id, s);
-  assert.match(x, /<Hangup\/>/);
+  for (const s of ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు', 'అవును', 'అవును']) x = await answer(body.id, s);
+  assert.match(x, /<Hangup\/>/); assert.match((await log(body.id)).outputs.authorityCase, /^SH-/);
   const l = await log(body.id);
   assert.equal(l.status, 'done');
   assert.ok(spoken.some(s => s.lang === 'te-IN'), 'Telugu voice used');
@@ -138,8 +143,11 @@ test('call: "रहने दो" skips the name question instead of hanging up;
   let id = await startRamesh();
   for (const s of TO_NAME) await answer(id, s);
   let x = await answer(id, 'रहने दो');
+  assert.match((await log(id)).log.at(-1).text, /मैंने यह समझा/, 'skipping the names reaches the handoff');
+  x = await answer(id, 'नहीं');                     // the read-back is wrong: nothing is sent
   let l = await log(id);
   assert.equal(l.status, 'done', 'skipping the names finishes the case; the call is not stopped');
+  assert.equal(l.outputs.authorityCase, undefined, 'no case is sent when the citizen says the read-back is wrong');
   assert.ok(l.outputs.caseId); assert.ok(!l.log.some(e => /कॉल बंद कर रही हूँ/.test(e.text)));
   id = await startRamesh();
   x = await answer(id, 'मैंने 14470 पर फ़ोन किया तो उन्होंने कहा फ़ोन रख दो, पैसा आ जाएगा, पर अभी तक नहीं आया');

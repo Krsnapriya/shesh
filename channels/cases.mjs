@@ -1,0 +1,108 @@
+// Cases for the authority console: created from a call's handoff, acted on by an officer, closed only by ResolutionLock.
+// Nothing here talks to EPFO. The "officer" is whoever holds OFFICER_PIN; the console says so on every screen.
+import { timingSafeEqual, createHash } from 'node:crypto';
+import * as ledger from './ledger.mjs';
+import { PERSONAS } from '../public/personas.js';
+import { foldCase, predicates, headline, missing, startHandoff, handoffStep, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS } from '../public/resolution.js';
+
+const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
+const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'evidence', 'note'];
+
+// Demo mode accepts "demo" and says so; a deployment needs OFFICER_PIN (8+ characters) or the console is closed.
+export function officerPinOk(pin) {
+  const want = process.env.OFFICER_PIN || (MOCK ? 'demo' : '');
+  if (!want || (!MOCK && want.length < 8)) return false;
+  const h = s => createHash('sha256').update(String(s ?? '')).digest();
+  return timingSafeEqual(h(pin), h(want));
+}
+export const consoleInfo = () => ({ demo: MOCK || !process.env.OFFICER_PIN, open: MOCK || (process.env.OFFICER_PIN || '').length >= 8,
+  notice: 'Demo officer console. Not connected to EPFO. Records are fictional or supplied by the citizen; no action here moves money.',
+  resolutionKinds: RESOLUTION_KINDS, fits: FITS });
+
+export function view(events) {
+  const c = foldCase(events);
+  return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue };
+}
+
+/* Record a case from a completed handoff. `origin` says where the record came from; it is never "government records". */
+export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null }) {
+  const id = ledger.newCaseId();
+  const recordData = record ? { amount: record.amount ?? null, status: record.status || null, settledDate: record.settledDate || null, claimRef: record.claimId || null, origin } : { origin };
+  let seq = 0;
+  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: summary || null, record: recordData } }, seq++);
+  await ledger.append(id, { actor: 'shesh', type: 'meaning_confirmed', data: { confirmed: true, how: 'citizen said yes to the read-back of the problem' } }, seq++);
+  await ledger.append(id, { actor: 'shesh', type: 'consent', data: { given: true, how: 'citizen said yes to sending the case for review' } }, seq++);
+  const r = await ledger.append(id, { actor: 'shesh', type: 'submitted', data: {} }, seq++);
+  return { id, ...view(r.events) };
+}
+
+/* Simulated intake: the browser sends only the caller's replies; the server replays the handoff itself and decides. */
+export async function simulatedIntake({ persona: pid, replies, summary }) {
+  const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
+  let { h, say } = startHandoff({ record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
+  for (const said of (replies || []).slice(0, 6)) {
+    transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
+    const r = handoffStep(h, said); h = r.h; if (r.say) transcript.push({ who: 'shesh', text: r.say });
+    if (r.done) {
+      if (!r.submitted) return { status: 200, body: { submitted: false, transcript } };
+      const made = await createFromHandoff({ issue: h.issue, lang: p.lang, record: p.record, summary, origin: 'fictional persona record (simulated call)', persona: pid });
+      return { status: 200, body: { submitted: true, caseId: made.id, transcript } };
+    }
+  }
+  return { status: 200, body: { submitted: false, transcript, waiting: h.phase } };
+}
+
+export async function getCase(id, pin) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  return { status: 200, body: view(events) };
+}
+
+export async function listCases(pin) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const ids = await ledger.list(); const rows = [];
+  for (const id of ids.slice(0, 200)) {
+    const ev = await ledger.read(id); if (!ev.length) continue;
+    const v = view(ev);
+    rows.push({ id, issue: v.issueText, headline: v.headline, amount: v.case.record?.amount ?? null, origin: v.case.record?.origin || null, lang: v.case.lang, updated: ev[ev.length - 1].at, seq: ev.length, chainOk: v.chain.ok, R: v.predicates.R });
+  }
+  const counts = rows.reduce((m, r) => (m[r.headline.id] = (m[r.headline.id] || 0) + 1, m), {});
+  return { status: 200, body: { cases: rows, counts } };
+}
+
+export async function officerAction(id, pin, { type, data, expectedSeq }) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  if (!OFFICER_TYPES.includes(type)) return { status: 400, body: { error: 'The officer cannot record that.' } };
+  const d = { ...(data || {}) };
+  if (type === 'evidence') { d.source = 'officer'; d.kind = d.kind === 'credit_seen' ? 'credit_seen' : String(d.kind || 'note').slice(0, 40); }
+  for (const k of Object.keys(d)) if (typeof d[k] === 'string') d[k] = d[k].slice(0, 500);
+  try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: 'demo officer (not EPFO)' } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events) }; }
+  catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
+}
+
+/* Simulated callback: the case's own language, the citizen's replies from the console's simulator. */
+export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const c = foldCase(events);
+  if (!c.milestones.authorityResolved) return { status: 409, body: { error: 'No resolution to call back about yet.' } };
+  let { cb, say } = startCallback(id, c.lang); const transcript = [{ who: 'shesh', text: say }]; let event = null;
+  for (const said of (replies || []).slice(0, 6)) {
+    transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
+    const r = callbackStep(cb, said); cb = r.cb; if (r.say) transcript.push({ who: 'shesh', text: r.say });
+    if (r.event) { event = r.event; break; }
+  }
+  if (!event) return { status: 200, body: { recorded: false, transcript } };
+  try {
+    const r = await ledger.append(id, { actor: 'callback', type: event.type, data: { ...event.data, simulated: true } }, Number.isInteger(expectedSeq) ? expectedSeq : events.length);
+    return { status: 200, body: { recorded: true, transcript, ...view(r.events) } };
+  } catch (e) { return { status: e.status || 500, body: { error: e.message, transcript } }; }
+}
+
+// What each fictional caller says on the callback, for the simulator.
+export const CALLBACK_SCRIPTS = Object.freeze({
+  received: { 'hi-IN': ['हाँ, आज आ गए', 'हाँ'], 'te-IN': ['అవును, ఈరోజు వచ్చాయి', 'అవును'] },
+  not_received: { 'hi-IN': ['नहीं, अभी तक नहीं आए', 'हाँ'], 'te-IN': ['ఇంకా రాలేదు', 'అవును'] },
+  unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] },
+});
+export { issueOf };

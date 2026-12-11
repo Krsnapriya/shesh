@@ -212,3 +212,45 @@ export function startCallback(caseId, lang) {
   const L = CALLBACK_LINES[lang] || CALLBACK_LINES['hi-IN'];
   return { cb: { caseId, lang: CALLBACK_LINES[lang] ? lang : 'hi-IN', phase: 'ask', unclear: 0, heard: null }, say: L.open(caseId) };
 }
+
+/* --- Handoff at the end of the intake call: read the problem back (M), ask for consent (A), then submit. ---
+ * Pressing 1 at the start was consent to the CALL; sending a case to an officer needs its own yes. Lines are Hindi;
+ * the call translates them for other languages through the same number-gated path as every other line. */
+export function issueOf(record = {}, summary = {}) {
+  if (/returned/i.test(record.status || '')) return 'returned_payment';
+  if (/rejected/i.test(record.status || '')) return 'claim_rejected';
+  const claim = Number(summary.claimAmount ?? record.amount), got = Number(summary.amountReceived);
+  if (got > 0 && claim > 0 && got < claim && summary.origin === 'pf') return 'partial_payment';
+  return 'settled_not_received';
+}
+const ISSUE_HI = {
+  settled_not_received: 'आपका PF क्लेम सेटल दिखता है, पर पैसे आपके खाते में नहीं आए',
+  returned_payment: 'आपका PF भुगतान बैंक से वापस लौट गया, और पैसे आपको नहीं मिले',
+  partial_payment: 'आपको PF का पूरा पैसा नहीं, सिर्फ़ कुछ हिस्सा मिला',
+  claim_rejected: 'आपका PF क्लेम रिजेक्ट हो गया',
+};
+export const ISSUE_EN = Object.freeze({
+  settled_not_received: 'Claim shows Settled; money not received', returned_payment: 'Payment returned by the bank; money not received',
+  partial_payment: 'Only part of the PF amount received', claim_rejected: 'Claim rejected', unknown_credit: 'A credit of unknown source',
+});
+export function startHandoff({ record, summary, lang }) {
+  const issue = issueOf(record, summary);
+  return { h: { phase: 'meaning', issue, lang, unclear: 0, meaning: null, consent: null }, say: `मैंने यह समझा: ${ISSUE_HI[issue]}। सही है? हाँ या नहीं बोलिए।` };
+}
+export function handoffStep(h, reply) {
+  const y = hearYesNo(reply);
+  if (y === 'unclear') {
+    if (h.unclear >= 1) return { h: { ...h, phase: 'done' }, done: true, submitted: false, say: 'मैं ठीक से समझ नहीं पाया, इसलिए कुछ नहीं भेजा। हेल्प डेस्क आपसे बात करेगा।' };
+    return { h: { ...h, unclear: h.unclear + 1 }, say: h.phase === 'meaning' ? `${ISSUE_HI[h.issue]}, यह सही है? हाँ या नहीं बोलिए।` : 'क्या यह केस अधिकारी के पास जाँच के लिए भेजूँ? हाँ या नहीं बोलिए।' };
+  }
+  if (h.phase === 'meaning') {
+    if (y === 'no') return { h: { ...h, phase: 'done', meaning: false }, done: true, submitted: false, say: 'ठीक है, मैंने कुछ नहीं भेजा। हेल्प डेस्क आपकी बात फिर से समझेगा।' };
+    return { h: { ...h, phase: 'consent', meaning: true, unclear: 0 }, say: 'क्या आप चाहते हैं कि यह केस जाँच के लिए अधिकारी के पास भेजा जाए? हाँ या नहीं बोलिए।' };
+  }
+  if (h.phase === 'consent') {
+    if (y === 'no') return { h: { ...h, phase: 'done', consent: false }, done: true, submitted: false, say: 'ठीक है, कुछ नहीं भेजा। आपकी बात हेल्प डेस्क की स्क्रीन पर है।' };
+    return { h: { ...h, phase: 'done', consent: true }, done: true, submitted: true, say: '' };
+  }
+  return { h, done: true, submitted: false, say: '' };
+}
+export const submittedLine = caseId => `आपका केस अधिकारी के पास भेज दिया है। केस नंबर के आखिरी अक्षर हैं: ${spellId(caseId)}। जवाब आने पर हेल्प डेस्क आपको बताएगा। धन्यवाद।`;
