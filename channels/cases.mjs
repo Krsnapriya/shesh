@@ -47,9 +47,16 @@ export async function createFromHandoff({ issue, lang, record, summary, origin, 
 }
 
 /* Simulated intake: the browser sends only the caller's replies; the server replays the handoff itself and decides. */
-// Demo servers only (no Twilio account): on a real deployment cases come from real calls, not from a web form.
-export async function simulatedIntake({ persona: pid, replies, summary }) {
-  if (!MOCK) return { status: 403, body: { error: 'Simulated intake is only available on a demo server.' } };
+// On a demo server (no Twilio) anyone may run it: it stands in for a phone call. On a server with Twilio it needs the
+// help-desk PIN (CALL_PIN, 8+ characters), the same one that starts a real call, so the public cannot fill the index.
+function deskPinOk(pin) {
+  const want = process.env.CALL_PIN || '';
+  if (want.length < 8) return false;
+  const h = s => createHash('sha256').update(String(s ?? '')).digest();
+  return timingSafeEqual(h(pin), h(want));
+}
+export async function simulatedIntake({ persona: pid, replies, summary, pin }) {
+  if (!MOCK && !deskPinOk(pin)) return { status: 403, body: { error: 'On this server a simulated call needs the help-desk PIN (the one used for real calls).' } };
   const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
   let { h, say } = startHandoff({ record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
   for (const said of (replies || []).slice(0, 6)) {

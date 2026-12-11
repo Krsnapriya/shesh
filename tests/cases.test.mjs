@@ -89,15 +89,18 @@ test('simulated intake stores only amount, date and flag fields of a client summ
   assert.doesNotMatch(JSON.stringify(v.events), /Real Person|100200300400/);
 });
 
-test('simulated intake is refused on a server with Twilio configured', async () => {
+test('on a server with Twilio, simulated intake needs the help-desk PIN; console closed without OFFICER_PIN', async () => {
   const { spawn } = await import('node:child_process');
   const port = await freePort();
-  const env = { ...process.env, PORT: String(port), TWILIO_ACCOUNT_SID: 'AC_test', TWILIO_AUTH_TOKEN: 'x' }; delete env.CALL_MOCK; delete env.MOCK;
+  const env = { ...process.env, PORT: String(port), TWILIO_ACCOUNT_SID: 'AC_test', TWILIO_AUTH_TOKEN: 'x', CALL_PIN: 'desk-pin-1234' }; delete env.CALL_MOCK; delete env.MOCK;
   const app = spawn(process.execPath, ['server.mjs'], { env, stdio: 'ignore' });
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/healthz`); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
-    const r = await fetch(`http://127.0.0.1:${port}/api/cases/intake-simulated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ persona: 'ramesh', replies: ['हाँ', 'हाँ'] }) });
-    assert.equal(r.status, 403);
+    const intake = pin => fetch(`http://127.0.0.1:${port}/api/cases/intake-simulated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ persona: 'ramesh', replies: ['हाँ', 'हाँ'], pin }) });
+    assert.equal((await intake()).status, 403, 'no PIN');
+    assert.equal((await intake('wrong-pin-123')).status, 403, 'wrong PIN');
+    const ok = await (await intake('desk-pin-1234')).json();
+    assert.equal(ok.submitted, true, 'the help-desk PIN runs a simulated call on a Twilio server');
     const info = await (await fetch(`http://127.0.0.1:${port}/api/cases/info`)).json();
     assert.equal(info.open, false, 'no OFFICER_PIN on a Twilio server: console closed');
   } finally { app.kill(); }

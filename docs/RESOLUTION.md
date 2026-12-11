@@ -20,8 +20,8 @@ Hindi and Telugu, spoken as written and never machine-translated. The Hindi line
 provider is down. The case number is read out as its last four characters; amounts are never spoken.
 
 The simulated intake (`/api/cases/intake-simulated`) sends only the caller's replies. The server replays the handoff
-itself, so a client cannot post "confirmed: true". It needs no PIN (it stands in for a phone call) and exists only on a
-demo server: with a Twilio account configured it returns 403.
+itself, so a client cannot post "confirmed: true". On a demo server it needs no PIN (it stands in for a phone call); on a server with Twilio
+configured it needs the help-desk PIN (`CALL_PIN`), the same one that starts a real call.
 
 ## 2. The six checks (ResolutionLock)
 
@@ -60,7 +60,7 @@ never holds a phone number, name, UAN, Aadhaar or bank details written by Shesh;
 
 ## 4. Officer console (`/authority.html`)
 
-- PIN on every console read and officer write (the simulated intake above is the one exception, demo servers only). In demo mode (no Twilio account) the PIN is `demo` and the banner says so. On a server
+- PIN on every console read and officer write (the simulated intake above is the one exception: help-desk PIN instead, or none on a demo server). In demo mode (no Twilio account) the PIN is `demo` and the banner says so. On a server
   with Twilio, the console is closed unless `OFFICER_PIN` (8+ characters) is set.
 - Shows the six checks with the reason each is not yet true, facts grouped by source (record, citizen, officer,
   callback), the raw ledger, and whether its hash chain verifies.

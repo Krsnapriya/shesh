@@ -85,7 +85,7 @@ async function callback() {
 async function intake() {
   const persona = $('#simPersona').value;
   try {
-    const j = await post('/api/cases/intake-simulated', { persona, replies: SCRIPTS[persona][$('#simAnswer').value] });
+    const j = await post('/api/cases/intake-simulated', { persona, replies: SCRIPTS[persona][$('#simAnswer').value], pin: info?.demo ? undefined : ($('#cbDeskPin').value || undefined) });
     showTranscript($('#intakeLog'), [...j.transcript, { who: 'shesh', text: j.submitted ? `→ Case ${j.caseId} opened.` : '→ Nothing was sent.' }]);
     if (pin) { await loadList(); if (j.submitted) await openCase(j.caseId); }
   } catch (e) { alertBox(e.message); }

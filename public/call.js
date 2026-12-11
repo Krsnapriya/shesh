@@ -137,7 +137,7 @@ async function handoff(summary) {
     if (r.done) break;
   }
   try {
-    const j = await api('/api/cases/intake-simulated', { persona: persona.id, replies, summary });
+    const j = await api('/api/cases/intake-simulated', { persona: persona.id, replies, summary, pin: $('#realPin')?.value || undefined });
     if (j.submitted) {
       const last = j.transcript.at(-1); if (last?.who === 'shesh' && last.text) await sayFixed(last.text, h.lang);
       const el = document.createElement('li'); el.className = 'sys';
