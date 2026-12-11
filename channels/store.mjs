@@ -40,7 +40,8 @@ export const storeKind = backend.kind;
 // A real deployment must have shared storage (Vercel runs many instances), encryption and a secret phone key.
 export function productionReady() {
   const missing = [];
-  if (backend.kind !== 'upstash') missing.push('UPSTASH_REDIS_REST_URL/TOKEN');
+  // Serverless (Vercel) needs a shared store; one long-running process (tools/vaani-local.sh --tunnel) does not.
+  if (backend.kind !== 'upstash' && process.env.SHESH_SINGLE_PROCESS !== '1') missing.push('UPSTASH_REDIS_REST_URL/TOKEN');
   if (!process.env.SESSION_KEY) missing.push('SESSION_KEY');
   if (!process.env.PHONE_SALT) missing.push('PHONE_SALT');
   return { ok: !missing.length, missing };

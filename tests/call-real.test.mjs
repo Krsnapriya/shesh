@@ -74,3 +74,32 @@ test('real mode: readiness lists what is missing, and a short PIN does not count
   const from = process.env.TWILIO_FROM; delete process.env.TWILIO_FROM;
   assert.ok(K.readiness().missing.includes('TWILIO_FROM')); process.env.TWILIO_FROM = from;
 });
+
+test('VAANI on a call: a sentence not ready in time is waited for (filler + redirect), never dropped, then the call goes on', async () => {
+  const done = new Set(['एक पल।']); let slow = true;
+  const vaani = { ...services, providerInfo: () => ({ provider: 'vaani' }),
+    speakText: async t => { if (done.has(t) || !slow) return { audio: 'UklG', codec: 'wav' }; throw Object.assign(new Error('late'), { timedOut: true }); } };
+  const r = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'desk-pin-2026' }, vaani);
+  const first = await K.onVoice(r.body.id, vaani);   // consent prompt: inside <Gather>, so no waiting there
+  assert.match(first, /<Gather[^>]*>.*<\/Gather>/s); assert.doesNotMatch(first, /\u0001|Redirect[^<]*more/);
+  const v = await K.onConsent(r.body.id, { Digits: '1' }, vaani);
+  assert.match(v, /<Play>[^<]*audio[^<]*<\/Play><Redirect method="POST">https:\/\/shesh\.test\/api\/call\/more\?w=[\w-]+<\/Redirect><\/Response>$/);
+  assert.doesNotMatch(v, /<Record|\u0001/);                          // listening waits until Shesh has finished speaking
+  const w = v.match(/more\?w=([\w-]+)/)[1];
+  slow = false;
+  const more = await K.onMore(w, vaani);
+  assert.match(more, /<Play>.*<Record action="https:\/\/shesh\.test\/api\/call\/turn\?id=/s);
+  assert.doesNotMatch(more, /Polly|\u0001/);
+  assert.match(await K.onMore(w, vaani), /<Hangup\/>/);             // a used wait token is gone
+});
+
+test('VAANI on a call: after three waits Twilio\'s own voice reads the rest and the call still listens', async () => {
+  const vaani = { ...services, providerInfo: () => ({ provider: 'vaani' }),
+    speakText: async () => { throw Object.assign(new Error('late'), { timedOut: true }); } };
+  const r = await K.startCall({ persona: 'ramesh', to: '9876543210', pin: 'desk-pin-2026' }, vaani);
+  await K.onVoice(r.body.id, vaani);
+  let x = await K.onConsent(r.body.id, { Digits: '1' }, vaani), rounds = 0;
+  assert.match(x, /<Pause length="1"\/><Redirect/);                    // filler not ready either: a pause
+  while (/more\?w=/.test(x) && rounds < 5) { x = await K.onMore(x.match(/more\?w=([\w-]+)/)[1], vaani); rounds++; }
+  assert.equal(rounds, 3); assert.match(x, /<Say language="hi-IN" voice="Polly.Aditi">.*<Record/s);
+});

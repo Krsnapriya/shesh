@@ -113,29 +113,85 @@ export async function startCall({ persona, to, pin }, services) {
 
 // ---------- TwiML ----------
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const xml = verbs => `<?xml version="1.0" encoding="UTF-8"?><Response>${verbs.join('')}</Response>`;
+const wrap = body => `<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`;
+// A VAANI sentence that was not ready in time leaves a marker (see voice). At the top level the call plays what is
+// ready, a short cached "one moment", and Twilio comes back to /api/call/more for the rest, followed by the verbs that
+// were to come after it. Inside a <Gather> (no <Redirect> allowed there) the rest is read by Twilio's own voice.
+const WAIT_RX = /\u0001wait:([A-Za-z0-9_-]+)\u0001/;
+async function xml(verbs) {
+  for (let i = 0; i < verbs.length; i++) {
+    const m = WAIT_RX.exec(verbs[i]); if (!m) continue;
+    const w = await store.loadAny('wait', m[1]);
+    if (!w || !verbs[i].endsWith(m[0])) { verbs[i] = verbs[i].replace(m[0], w ? polly(w) : ''); i--; continue; }
+    w.tail = verbs.slice(i + 1); await store.saveAny('wait', m[1], w, CALL_TTL);
+    return wrap(verbs.slice(0, i).join('') + verbs[i].slice(0, m.index) + await waitVerbs(m[1], w.lang, w.fillerOk));
+  }
+  return wrap(verbs.join(''));
+}
 const hangup = (verbs = []) => xml([...verbs, '<Hangup/>']);
 
 // Shesh's voice: synthesised now (so Twilio's fetch is a cache hit), served from a short-lived signed URL.
 // If the voice provider is down, Twilio's own Hindi voice reads the Hindi text instead, so the call never goes silent.
+async function playUrl(c, lang) {
+  const k = createHash('sha256').update(lang + '|' + c).digest('hex').slice(0, 24);
+  await store.saveAny('aud', k, { text: c, lang }, CALL_TTL);
+  const e = Math.floor(Date.now() / 1000) + CALL_TTL; const s = createHmac('sha256', SIGN_KEY).update(k + '.' + e).digest('base64url');
+  return `<Play>${esc(`${ORIGIN}/api/call/audio?k=${k}&e=${e}&s=${s}`)}</Play>`;
+}
+const polly = w => `<Say language="hi-IN" voice="Polly.Aditi">${esc(toSpoken(w.lang === 'hi-IN' ? w.chunks.join(' ') : w.fallback))}</Say>`;
+// Spoken while a VAANI sentence is still rendering; tools/vaani-local.sh renders these at start-up.
+export const WAIT_LINES = Object.freeze({ 'hi-IN': 'एक पल।', 'te-IN': 'ఒక్క క్షణం.', 'kn-IN': 'ಒಂದು ಕ್ಷಣ.', 'en-IN': 'One moment.' });
+const MAX_WAIT_ROUNDS = 3;        // about 3 × 9 s; then Twilio's own voice reads the rest
+async function fillerReady(lang, services) {
+  try { await services.speakText(WAIT_LINES[lang] || WAIT_LINES['hi-IN'], lang); return true; } catch { return false; }
+}
+async function waitVerbs(token, lang, fillerOk) {
+  const filler = fillerOk ? await playUrl(WAIT_LINES[lang] || WAIT_LINES['hi-IN'], lang) : '<Pause length="1"/>';
+  return filler + `<Redirect method="POST">${esc(`${ORIGIN}/api/call/more?w=${token}`)}</Redirect>`;
+}
+// Renders the given sentences within the voice budget. Returns <Play>s for the ready prefix and, from the first
+// sentence that missed the budget, a wait marker whose record holds the rest.
+async function renderOrWait(chunks, lang, services, fallback, rounds = 0) {
+  const got = await Promise.allSettled(chunks.map(c => services.speakText(c, lang)));
+  const first = got.findIndex(g => g.status === 'rejected');
+  if (first !== -1 && !got[first].reason?.timedOut) throw got[first].reason;      // provider down: not worth waiting
+  const ready = await Promise.all(chunks.slice(0, first === -1 ? chunks.length : first).map(c => playUrl(c, lang)));
+  if (first === -1) return { plays: ready.join(''), rest: null };
+  return { plays: ready.join(''), rest: { chunks: chunks.slice(first), lang, fallback, rounds } };
+}
 async function voice(text, lang, services, hindiFallback) {
   try {
-    // VAANI voices slowly, so each sentence is its own clip: fixed sentences come from its cache, and only a short
-    // dynamic one (a case's last characters) is rendered live.
-    const max = services.providerInfo?.().provider === 'vaani' ? 1 : 450;
+    // VAANI voices slowly, so each sentence is its own clip: fixed sentences come from its cache; a new one renders
+    // within the budget, or Twilio waits for it (WAIT_RX above).
+    const isVaani = services.providerInfo?.().provider === 'vaani';
+    const max = isVaani ? 1 : 450;
     const chunks = lang === 'hi-IN' ? speechChunks(toSpoken(text), max) : speechChunks(text, max);
+    if (isVaani) {
+      const r = await renderOrWait(chunks, lang, services, hindiFallback || text);
+      if (!r.rest) return r.plays;
+      const token = randomBytes(12).toString('base64url');
+      await store.saveAny('wait', token, { ...r.rest, fillerOk: await fillerReady(lang, services) }, CALL_TTL);
+      return r.plays + '\u0001wait:' + token + '\u0001';
+    }
     // All chunks at once: Twilio waits at most 15 s for the webhook's answer.
-    const out = await Promise.all(chunks.map(async c => {
-      await services.speakText(c, lang);
-      const k = createHash('sha256').update(lang + '|' + c).digest('hex').slice(0, 24);
-      await store.saveAny('aud', k, { text: c, lang }, CALL_TTL);
-      const e = Math.floor(Date.now() / 1000) + CALL_TTL; const s = createHmac('sha256', SIGN_KEY).update(k + '.' + e).digest('base64url');
-      return `<Play>${esc(`${ORIGIN}/api/call/audio?k=${k}&e=${e}&s=${s}`)}</Play>`;
-    }));
-    return out.join('');
+    return (await Promise.all(chunks.map(async c => { await services.speakText(c, lang); return playUrl(c, lang); }))).join('');
   } catch {
     return `<Say language="hi-IN" voice="Polly.Aditi">${esc(toSpoken(hindiFallback || text))}</Say>`;
   }
+}
+// Twilio came back for sentences that were still rendering (see xml). Plays what is ready now, then the verbs that
+// were to follow; after MAX_WAIT_ROUNDS Twilio's own voice reads what is left.
+export async function onMore(token, services) {
+  const w = await store.loadAny('wait', token); if (!w) return hangup();
+  await store.forgetAny('wait', token);
+  const tail = w.tail || [];
+  if (w.rounds + 1 >= MAX_WAIT_ROUNDS) return xml([polly(w), ...tail]);
+  let r; try { r = await renderOrWait(w.chunks, w.lang, services, w.fallback, w.rounds + 1); } catch { return xml([polly(w), ...tail]); }
+  if (!r.rest) return xml([r.plays, ...tail]);
+  const next = randomBytes(12).toString('base64url');
+  const fillerOk = await fillerReady(w.lang, services);
+  await store.saveAny('wait', next, { ...r.rest, tail, fillerOk }, CALL_TTL);
+  return wrap(r.plays + await waitVerbs(next, w.lang, fillerOk));
 }
 export async function audioFor(q, services) {
   const k = String(q.get('k') || ''), e = Number(q.get('e') || 0), s = String(q.get('s') || '');

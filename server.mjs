@@ -220,7 +220,8 @@ export async function speakText(text,reqLang,speaker,opts){
   if(vaani){const lang=EXTRA_VOICES[speaker]||(LANGS.includes(reqLang)?reqLang:'hi-IN');const ck=`vaani|${lang}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
     // One clip per sentence (each cached by the VAANI service), joined: long replies never hit one giant render.
     ttsStats.misses++;const {speechChunks}=await import('./public/speech-text.js');const parts=speechChunks(text,1);
-    const clips=[];let cached=true;for(const s of parts){const c=await vaani.speak(s,lang,opts);cached=cached&&c.cached;clips.push(Buffer.from(c.audio,'base64'));}
+    const {forVaaniVoice}=await import('./providers/vaani-voice-text.mjs');
+    const clips=[];let cached=true;for(const s of parts){const c=await vaani.speak(forVaaniVoice(s,lang),lang,opts);cached=cached&&c.cached;clips.push(Buffer.from(c.audio,'base64'));}
     const {joinWavs}=await import('./providers/vaani.mjs');
     const o={audio:(clips.length===1?clips[0]:joinWavs(clips)).toString('base64'),codec:'wav',cached,sentences:parts.length,provider:'VAANI DhVaani'};ttsCache.set(ck,o);return o;}
   if(gem){const ck=`gemini|${gem.models.tts}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
@@ -266,7 +267,8 @@ export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText
   providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key&&!vaani?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 
 export async function handler(req,res){
-  const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
+  // Behind a Cloudflare tunnel (tools/vaani-local.sh --tunnel) the client address is in CF-Connecting-IP; X-Forwarded-For's first entry can be set by the client there.
+  const ip=String((process.env.TRUST_CF_IP==='1'&&req.headers['cf-connecting-ip'])||req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
   try {
     const url = new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
     if(url.pathname==='/healthz')return json(res,200,{ok:true});
@@ -316,7 +318,7 @@ export async function handler(req,res){
       if(url.pathname==='/api/call/audio'&&req.method==='GET'){ const a=await K.audioFor(url.searchParams,services);if(!a)return json(res,404,{error:'Not found'});
         res.writeHead(200,{'Content-Type':a.type,'Cache-Control':'private, max-age=600'});return res.end(a.bytes); }
       // Twilio webhooks: signed, form-encoded, answered with TwiML.
-      if(req.method==='POST'&&['/api/call/incoming','/api/call/voice','/api/call/consent','/api/call/turn','/api/call/noinput','/api/call/status'].includes(url.pathname)){
+      if(req.method==='POST'&&['/api/call/incoming','/api/call/voice','/api/call/consent','/api/call/turn','/api/call/noinput','/api/call/more','/api/call/status'].includes(url.pathname)){
         const params=await form();
         const origin=(process.env.PUBLIC_ORIGIN||'https://shesh-alpha.vercel.app').replace(/\/$/,'');
         if(!K.signatureOk(origin+url.pathname+url.search,params,req.headers['x-twilio-signature']))return json(res,401,{error:'bad signature'});
@@ -326,6 +328,7 @@ export async function handler(req,res){
           if(url.pathname==='/api/call/consent')return twiml(await K.onConsent(id,params,services));
           if(url.pathname==='/api/call/turn')return twiml(await K.onTurn(id,params,services));
           if(url.pathname==='/api/call/noinput')return twiml(await K.onNoInput(id,services));
+          if(url.pathname==='/api/call/more')return twiml(await K.onMore(String(url.searchParams.get('w')||''),services));
           await K.onStatus(id,params);return json(res,200,{ok:true});
         }catch(e){console.error('call',e?.message);return twiml('<?xml version="1.0" encoding="UTF-8"?><Response><Say language="hi-IN" voice="Polly.Aditi">माफ़ कीजिए, अभी तकनीकी दिक्कत है। हेल्प डेस्क आपको फिर से कॉल करेगा।</Say><Hangup/></Response>');}
       }
@@ -409,5 +412,5 @@ export async function handler(req,res){
 export default handler;
 // Run as a normal server (Docker, npm start); on Vercel the same handler runs as a function (api/index.js).
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  createServer(handler).listen(port,'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · ${PROVIDER_INFO.providerName}: ${key?'configured':'not configured (browser voice / typed demo)'}`));
+  createServer(handler).listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · ${PROVIDER_INFO.providerName}: ${key?'configured':'not configured (browser voice / typed demo)'}`));
 }

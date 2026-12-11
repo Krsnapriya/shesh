@@ -42,13 +42,28 @@ export const VAANI_LANGS = Object.freeze(['hi-IN', 'te-IN', 'kn-IN', 'en-IN']);
 const BLOCK = { 'hi-IN': 0x0900, 'te-IN': 0x0C00, 'kn-IN': 0x0C80 };
 const IN_SCRIPT = { 'hi-IN': /\p{Script=Devanagari}/u, 'te-IN': /\p{Script=Telugu}/u, 'kn-IN': /\p{Script=Kannada}/u };
 const BRAHMIC = [0x0900, 0x0980, 0x0A00, 0x0A80, 0x0B00, 0x0B80, 0x0C00, 0x0C80, 0x0D00];
+const VIRAMA = 0x4D;   // same offset in every Brahmic block
+const isConsonant = off => off >= 0x15 && off <= 0x39;
+// Word by word: a moved word also gets the target script's word-end habit. Hindi drops the final virama that
+// Kannada/Telugu write ("ಬ್ಯಾಂಕ್" → "बैंक", not "ब्यांक्"); Telugu writes it on a loanword that ends in a consonant
+// ("ब्यांक" → "బ్యాంక్").
 export function toExpectedScript(text, lang) {
   const target = BLOCK[lang]; if (!target) return String(text ?? '');
-  return [...String(text ?? '')].map(c => {
-    const o = c.codePointAt(0), b = BRAHMIC.find(x => o >= x && o < x + 0x80);
-    if (b === undefined || b === target || o === 0x0964 || o === 0x0965) return c;
-    const m = String.fromCodePoint(target + (o - b));
-    return IN_SCRIPT[lang].test(m) ? m : c;
+  return String(text ?? '').split(/(\s+)/).map(word => {
+    let moved = false;
+    const chars = [...word].map(c => {
+      const o = c.codePointAt(0), b = BRAHMIC.find(x => o >= x && o < x + 0x80);
+      if (b === undefined || b === target || o === 0x0964 || o === 0x0965) return c;
+      const m = String.fromCodePoint(target + (o - b));
+      if (!IN_SCRIPT[lang].test(m)) return c;
+      moved = true; return m;
+    });
+    if (!moved) return word;
+    const offs = chars.map(c => c.codePointAt(0) - target);
+    let end = offs.length; while (end > 0 && (offs[end - 1] < 0 || offs[end - 1] > 0x7F)) end--;   // trailing punctuation
+    if (lang === 'hi-IN' && end > 1 && offs[end - 1] === VIRAMA && isConsonant(offs[end - 2])) chars.splice(end - 1, 1);
+    else if (lang !== 'hi-IN' && end > 0 && isConsonant(offs[end - 1])) chars.splice(end, 0, String.fromCodePoint(target + VIRAMA));
+    return chars.join('');
   }).join('');
 }
 export const VAANI_DEFAULTS = Object.freeze({ asrModel: 'SraVaani fine-tune (NeMo, self-hosted)', ttsModel: 'DhVaani-0.5 (CC-BY-NC, self-hosted)' });
