@@ -14,7 +14,7 @@ export function Stage() {
   return (
     <section
       aria-label="Talk to Shesh"
-      className="glass relative flex flex-col gap-6 p-5 sm:p-7 lg:sticky lg:top-36 lg:max-h-[calc(100dvh-10rem)] lg:overflow-y-auto"
+      className="glass relative flex flex-col gap-6 p-5 sm:p-7 lg:sticky lg:top-[calc(var(--header-h,8rem)+1.25rem)] lg:max-h-[calc(100dvh-var(--header-h,8rem)-2.5rem)] lg:overflow-y-auto"
     >
       <div className="flex items-center justify-between border-b-[1.5px] border-ink pb-3">
         <p className="font-mono text-[11px] font-semibold tracking-[0.2em] uppercase">Case desk · talk</p>

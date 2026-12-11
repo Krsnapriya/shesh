@@ -16,6 +16,7 @@ import { splitSentences } from '@/lib/shesh/speech-text'
 import { OPENING, createInitialState, reducer, uid, type SheshState, type TextArtifact, type ArtifactKind } from '@/lib/shesh/state'
 import type { Capabilities, Gate, LangCode } from '@/lib/shesh/types'
 import { useVoice, type VoiceError } from '@/lib/shesh/use-voice'
+import { showPanel } from '@/lib/shesh/show-panel'
 import {
   type LensMemory,
   bankView,
@@ -101,6 +102,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
 
   const engineRef = useRef<Engine | null>(null)
   const convRef = useRef<Conv | null>(null)
+  const caseShownRef = useRef(false)
   const x = useRef({
     reader: null as EngineReader | null,
     lensMem: null as LensMemory | null,
@@ -299,16 +301,20 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             break
           case 'case':
             if (!x.current.helper) E.casefile.store.save(e.case)
+            // The first time a case opens, show the complaint tab (message + steps); later updates only mark it.
+            if (!caseShownRef.current) { caseShownRef.current = true; setTimeout(() => showPanel('p-followup'), 0) }
             break
           case 'passbook':
             dispatch({ type: 'passbook', patch: { status: 'done', error: null, result: passbookView(e.result, x.current.statement ?? [], x.current.bank) } })
             dispatch({ type: 'set', patch: { flash: Date.now() } })
+            setTimeout(() => showPanel('p-passbook'), 0)
             break
           case 'ledger':
             dispatch({ type: 'ledger', patch: { status: 'done', error: null, result: ledgerView(e.result) } })
             dispatch({ type: 'set', patch: { flash: Date.now() } })
             break
           case 'diag': {
+            setTimeout(() => showPanel('p-stuck'), 0)
             const prev = stateRef.current.diagnosis
             dispatch({
               type: 'set',
@@ -346,7 +352,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
           }
           case 'next':
           case 'reminders':
-            document.getElementById('p-ladder')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            showPanel('p-ladder')
             if (e.type === 'reminders') toast('Add the reminder dates to your calendar from step 07.')
             break
         }
@@ -825,6 +831,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const reset = useCallback(() => {
+    caseShownRef.current = false
+    showPanel('p-doc')
     const E = engineRef.current
     if (!E) return
     voice.stopSpeaking()

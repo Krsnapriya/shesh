@@ -1,0 +1,15 @@
+/* The menu shared by every page (the main app draws the same one in React: web/components/shesh/top-bar.tsx). */
+.site-nav{flex-basis:100%;display:flex;gap:4px;overflow-x:auto;margin:6px -2px -14px;border-top:1.5px solid rgba(23,20,15,.15)}
+.site-nav a{flex-shrink:0;padding:8px 10px;border-bottom:3px solid transparent;font-family:"JetBrains Mono","JetBrains Mono Fallback",ui-monospace,monospace;
+  font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;white-space:nowrap;color:#5f574a;text-decoration:none}
+.site-nav a:hover{color:#17140f}
+.site-nav a[aria-current="page"]{color:#17140f;border-bottom-color:#ff5a1f}
+
+/* Ticker, as on the app */
+.ticker{background:#17140f;color:#f2ecdf;overflow:hidden;white-space:nowrap;font-family:"JetBrains Mono","JetBrains Mono Fallback",ui-monospace,monospace;font-size:11px;
+  font-weight:600;letter-spacing:.2em;text-transform:uppercase;height:28px;display:flex;align-items:center}
+.ticker-track{display:inline-flex;gap:28px;padding-left:28px;animation:ticker 40s linear infinite}
+.ticker-track span::after{content:"";display:inline-block;width:8px;height:8px;background:#ff5a1f;margin-left:28px;vertical-align:1px}
+@keyframes ticker{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.ticker-track{animation:none}}
+.logo{text-decoration:none;color:inherit}

@@ -1,5 +1,5 @@
-:HL["/_next/static/chunks/1t9g2yku01k3q.css","style"]
-:HL["/_next/static/media/0264c3c98799c37c-s.p.0fuf3937kiol3.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/_next/static/chunks/16bmc27jgn0ze.css","style"]
+:HL["/_next/static/media/4f1208595d1bf7cb-s.p.12300bye02fof.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/53897e768d329f66-s.p.3t6q91iet4nsy.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/b8dfa3d21eb22018-s.p.3lxpqujs87tck.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/_next/static/media/f8eebd6890aa82a7-s.p.29qa1225fo-xv.woff2","font",{"crossOrigin":"","type":"font/woff2"}]

@@ -80,9 +80,9 @@ function drawOrb(){
   const W=els.orb.width,H=els.orb.height,cx=W/2,cy=H/2,now=(performance.now()-t0)/1000;
   const raw=mode==='listening'?rms(micAn,micData)*5:mode==='speaking'?rms(outAn,outData)*4:0;
   level+= (Math.min(1,raw)-level)*0.18;
-  const col=mode==='listening'?[34,240,255]:mode==='speaking'?[255,43,214]:mode==='thinking'?[255,176,32]:[255,43,214];
+  const col=mode==='listening'?[255,90,31]:mode==='speaking'?[23,20,15]:mode==='thinking'?[184,67,0]:[23,20,15];   // paper palette: marigold, ink, warn
   g.clearRect(0,0,W,H);
-  if(lockFlash>0){g.fillStyle=`rgba(198,255,61,${lockFlash*0.18})`;g.beginPath();g.arc(cx,cy,W*0.48,0,Math.PI*2);g.fill();lockFlash-=0.02;}
+  if(lockFlash>0){g.fillStyle=`rgba(10,122,74,${lockFlash*0.18})`;g.beginPath();g.arc(cx,cy,W*0.48,0,Math.PI*2);g.fill();lockFlash-=0.02;}
   for(let ring=0;ring<4;ring++){
     const base=W*(0.2+ring*0.065)+level*W*0.07*(ring+1)/2+(mode==='idle'?Math.sin(now*1.3+ring)*3:0);
     g.beginPath();
@@ -91,9 +91,9 @@ function drawOrb(){
       const r=base+wob;const x=cx+Math.cos(a)*r,y=cy+Math.sin(a)*r;a===0?g.moveTo(x,y):g.lineTo(x,y);
     }
     const alpha=0.65-ring*0.13;
-    g.strokeStyle=`rgba(${col[0]},${col[1]},${col[2]},${alpha})`;g.lineWidth=2.2-ring*0.35;g.shadowBlur=24;g.shadowColor=`rgba(${col[0]},${col[1]},${col[2]},0.9)`;g.stroke();
+    g.strokeStyle=`rgba(${col[0]},${col[1]},${col[2]},${alpha})`;g.lineWidth=2.2-ring*0.35;g.shadowBlur=0;g.stroke();
   }
-  if(mode==='thinking'){g.lineWidth=3;g.strokeStyle='rgba(255,176,32,.9)';for(let i=0;i<3;i++){g.beginPath();g.arc(cx,cy,W*0.4,now*2.4+i*2.1,now*2.4+i*2.1+0.7);g.stroke();}}
+  if(mode==='thinking'){g.lineWidth=3;g.strokeStyle='rgba(184,67,0,.9)';for(let i=0;i<3;i++){g.beginPath();g.arc(cx,cy,W*0.4,now*2.4+i*2.1,now*2.4+i*2.1+0.7);g.stroke();}}
   g.shadowBlur=0;requestAnimationFrame(drawOrb);
 }
 

@@ -2,6 +2,7 @@
 
 import { names } from '@/lib/shesh/provider-names'
 import { LifeBuoy, RotateCcw, Users } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { Switch } from '@/components/ui/switch'
 import type { LangCode } from '@/lib/shesh/types'
 import { cn } from '@/lib/utils'
@@ -22,12 +23,54 @@ const LANGS: { value: LangCode; label: string }[] = [
   { value: 'en-IN', label: 'English' },
 ]
 
+// One menu on every page (the static pages carry the same links in public/paper.css's .site-nav).
+const PAGES = [
+  { id: 'desk', href: '/', label: 'Case desk' },
+  { id: 'call', href: '/call.html', label: 'Phone call' },
+  { id: 'officer', href: '/authority.html', label: 'Officer console' },
+  { id: 'breaker', href: '/breaker.html', label: 'Try to break it' },
+  { id: 'classic', href: '/classic.html', label: 'Classic' },
+]
+export function SiteNav({ current }: { current: string }) {
+  return (
+    <nav aria-label="Shesh pages" className="border-t-[1.5px] border-ink/15">
+      <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 sm:px-5">
+        {PAGES.map((p) => (
+          <li key={p.id} className="shrink-0">
+            <a
+              href={p.href}
+              aria-current={p.id === current ? 'page' : undefined}
+              className={cn(
+                'inline-block border-b-[3px] px-2.5 py-2 font-mono text-[11px] font-semibold tracking-[0.12em] whitespace-nowrap uppercase',
+                p.id === current ? 'border-marigold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {p.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  )
+}
+
 export function TopBar() {
   const { state, caps, sarvamLive, setLang, setHandsFree, setHelpdeskOpen, reset } = useShesh()
   const loading = caps === undefined
+  const headerRef = useRef<HTMLElement | null>(null)
+  // The header's height (it wraps on small screens) as --header-h, so the sticky section tabs sit right under it.
+  useEffect(() => {
+    const el = headerRef.current
+    if (!el) return
+    const set = () => document.documentElement.style.setProperty('--header-h', `${el.getBoundingClientRect().height}px`)
+    set()
+    const ro = new ResizeObserver(set)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   return (
-    <header className="sticky top-0 z-40 border-b-[1.5px] border-ink bg-background/92 backdrop-blur-md">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b-[1.5px] border-ink bg-background/92 backdrop-blur-md">
       <div className="overflow-hidden bg-ink py-1.5 font-mono text-[11px] font-semibold tracking-[0.18em] text-background uppercase" role="note">
         <span className="sr-only">Fictional demo · Not an official government app</span>
         <div className="ticker" aria-hidden="true">
@@ -112,6 +155,7 @@ export function TopBar() {
           </button>
         </div>
       </div>
+      <SiteNav current="desk" />
     </header>
   )
 }

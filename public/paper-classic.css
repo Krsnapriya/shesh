@@ -1,0 +1,67 @@
+/* Classic interface in the main app's paper look. Loaded after styles.css: remaps its neon variables to the app's
+ * tokens and overrides the parts that variables do not reach (glows, translucent panels, the grid background). */
+:root{
+  --bg:#f2ecdf;--bg2:#fffcf5;--panel:#fffcf5;--line:#17140f;
+  --text:#17140f;--muted:#5f574a;--dim:#8a8070;
+  --pink:#ff5a1f;--cyan:#17140f;--lime:#0a7a4a;--amber:#b84300;--red:#c8102e;
+  --glow-pink:none;--glow-cyan:none;--glow-lime:none;--r:6px;
+  --sans:"Hanken Grotesk","Hanken Grotesk Fallback","Anek Devanagari","Anek Devanagari Fallback","Anek Telugu","Anek Telugu Fallback","Anek Kannada","Anek Kannada Fallback",system-ui,sans-serif;
+  --serif:Fraunces,"Fraunces Fallback","Anek Devanagari","Anek Devanagari Fallback",Georgia,serif;
+  --mono:"JetBrains Mono","JetBrains Mono Fallback",ui-monospace,monospace;
+}
+html,body{background:#f2ecdf;color:#17140f}
+a{color:#17140f;text-decoration-color:#ff5a1f;text-decoration-thickness:2px;text-underline-offset:3px}
+.grid-bg{display:none}
+*{text-shadow:none!important}
+
+/* Header: same as the app */
+.bar{background:rgba(242,236,223,.92);border-bottom:1.5px solid #17140f;flex-wrap:wrap}
+.logo{font-family:var(--serif);font-weight:900;font-size:30px;letter-spacing:-.04em}
+.logo span{color:#ff5a1f}
+.logo small{font-family:var(--serif);font-style:italic;font-weight:400;font-size:14px;letter-spacing:0;color:#17140f;border-left:1.5px solid #17140f;padding-left:12px}
+.pill{border:1.5px solid #17140f;border-radius:4px;background:#fffcf5;color:#17140f;font-weight:600}
+.pill.warn{border-color:#b84300;color:#b84300}
+.pill.mode.live{border-color:#0a7a4a;color:#0a7a4a;background:#eef6ef;box-shadow:none}
+.lang-pick select,.toggle,.icon-btn{background:#fffcf5;border:1.5px solid #17140f;border-radius:5px;color:#17140f;box-shadow:none}
+.toggle[aria-pressed="true"]{background:#ff5a1f;color:#17140f;border-color:#17140f;box-shadow:none}
+
+/* Cards */
+.panel{background:#fffcf5;border:1.5px solid #17140f;border-radius:6px;box-shadow:5px 5px 0 #17140f;backdrop-filter:none}
+.panel h2{font-family:var(--serif);font-weight:600;letter-spacing:-.02em}
+.k{font-family:var(--serif);font-weight:900;color:transparent;-webkit-text-stroke:1.5px #17140f;text-shadow:none}
+.stage{background:#fffcf5;border:1.5px solid #17140f;border-radius:6px;box-shadow:5px 5px 0 #17140f}
+
+/* Buttons */
+.neon-btn{background:#ff5a1f;color:#17140f;border:1.5px solid #17140f;border-radius:5px;box-shadow:3px 3px 0 #17140f;font-weight:600}
+.neon-btn:hover{background:#ff5a1f;box-shadow:4px 4px 0 #17140f;transform:translate(-1px,-1px)}
+.ghost-btn{background:#fffcf5;color:#17140f;border:1.5px solid #17140f;border-radius:5px;box-shadow:3px 3px 0 #17140f}
+.ghost-btn:hover{color:#17140f;border-color:#17140f;background:#ebe3d2}
+.mic{background:#17140f;color:#f2ecdf;border:2px solid #17140f;box-shadow:4px 4px 0 #ff5a1f}
+.mic.listening{background:#ff5a1f;color:#17140f;box-shadow:4px 4px 0 #17140f}
+.mic.thinking{background:#b84300}
+.chip,.tab{background:#fffcf5;color:#17140f;border:1.5px solid #17140f;border-radius:5px;box-shadow:2px 2px 0 #17140f}
+.chip:hover{background:#ebe3d2;color:#17140f;border-color:#17140f}
+.tab.active{background:#ff5a1f;color:#17140f;border-color:#17140f}
+
+/* Inputs */
+input,select,textarea,.type-row input,.diag-form input,.fields input,#draftText,#smsText,#caseText,#rtiText,#sheetText,.diary-box input{
+  background:#fff;color:#17140f;border:1.5px solid #17140f;border-radius:5px}
+.type-row button{background:#17140f;color:#f2ecdf;border-radius:5px}
+.diag-form input:focus{border-color:#ff5a1f;box-shadow:none}
+
+/* Conversation and results */
+.caption{color:#17140f}
+.caption-sub,.status-line,.orb-state{color:#5f574a}
+.msg .txt{background:#fffcf5;border:1.5px solid #17140f}
+.msg.user .txt{background:#ebe3d2}
+.reader,.fact,.branch,.verdict-card,.pb-verdict,.rung,.doc-card,.readers .reader{background:#fff;border-color:#17140f;box-shadow:none}
+.reader.ok,.verdict.ok,.verdict-card.good,.pb-verdict.found,.lg.ok{border-color:#0a7a4a}
+.reader.clash,.verdict-card.bad,.pb-verdict.missing,.lg.miss{border-color:#c8102e}
+.verdict-card.warn,.pb-verdict.unsure,.lg.unsure{border-color:#b84300}
+.rung.next::before,.branch.open::before{background:#ff5a1f;box-shadow:none}
+.reader-badge{border:1.5px solid #17140f;color:#17140f;background:#fffcf5}
+.toast{background:#17140f;color:#f2ecdf;border:1.5px solid #17140f}
+.consent{background:#fffcf5;color:#17140f;border:1.5px solid #17140f;border-radius:6px;box-shadow:6px 6px 0 #17140f}
+.consent::backdrop{background:rgba(23,20,15,.45)}
+.helper-banner{background:#ff5a1f;color:#17140f;border-bottom:1.5px solid #17140f}
+.foot{border-top:1.5px solid #17140f;color:#5f574a}

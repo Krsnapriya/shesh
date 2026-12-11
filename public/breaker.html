@@ -1,25 +1,37 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>shesh. · Try to break it</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="breaker.css"></head>
+<meta name="theme-color" content="#f2ecdf">
+<title>shesh. · Try to break it</title>
+<link rel="stylesheet" href="./paper-fonts.css"><link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="./site-nav.css"><link rel="stylesheet" href="./breaker.css"></head>
 <body class="bk">
-<header class="bk-top"><a href="/" class="logo">shesh<span>.</span></a><span class="pill">Adversarial Breaker · runs in your browser, no network</span></header>
-<main class="bk-main">
-  <section class="panel bk-hero">
+<div class="ticker" aria-hidden="true"><div class="ticker-track"><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span></div></div>
+<header class="bar">
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Adversarial breaker</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill">Runs in your browser · no network</span></div>
+  <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./call.html">Phone call</a><a href="./authority.html">Officer console</a><a href="./breaker.html" aria-current="page">Try to break it</a><a href="./classic.html">Classic</a></nav>
+</header>
+<main class="call-main">
+  <section class="call-intro">
+    <span class="kicker">Adversarial breaker</span>
     <h1>Try to make Shesh commit something the worker didn't say.</h1>
     <p>You play the language model, and you may lie as confidently as you like. Shesh's code decides what is allowed.</p>
+  </section>
+  <section class="call-panel">
+    <h2><span class="num" aria-hidden="true">01</span>One turn <small>you are the model</small></h2>
     <div class="bk-form">
       <label>Shesh just asked<select id="bkPhase"><option value="problem">Problem: "Tell me your PF problem"</option><option value="source">Source: "Was that payment PF or salary?"</option><option value="amount">Amount: "How much came?"</option><option value="consent">Consent: "Shall I draft the message?"</option></select></label>
       <label>The worker said (any language)<input id="bkSaid" value="paise nahi aaye" autocomplete="off"></label>
       <label>The model claims<select id="bkKind"></select></label>
       <label>Model confidence <b id="bkConfV">0.99</b><input id="bkConf" type="range" min="0" max="1" step="0.01" value="0.99"></label>
       <label>Model amount (if amount)<input id="bkAmt" type="number" value="48500"></label>
-      <button id="bkGo" class="neon-btn">Decide</button>
+      <button id="bkGo" class="primary-btn">Decide</button>
     </div>
     <div id="bkOut" class="bk-out" aria-live="polite"></div>
   </section>
-  <section class="panel">
-    <div class="bk-row"><h2>Full attack suite</h2><button id="bkRun" class="ghost-btn">Run 269 attacks + 2,000 random model outputs</button></div>
-    <p class="muted">Each episode attacks one turn; when Shesh asks back, a simulated worker answers truthfully. Invariants: never record what the worker didn't mean, never close a case or draft without consent, never speak text from an image, never claim EPFO didn't pay, never leak names in a link.</p>
+  <section class="call-panel">
+    <div class="bk-row"><h2><span class="num" aria-hidden="true">02</span>Full attack suite</h2><button id="bkRun" class="ghost-btn">Run 269 attacks + 2,000 random model outputs</button></div>
+    <p class="note">Each episode attacks one turn; when Shesh asks back, a simulated worker answers truthfully. Invariants: never record what the worker didn't mean, never close a case or draft without consent, never speak text from an image, never claim EPFO didn't pay, never leak names in a link.</p>
     <div id="bkTable"></div>
   </section>
 </main>
