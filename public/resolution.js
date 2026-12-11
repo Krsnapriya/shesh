@@ -1,0 +1,214 @@
+/* ResolutionLock: a grievance is "resolved" only when every part of the outcome is known to be true.
+ *
+ * A case is never stored as a status field. It is folded from an append-only list of events (channels/ledger.mjs),
+ * so the status can always be explained from what happened, and nobody can set "resolved" by hand.
+ *
+ * Six predicates, each three-valued (true / false / null = unknown), combined with Kleene AND:
+ *   I  identity verified           only an OFFICER event can make it true. Shesh never verifies identity.
+ *   M  citizen's meaning confirmed the citizen confirmed Shesh's read-back of the problem (MeaningLock)
+ *   A  consent recorded            the citizen said yes to the case being sent for review
+ *   G  authority resolution        an officer returned a resolution that ADDRESSES the original issue (see FITS)
+ *   V  independent evidence        evidence of the outcome from a source other than the citizen's word
+ *   U  citizen confirms outcome    only a CALLBACK event can make it true, after a read-back
+ * R = I ∧ M ∧ A ∧ G ∧ V ∧ U. Any false → false; otherwise any unknown → unknown; only all-true → true.
+ *
+ * Pure: no I/O, runs in the browser and in Node. */
+
+export const ACTORS = Object.freeze(['citizen', 'shesh', 'officer', 'callback']);
+
+// Which actor may record which event. The officer console cannot write what only the citizen can say, and vice versa.
+export const EVENT_RULES = Object.freeze({
+  intake:              { actors: ['shesh'] },            // problem as understood, from the call
+  meaning_confirmed:   { actors: ['shesh'] },            // citizen said yes to the read-back of the problem
+  consent:             { actors: ['shesh'] },            // citizen agreed the case can go for review
+  submitted:           { actors: ['shesh'] },
+  evidence:            { actors: ['shesh', 'officer'] }, // a fact with a source: document / officer / citizen
+  identity_verified:   { actors: ['officer'] },
+  accepted:            { actors: ['officer'] },
+  info_requested:      { actors: ['officer'] },
+  action_recorded:     { actors: ['officer'] },
+  resolution_returned: { actors: ['officer'] },
+  callback_result:     { actors: ['callback'] },
+  note:                { actors: ['shesh', 'officer'] },
+});
+
+// Does the authority's resolution address the problem the citizen raised? A closed grievance is not a fixed problem.
+export const FITS = Object.freeze({
+  settled_not_received: ['payment_reprocessed', 'payment_traced_credited'],
+  returned_payment:     ['payment_reprocessed', 'bank_details_corrected_and_paid'],
+  partial_payment:      ['balance_paid', 'deduction_explained_with_proof'],
+  claim_rejected:       ['claim_reconsidered_and_paid', 'rejection_reason_given_with_fix'],
+  unknown_credit:       ['payment_traced_credited', 'source_identified'],
+});
+export const RESOLUTION_KINDS = Object.freeze([...new Set(Object.values(FITS).flat()), 'closed_without_action', 'documents_requested']);
+
+// Evidence of the outcome counts for V only if it does not rest on the citizen's word alone.
+export const INDEPENDENT_SOURCES = Object.freeze(['document', 'officer']);
+
+export const and3 = (...xs) => xs.some(x => x === false) ? false : xs.every(x => x === true) ? true : null;
+
+/* Fold events into a case. Throws on an event that breaks the rules: the ledger refuses it before it is stored. */
+export function foldCase(events) {
+  const c = {
+    id: null, issue: null, lang: null, summary: null, record: null, milestones: {}, evidence: [], actions: [],
+    identity: { value: null, by: null }, meaning: null, consent: null,
+    resolution: null, callback: null, disputes: 0, lastEvent: null,
+  };
+  for (const e of events) {
+    check(c, e);
+    c.lastEvent = e.type;
+    const at = e.at, d = e.data || {};
+    switch (e.type) {
+      case 'intake': Object.assign(c, { id: d.caseId, issue: d.issue, lang: d.lang, summary: d.summary || null, record: d.record || null }); break;
+      case 'meaning_confirmed': c.meaning = d.confirmed === true; break;
+      case 'consent': c.consent = d.given === true; break;
+      case 'submitted': c.milestones.submitted ??= at; break;
+      case 'accepted': c.milestones.acknowledged ??= at; break;
+      case 'identity_verified': c.identity = { value: d.verified === true, by: 'officer', method: d.method || null }; break;
+      case 'info_requested': c.actions.push({ at, kind: 'info_requested', text: d.text || '' }); break;
+      case 'action_recorded': c.milestones.investigated ??= at; c.actions.push({ at, kind: d.kind, text: d.text || '' }); break;
+      case 'evidence': c.evidence.push({ at, kind: d.kind, value: d.value, source: d.source, by: e.actor }); break;
+      case 'resolution_returned':
+        c.resolution = { at, kind: d.kind, text: d.text || '', ref: d.ref || null, fits: (FITS[c.issue] || []).includes(d.kind) };
+        c.milestones.authorityResolved = at; delete c.milestones.citizenConfirmed; c.callback = null; break;
+      case 'callback_result':
+        c.callback = { at, outcome: d.outcome, confirmedByReadback: d.confirmedByReadback === true };
+        if (d.outcome === 'received' && d.confirmedByReadback === true) c.milestones.citizenConfirmed = at;
+        if (d.outcome === 'not_received' && d.confirmedByReadback === true) { c.disputes++; c.resolution = { ...c.resolution, disputed: true }; delete c.milestones.authorityResolved; }
+        break;
+    }
+  }
+  return c;
+}
+
+function check(c, e) {
+  const rule = EVENT_RULES[e.type];
+  if (!rule) throw new Error(`Unknown event type: ${e.type}`);
+  if (!rule.actors.includes(e.actor)) throw new Error(`${e.actor} may not record ${e.type}`);
+  if (e.type !== 'intake' && !c.id) throw new Error('The first event must be the intake');
+  if (e.type === 'intake' && c.id) throw new Error('A case has one intake');
+  const d = e.data || {};
+  if (e.type === 'submitted' && !(c.meaning === true && c.consent === true)) throw new Error('Cannot submit before the citizen confirmed the problem and consented');
+  if (['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.submitted) throw new Error('The case has not been submitted');
+  if (['action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.acknowledged) throw new Error('Accept the case before acting on it');
+  if (e.type === 'resolution_returned' && !RESOLUTION_KINDS.includes(d.kind)) throw new Error(`Unknown resolution kind: ${d.kind}`);
+  if (e.type === 'callback_result') {
+    if (!c.milestones.authorityResolved) throw new Error('No resolution to call back about');
+    if (!['received', 'not_received', 'unclear'].includes(d.outcome)) throw new Error('Callback outcome must be received, not_received or unclear');
+  }
+  if (e.type === 'evidence' && !['document', 'officer', 'citizen'].includes(d.source)) throw new Error('Evidence needs a source: document, officer or citizen');
+  if (e.type === 'evidence' && e.actor === 'shesh' && d.source === 'officer') throw new Error('Shesh cannot record officer evidence');
+}
+
+/* The six predicates and R for a folded case. */
+export function predicates(c) {
+  // Money can arrive before the authority answers, so any credit seen after submission counts.
+  const outcomeEvidence = c.evidence.filter(x => x.kind === 'credit_seen' && c.milestones.submitted && x.at >= c.milestones.submitted);
+  const independent = outcomeEvidence.filter(x => INDEPENDENT_SOURCES.includes(x.source));
+  const I = c.identity.value;                                   // null until an officer records it
+  const M = c.meaning;                                          // null if never asked
+  const A = c.consent;
+  const G = !c.resolution ? null : c.resolution.disputed ? false : c.resolution.fits;
+  const V = independent.some(x => x.value === true) ? true : independent.some(x => x.value === false) ? false : null;
+  const U = !c.callback ? null : !c.callback.confirmedByReadback ? null : c.callback.outcome === 'received' ? true : c.callback.outcome === 'not_received' ? false : null;
+  return { I, M, A, G, V, U, R: and3(I, M, A, G, V, U) };
+}
+
+/* Six milestones are six different facts, not one status. The headline is derived, never stored. */
+export function headline(c) {
+  const p = predicates(c), m = c.milestones;
+  if (p.R === true) return { id: 'verified_closed', text: 'Resolved and verified' };
+  if (c.resolution?.disputed) return { id: 'disputed', text: 'Citizen says the problem is not fixed: back with the authority' };
+  if (m.citizenConfirmed && p.V !== true) return { id: 'citizen_confirmed', text: 'Citizen confirms; not independently verified' };
+  if (m.authorityResolved && c.resolution && !c.resolution.fits) return { id: 'resolution_mismatch', text: 'Authority closed it, but the resolution does not address the problem' };
+  if (m.authorityResolved) return { id: 'authority_resolved', text: 'Authority reports a resolution; waiting for the citizen' };
+  if (m.investigated) return { id: 'investigating', text: 'Authority is acting on it' };
+  if (m.acknowledged) return { id: 'acknowledged', text: 'Accepted by the authority' };
+  if (m.submitted) return { id: 'submitted', text: 'Sent for review' };
+  return { id: 'intake', text: 'Being understood' };
+}
+
+/* Why the case is not closed, in plain words, one line per predicate that is not true. */
+export function missing(c) {
+  const p = predicates(c), out = [];
+  const say = (k, v, whenFalse, whenUnknown) => { if (v === false) out.push({ k, text: whenFalse }); else if (v !== true) out.push({ k, text: whenUnknown }); };
+  say('I', p.I, 'Identity could not be verified', 'Identity not verified by the authority (Shesh never verifies identity)');
+  say('M', p.M, 'Citizen did not confirm the problem as understood', 'Problem not yet confirmed by the citizen');
+  say('A', p.A, 'Citizen did not consent', 'Consent not recorded');
+  say('G', p.G, c.resolution?.disputed ? 'Citizen says the resolution did not fix it' : 'Resolution does not address the original problem', 'No resolution from the authority yet');
+  say('V', p.V, 'Independent evidence shows the outcome did not happen', 'No independent evidence of the outcome (document or officer trace)');
+  say('U', p.U, 'Citizen says the problem is not fixed', 'Citizen has not confirmed the outcome');
+  return out;
+}
+
+/* --- Callback: what the citizen says when Shesh calls back. Conservative: a denial wins; unclear never closes. --- */
+const NOT_RECEIVED = /(नहीं|नही|\bnahi|\bnahin|अभी तक|abhi tak|రాలేదు|లేదు|ఇంకా|ಬಂದಿಲ್ಲ|ಇಲ್ಲ|\bnot\b|\bno\b|didn'?t|haven'?t)/i;  // any denial wins: safe direction
+const RECEIVED = /(आ गए|आ गया|आ गई|आए|मिल गए|मिल गया|मिले|aa gaye|aa gaya|mil gaye|mil gaya|వచ్చాయి|వచ్చింది|వచ్చేశాయి|ಬಂದಿದೆ|ಬಂತು|received|came|got it|credited)/i;
+const END = '(?=$|[\\s,.!?।])';  // \b does not work after Indic letters in JavaScript
+const YES = new RegExp(`^(जी हाँ|हाँ जी|हाँ|हां|हा|जी|haan|ha|han|ji|सही है|सही|sahi|అవునండి|అవును|సరే|ಹೌದು|ಸರಿ|yes|correct)${END}`, 'i');
+const NO = new RegExp(`^(नहीं|नही|ना|nahi|nahin|na|లేదు|కాదు|ಇಲ್ಲ|no|wrong|galat|गलत)${END}`, 'i');
+const DONT_KNOW = /(पता नहीं|पता नही|pata nahi|pata nahin|मालूम नहीं|maloom nahi|తెలియదు|తెలీదు|ಗೊತ್ತಿಲ್ಲ|don'?t know|not sure)/i;
+const ANY_NO = /(नहीं|नही|\bnahi|\bnahin|లేదు|కాదు|ಇಲ್ಲ|\bno\b|\bnot\b)/i;
+export function hearOutcome(text) {
+  const t = String(text || '').trim();
+  if (!t || DONT_KNOW.test(t)) return 'unclear';
+  if (NOT_RECEIVED.test(t)) return 'not_received';
+  if (RECEIVED.test(t)) return 'received';
+  return 'unclear';
+}
+export function hearYesNo(text) {
+  const t = String(text || '').trim();
+  if (YES.test(t) && ANY_NO.test(t)) return 'unclear';   // "हाँ नहीं": mixed, never a yes
+  if (NO.test(t)) return 'no';
+  if (YES.test(t)) return 'yes';
+  return 'unclear';
+}
+
+// Callback lines. They name the case, never an amount: the number alone is not proof of who answers.
+export const CALLBACK_LINES = Object.freeze({
+  'hi-IN': {
+    open: id => `नमस्ते, मैं शेष हूँ, आपकी PF शिकायत ${spellId(id)} के बारे में कॉल कर रहा हूँ। अधिकारी ने बताया है कि इस पर कार्रवाई हुई है। क्या आपके खाते में पैसे आ गए हैं?`,
+    readback: { received: 'आपने कहा पैसे आ गए हैं। सही है? हाँ या नहीं बोलिए।', not_received: 'आपने कहा पैसे अभी तक नहीं आए। सही है? हाँ या नहीं बोलिए।' },
+    again: 'माफ़ कीजिए, समझ नहीं पाया। क्या पैसे आ गए हैं? हाँ आ गए, या नहीं आए, बोलिए।',
+    closed: 'धन्यवाद। आपकी पुष्टि दर्ज कर ली गई है।',
+    reopened: 'मैंने दर्ज किया कि पैसे नहीं आए। आपकी शिकायत फिर से अधिकारी के पास भेजी जा रही है। यह बंद नहीं होगी।',
+    human: 'मैं ठीक से समझ नहीं पाया, इसलिए कुछ दर्ज नहीं किया। एक व्यक्ति आपसे संपर्क करेगा।',
+  },
+  'te-IN': {
+    open: id => `నమస్కారం, నేను శేష్. మీ పీఎఫ్ ఫిర్యాదు ${spellId(id)} గురించి కాల్ చేస్తున్నాను. దీనిపై చర్య తీసుకున్నామని అధికారి చెప్పారు. మీ ఖాతాలో డబ్బులు వచ్చాయా?`,
+    readback: { received: 'డబ్బులు వచ్చాయని మీరు చెప్పారు. సరేనా? అవును లేదా కాదు చెప్పండి.', not_received: 'డబ్బులు ఇంకా రాలేదని మీరు చెప్పారు. సరేనా? అవును లేదా కాదు చెప్పండి.' },
+    again: 'క్షమించండి, అర్థం కాలేదు. డబ్బులు వచ్చాయా? వచ్చాయి, లేదా రాలేదు అని చెప్పండి.',
+    closed: 'ధన్యవాదాలు. మీ నిర్ధారణ నమోదు చేశాను.',
+    reopened: 'డబ్బులు రాలేదని నమోదు చేశాను. మీ ఫిర్యాదు మళ్ళీ అధికారికి వెళ్తోంది. ఇది మూసివేయబడదు.',
+    human: 'నాకు సరిగ్గా అర్థం కాలేదు, అందుకే ఏమీ నమోదు చేయలేదు. ఒక వ్యక్తి మిమ్మల్ని సంప్రదిస్తారు.',
+  },
+});
+// Case ids are read out letter by letter so a speech engine does not turn them into a number.
+export function spellId(id) { return String(id || '').replace(/[^A-Z0-9]/gi, '').slice(-4).split('').join(' '); }
+
+/* One callback, as a small state machine over the citizen's replies. Returns the event to append (or none) and
+ * what Shesh says. Two unclear answers → nothing recorded, handed to a person. A "yes" is only accepted after a
+ * read-back of the outcome, because a misheard "nahi" must never close a case. */
+export function callbackStep(cb, reply) {
+  const L = CALLBACK_LINES[cb.lang] || CALLBACK_LINES['hi-IN'];
+  if (cb.phase === 'ask') {
+    const o = hearOutcome(reply);
+    if (o === 'unclear') {
+      if (cb.unclear >= 1) return { cb: { ...cb, phase: 'done' }, say: L.human, event: { type: 'callback_result', data: { outcome: 'unclear', confirmedByReadback: false } } };
+      return { cb: { ...cb, unclear: cb.unclear + 1 }, say: L.again };
+    }
+    return { cb: { ...cb, phase: 'confirm', heard: o }, say: L.readback[o] };
+  }
+  if (cb.phase === 'confirm') {
+    const y = hearYesNo(reply);
+    if (y === 'yes') return { cb: { ...cb, phase: 'done' }, say: cb.heard === 'received' ? L.closed : L.reopened, event: { type: 'callback_result', data: { outcome: cb.heard, confirmedByReadback: true } } };
+    // "no" or unclear: the read-back was wrong or not heard. Ask the outcome again, once.
+    if (cb.unclear >= 1) return { cb: { ...cb, phase: 'done' }, say: L.human, event: { type: 'callback_result', data: { outcome: 'unclear', confirmedByReadback: false } } };
+    return { cb: { ...cb, phase: 'ask', unclear: cb.unclear + 1, heard: null }, say: L.again };
+  }
+  return { cb, say: '' };
+}
+export function startCallback(caseId, lang) {
+  const L = CALLBACK_LINES[lang] || CALLBACK_LINES['hi-IN'];
+  return { cb: { caseId, lang: CALLBACK_LINES[lang] ? lang : 'hi-IN', phase: 'ask', unclear: 0, heard: null }, say: L.open(caseId) };
+}
