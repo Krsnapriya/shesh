@@ -17,7 +17,7 @@ const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 // SPEECH_PROVIDER=vaani: self-hosted VAANI speech (providers/vaani.mjs) at VAANI_URL, or VAANI_ASR_URL + VAANI_TTS_URL.
 const PROVIDER = !MOCK && process.env.SPEECH_PROVIDER === 'vaani' ? 'vaani' : !MOCK && (process.env.SPEECH_PROVIDER === 'gemini' || (GEMINI_KEY && !sarvamKey && process.env.SPEECH_PROVIDER !== 'sarvam')) ? 'gemini' : 'sarvam';
 const gem = PROVIDER === 'gemini' && GEMINI_KEY ? (await import('./providers/gemini.mjs')).createGemini({ key: GEMINI_KEY, model: process.env.GEMINI_MODEL || undefined, ttsModel: process.env.GEMINI_TTS_MODEL || undefined, voice: process.env.GEMINI_VOICE || undefined, revision: process.env.GEMINI_API_REVISION ?? undefined }) : null;
-const vaani = PROVIDER === 'vaani' ? (await import('./providers/vaani.mjs')).createVaani({ asrUrl: process.env.VAANI_ASR_URL || process.env.VAANI_URL || '', ttsUrl: process.env.VAANI_TTS_URL || process.env.VAANI_URL || '', key: process.env.VAANI_KEY || '', ttsTimeoutMs: Number(process.env.VAANI_TTS_TIMEOUT_MS || 45000) }) : null;
+const vaani = PROVIDER === 'vaani' ? (await import('./providers/vaani.mjs')).createVaani({ asrUrl: process.env.VAANI_ASR_URL || process.env.VAANI_URL || '', ttsUrl: process.env.VAANI_TTS_URL || process.env.VAANI_URL || '', key: process.env.VAANI_KEY || '', ttsTimeoutMs: Number(process.env.VAANI_TTS_TIMEOUT_MS || 90000) }) : null;
 const key = PROVIDER === 'vaani' ? 'vaani' : PROVIDER === 'gemini' ? GEMINI_KEY : sarvamKey;   // "a provider is configured"
 const PROVIDER_INFO = PROVIDER === 'vaani'
   ? { provider: 'vaani', providerName: 'VAANI (self-hosted)', asrModel: vaani.models.asr, ttsModel: vaani.models.tts, llmModel: null, visionModel: null, llmLabel: 'rules reader (no language model)', visionLabel: 'not available', trainsOnData: false,
@@ -218,7 +218,11 @@ const sharedStore=async()=>process.env.UPSTASH_REDIS_REST_URL?await import('./ch
 export const ttsStats={hits:0,misses:0,hitChars:0};
 export async function speakText(text,reqLang,speaker,opts){
   if(vaani){const lang=EXTRA_VOICES[speaker]||(LANGS.includes(reqLang)?reqLang:'hi-IN');const ck=`vaani|${lang}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
-    ttsStats.misses++;const o={...await vaani.speak(text,lang,opts),provider:'VAANI DhVaani'};ttsCache.set(ck,o);return o;}
+    // One clip per sentence (each cached by the VAANI service), joined: long replies never hit one giant render.
+    ttsStats.misses++;const {speechChunks}=await import('./public/speech-text.js');const parts=speechChunks(text,1);
+    const clips=[];let cached=true;for(const s of parts){const c=await vaani.speak(s,lang,opts);cached=cached&&c.cached;clips.push(Buffer.from(c.audio,'base64'));}
+    const {joinWavs}=await import('./providers/vaani.mjs');
+    const o={audio:(clips.length===1?clips[0]:joinWavs(clips)).toString('base64'),codec:'wav',cached,sentences:parts.length,provider:'VAANI DhVaani'};ttsCache.set(ck,o);return o;}
   if(gem){const ck=`gemini|${gem.models.tts}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
     const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;if(shared){const o=JSON.parse(shared);ttsCache.set(ck,o);ttsStats.hits++;return o;}
     ttsStats.misses++;const o={...await gem.speak(text),provider:`Gemini ${gem.models.tts}`};ttsCache.set(ck,o);if(st)st.cacheSet(ck,JSON.stringify(o));return o;}
@@ -257,7 +261,7 @@ let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mj
 let kc=null; const callChannel=async()=>kc||(kc=await import('./channels/call.mjs'));
 const conversation=()=>import('./public/conversation.js');
 // Phone calls can wait only a few seconds per line: with VAANI an uncached line fails fast and the call uses its fallback voice.
-const CALL_TTS=PROVIDER==='vaani'?{budgetMs:Number(process.env.VAANI_CALL_BUDGET_MS||6000)}:undefined;
+const CALL_TTS=PROVIDER==='vaani'?{budgetMs:Number(process.env.VAANI_CALL_BUDGET_MS||9000)}:undefined;
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(t,l,s)=>speakText(t,l,s,CALL_TTS), translateText:(...a)=>translateText(...a),
   providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key&&!vaani?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 

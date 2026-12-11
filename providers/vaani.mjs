@@ -7,7 +7,50 @@
 // DhVaani is CC-BY-NC 4.0 (non-commercial) and slow on a laptop (~13 s for a 100-character line on an M-series Mac),
 // so fixed lines are rendered in advance (tools/vaani-warm.mjs) and served from the service's disk cache.
 
+// Join PCM WAV clips (same format, as DhVaani always returns) into one WAV, with a short pause between sentences.
+export function joinWavs(bufs, pauseMs = 180) {
+  const parse = b => {
+    if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') throw new Error('not a WAV');
+    let o = 12, fmt = null, data = null;
+    while (o + 8 <= b.length) {
+      const id = b.toString('ascii', o, o + 4), n = b.readUInt32LE(o + 4);
+      if (id === 'fmt ') fmt = b.subarray(o + 8, o + 8 + n);
+      if (id === 'data') { data = b.subarray(o + 8, Math.min(b.length, o + 8 + n)); break; }
+      o += 8 + n + (n & 1);
+    }
+    if (!fmt || !data) throw new Error('WAV without fmt/data');
+    return { fmt, data };
+  };
+  const parts = bufs.map(parse); const fmt = parts[0].fmt;
+  if (parts.some(p => !p.fmt.equals(fmt))) throw new Error('clips differ in format');
+  const rate = fmt.readUInt32LE(4), block = fmt.readUInt16LE(12);
+  const gap = Buffer.alloc(Math.round(rate * pauseMs / 1000) * block);
+  const pcm = Buffer.concat(parts.flatMap((p, i) => i ? [gap, p.data] : [p.data]));
+  const head = Buffer.alloc(12 + 8 + fmt.length + 8);
+  head.write('RIFF', 0); head.writeUInt32LE(head.length - 8 + pcm.length, 4); head.write('WAVE', 8);
+  head.write('fmt ', 12); head.writeUInt32LE(fmt.length, 16); fmt.copy(head, 20);
+  head.write('data', 20 + fmt.length); head.writeUInt32LE(pcm.length, 24 + fmt.length);
+  return Buffer.concat([head, pcm]);
+}
+
 export const VAANI_LANGS = Object.freeze(['hi-IN', 'te-IN', 'kn-IN', 'en-IN']);
+
+/* The SraVaani fine-tune sometimes writes the right sounds in the wrong Brahmic script on short replies (Hindi
+ * "सिंडिकेट बैंक" came back in Kannada letters; a Telugu bank name in Devanagari). Brahmic blocks share one layout, so
+ * a character moves to the expected block by offset. From shesh-portals public/script.js. Applied to the caller's
+ * expected language; for Hindi callers (sent as "auto") only to replies of four words or fewer. */
+const BLOCK = { 'hi-IN': 0x0900, 'te-IN': 0x0C00, 'kn-IN': 0x0C80 };
+const IN_SCRIPT = { 'hi-IN': /\p{Script=Devanagari}/u, 'te-IN': /\p{Script=Telugu}/u, 'kn-IN': /\p{Script=Kannada}/u };
+const BRAHMIC = [0x0900, 0x0980, 0x0A00, 0x0A80, 0x0B00, 0x0B80, 0x0C00, 0x0C80, 0x0D00];
+export function toExpectedScript(text, lang) {
+  const target = BLOCK[lang]; if (!target) return String(text ?? '');
+  return [...String(text ?? '')].map(c => {
+    const o = c.codePointAt(0), b = BRAHMIC.find(x => o >= x && o < x + 0x80);
+    if (b === undefined || b === target || o === 0x0964 || o === 0x0965) return c;
+    const m = String.fromCodePoint(target + (o - b));
+    return IN_SCRIPT[lang].test(m) ? m : c;
+  }).join('');
+}
 export const VAANI_DEFAULTS = Object.freeze({ asrModel: 'SraVaani fine-tune (NeMo, self-hosted)', ttsModel: 'DhVaani-0.5 (CC-BY-NC, self-hosted)' });
 
 export function createVaani({ asrUrl, ttsUrl, key = '', fetchImpl = fetch, ttsTimeoutMs = 45000 } = {}) {
@@ -36,7 +79,10 @@ export function createVaani({ asrUrl, ttsUrl, key = '', fetchImpl = fetch, ttsTi
       const r = await call(`${asrUrl.replace(/\/$/, '')}/transcribe?lang=${encodeURIComponent(l)}`,
         { method: 'POST', headers: headers({ 'Content-Type': contentType || 'application/octet-stream' }), body: audio }, 30000, 'speech recognition');
       const j = await r.json();
-      return { transcript: String(j.transcript || ''), language_code: VAANI_LANGS.includes(j.language_code) ? j.language_code : null, language_probability: null };
+      let text = String(j.transcript || '');
+      if (BLOCK[l]) text = toExpectedScript(text, l);
+      else if (l === 'auto' && text.trim().split(/\s+/).length <= 4) text = toExpectedScript(text, 'hi-IN');
+      return { transcript: text, language_code: VAANI_LANGS.includes(j.language_code) ? j.language_code : null, language_probability: null };
     },
     // budgetMs: how long the caller can wait. On a phone call this is short, so an uncached line fails fast and the
     // call falls back to its built-in voice; the service still finishes and caches the line for next time.

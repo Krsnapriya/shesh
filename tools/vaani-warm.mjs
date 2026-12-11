@@ -26,7 +26,7 @@ async function speak(text, lang, speaker) {
   const j = await r.json().catch(() => ({}));
   const ms = Math.round(now() - t0);
   report.lines.push({ lang, chars: text.length, ms, ok: r.ok, cached: !!j.cached, text: text.slice(0, 80) });
-  if (!r.ok) throw new Error(`speak ${r.status}: ${j.error}`);
+  if (!r.ok) { report.failures = (report.failures || 0) + 1; throw new Error(`speak ${r.status}: ${j.error}`); }
   return { ...j, ms };
 }
 // The browser resamples to 8 kHz in WebAudio; here ffmpeg does the same before recognition.
@@ -55,7 +55,7 @@ async function browserCall(pid) {
   const sheshSays = async hindi => {
     // Same path as call.js: fixed read-back phrases where they exist, else Hindi (VAANI has no live translation).
     const g = p.lang === 'hi-IN' ? { text: hindi, lang: 'hi-IN' } : await gateTranslate(hindi, p.lang, async () => { throw new Error('no translation'); }, READBACK_PHRASES);
-    const a = await speak(g.lang === 'hi-IN' ? toSpoken(g.text) : g.text, g.lang); log.push(['shesh', g.text, a.ms]);
+    try { const a = await speak(g.lang === 'hi-IN' ? toSpoken(g.text) : g.text, g.lang); log.push(['shesh', g.text, a.ms]); } catch (e) { log.push(['shesh-FAILED', g.text, e.message]); }
   };
   const callerSays = async text => {
     const a = await speak(text, undefined, p.voice);
@@ -97,7 +97,7 @@ async function phoneCalls() {
   const seen = new Set();
   const services = {
     transcribeAudio: async bytes => ({ transcript: bytes.toString('utf8').replace(/^MOCK:/, ''), language_code: null, language_probability: 1 }),
-    speakText: async (t, lang) => { const k = lang + '|' + t; if (!seen.has(k)) { seen.add(k); await speak(t, lang); } return { audio: '', codec: 'wav' }; },
+    speakText: async (t, lang) => { const k = lang + '|' + t; if (!seen.has(k)) { seen.add(k); try { await speak(t, lang); } catch { /* recorded */ } } return { audio: '', codec: 'wav' }; },
     translateText: async () => { throw new Error('no translation with VAANI'); },
     understand: async () => null, providerInfo: () => ({ name: 'VAANI', provider: 'vaani' }),
   };
@@ -136,7 +136,7 @@ async function fixedLines() {
   const seen = new Set();
   for (const [text, lang] of lines) for (const c of (lang === 'hi-IN' ? speechChunks(toSpoken(text), 1) : speechChunks(text, 1))) {
     if (/अक्षर|అక్షరాలు/.test(c) || seen.has(lang + c)) continue;   // the case-character sentence is always rendered live
-    seen.add(lang + c); await speak(c, lang);
+    seen.add(lang + c); try { await speak(c, lang); } catch { /* recorded in report.lines */ }
   }
 }
 

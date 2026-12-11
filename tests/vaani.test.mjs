@@ -16,9 +16,9 @@ test('VAANI adapter: key header, language passthrough, WAV out, cache flag', asy
     return res(WAV, { headers: { 'x-vaani-cache': 'hit' } });
   };
   const v = createVaani({ asrUrl: 'http://asr', ttsUrl: 'http://tts/', key: 'k1', fetchImpl });
-  const t = await v.transcribe(Buffer.from('x'), 'audio/wav', 'te-IN');
+  const t = await v.transcribe(Buffer.from('x'), 'audio/wav', 'hi-IN');
   assert.equal(t.transcript, 'पैसे नहीं आए'); assert.equal(t.language_code, 'hi-IN');
-  assert.match(seen[0].url, /^http:\/\/asr\/transcribe\?lang=te-IN$/); assert.equal(seen[0].key, 'k1');
+  assert.match(seen[0].url, /^http:\/\/asr\/transcribe\?lang=hi-IN$/); assert.equal(seen[0].key, 'k1');
   await v.transcribe(Buffer.from('x'), 'audio/wav', 'xx-IN'); assert.match(seen[1].url, /lang=auto$/);
   const s = await v.speak('नमस्ते', 'hi-IN');
   assert.equal(s.codec, 'wav'); assert.equal(s.cached, true); assert.deepEqual(Buffer.from(s.audio, 'base64'), WAV);
@@ -71,4 +71,17 @@ test('server with SPEECH_PROVIDER=vaani: speech goes to VAANI; understanding, tr
     assert.ok(calls.length >= 2 && calls.every(c => c.key === 'secret-1'), 'every VAANI request carries the shared key');
     assert.ok(!calls.some(c => /understand|translate|chat/.test(c.path)), 'nothing else is sent to VAANI');
   } finally { app.kill(); fake.close(); }
+});
+
+test('VAANI adapter: wrong-script output is moved to the caller language (short Hindi replies, any Telugu reply)', async () => {
+  const say = t => async () => res(JSON.stringify({ transcript: t, language_code: null }), { headers: { 'content-type': 'application/json' } });
+  const hi = createVaani({ asrUrl: 'http://asr', fetchImpl: say('ಸಿಂಡಿಕೇಟ್ ಬ್ಯಾಂಕ್') });
+  assert.match((await hi.transcribe(Buffer.from('x'), 'audio/wav', 'auto')).transcript, /^सिंडिकेट/);
+  const te = createVaani({ asrUrl: 'http://asr', fetchImpl: say('लक्ष्मीपि') });
+  assert.equal((await te.transcribe(Buffer.from('x'), 'audio/wav', 'te-IN')).transcript, 'లక్ష్మీపి');
+  // A long Hindi-caller reply is left alone: the caller may really have switched language.
+  const long = createVaani({ asrUrl: 'http://asr', fetchImpl: say('ನನ್ನ ಪಿಎಫ್ ಹಣ ಇನ್ನೂ ಬಂದಿಲ್ಲ ಬ್ಯಾಂಕ್') });
+  assert.match((await long.transcribe(Buffer.from('x'), 'audio/wav', 'auto')).transcript, /^ನನ್ನ/);
+  const ok = createVaani({ asrUrl: 'http://asr', fetchImpl: say('हाँ सही है') });
+  assert.equal((await ok.transcribe(Buffer.from('x'), 'audio/wav', 'auto')).transcript, 'हाँ सही है');
 });

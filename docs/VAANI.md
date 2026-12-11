@@ -27,7 +27,23 @@ the VAANI processes refuse any request without it (`X-Vaani-Key`).
 
 ## Measured on this Mac (M-series, 11 Dec 2026)
 
-MEASURED_TABLE
+| What | Result |
+|---|---|
+| Model load at start-up | `.nemo` ~40 s, DhVaani ~5 s (the launcher does both before it says ready) |
+| Recognition, one caller answer (8 kHz) | median **0.7–1.2 s** when the Mac is otherwise idle; 6–8 s while DhVaani was rendering at the same time |
+| DhVaani voice, uncached | **~190 ms per character** (a 100-character line ≈ 13–19 s); short sentences (≤40 chars) median 6.0 s |
+| DhVaani voice, cached | instant (served from disk) |
+| Both simulated calls (Ramesh hi, Lakshmi te), synthetic voice → 8 kHz → SraVaani → rules reader | **both reach a case and both handoff yeses are heard**; a replay gives identical transcripts |
+| Full Ramesh call on `/call.html` in Chrome, warmed, playback off | 44 s, case sent to the console |
+| Warm-up for the demo (both calls, both scripted phone calls, every handoff/callback sentence in hi + te) | ~23 min once; 165 clips, 29 MB in `~/shesh-vaani/cache` |
+
+Findings from the run:
+- **"PF" is still lost**: "पता नहीं PF था या सैलरी" was heard as "पता नहीं था या सैलरी" (the same weakness the shesh-portals
+  evaluation found). The engine still moved on correctly in this script.
+- **Wrong script on short answers**: "सिंडिकेट बैंक" came back in Kannada letters, a Telugu bank name and "లక్ష్మి పి"
+  in Devanagari. The adapter now moves such output to the caller's script; the result has small artefacts
+  ("सिंडिकेट् ब्यांक्").
+- Lines that contain a case number are new every time, so on the web that one sentence is rendered live (10–20 s).
 
 ## What this means for each surface
 
@@ -35,7 +51,7 @@ MEASURED_TABLE
   demo's lines once, and the cache makes repeats instant. Because the caller's cached audio is identical each run,
   recognition is identical too, so a warmed demo replays the same way.
 - **Phone call (Twilio):** Twilio waits 15 s for each answer. With VAANI each sentence is its own clip: cached
-  sentences play in DhVaani's voice; a sentence not cached within `VAANI_CALL_BUDGET_MS` (6 s) is spoken by Twilio's
+  sentences play in DhVaani's voice; a sentence not cached within `VAANI_CALL_BUDGET_MS` (9 s) is spoken by Twilio's
   built-in voice instead, and DhVaani keeps rendering it into the cache for next time. Sentences with a case's last
   characters are always rendered live. Real callers say unscripted things, so expect a mix of voices on real calls.
 - **Vercel (shesh-alpha):** VAANI cannot run there. It could only reach VAANI through a tunnel to this Mac
