@@ -673,8 +673,10 @@ function attach(){
 async function init(){
   attach();render();setMode('idle');requestAnimationFrame(drawOrb);
   try{caps=await (await fetch('/api/capabilities')).json();}catch{caps={sarvamConfigured:false};}
+  if(caps.provider==='vaani')PN={provider:caps.providerName,asr:caps.providerName,tts:caps.providerName,llm:caps.llmLabel,vision:caps.visionLabel};
   if(caps.provider==='gemini')PN={provider:caps.providerName,asr:caps.providerName,tts:caps.providerName,llm:caps.llmLabel||caps.providerName,vision:caps.visionLabel||caps.providerName};
-  if(caps.sarvamConfigured){els.badge.textContent='Sarvam live';els.badge.classList.add('live');els.badge.title=`Saaras v4 · Bulbul · ${caps.llmModel} · Vision ${caps.visionModel}`;}
+  if(caps.sarvamConfigured&&caps.provider==='vaani'){els.badge.textContent='VAANI live';els.badge.classList.add('live');els.badge.title=`${caps.asrModel} · ${caps.ttsModel} · off: ${(caps.off||[]).join(', ')}`;}
+  else if(caps.sarvamConfigured){els.badge.textContent='Sarvam live';els.badge.classList.add('live');els.badge.title=`Saaras v4 · Bulbul · ${caps.llmModel} · Vision ${caps.visionModel}`;}
   else{els.badge.textContent=`${PN.provider} key not set`;els.badge.title=SpeechRecognition?'Using browser speech and the rules reader until SARVAM_API_KEY is set':'Text mode until SARVAM_API_KEY is set';}
   const shared=readShared(location.hash);
   if(shared){helperMode=true;activeCase=shared;renderCase();renderChips();const n=nextStep(shared);

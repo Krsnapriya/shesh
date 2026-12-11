@@ -23,7 +23,7 @@ add('handoff.unclear', 'I could not understand, so I sent nothing. The help desk
 add('handoff.submitted', 'I have sent your case to an officer. The last characters of the case number are: <last 4 characters>. The help desk will tell you when there is an answer. Thank you.', submittedLine(ID, 'hi-IN'), submittedLine(ID, 'te-IN'));
 const H = CALLBACK_LINES['hi-IN'], T = CALLBACK_LINES['te-IN'];
 add('callback.intro', 'Hello, I am Shesh, calling about your PF complaint. This is a demo call. Your voice goes to Twilio and the voice service to be understood, and the recording is deleted once understood. Press 1 to continue, otherwise hang up.', H.intro, T.intro);
-add('callback.open', 'Hello, I am Shesh, calling about your PF complaint <last 4 characters of the case number>. The officer says action has been taken. Has the money reached your account?', H.open(ID), T.open(ID));
+add('callback.open', 'Hello, I am Shesh, calling about your PF complaint. Last characters of the complaint: <4 characters>. The officer says action has been taken. Has the money reached your account?', H.open(ID), T.open(ID));
 add('callback.readback.received', 'You said the money has arrived. Is that right? Say yes or no.', H.readback.received, T.readback.received);
 add('callback.readback.not_received', 'You said the money has not arrived yet. Is that right? Say yes or no.', H.readback.not_received, T.readback.not_received);
 add('callback.again', 'Sorry, I did not understand. Has the money arrived? Say it arrived or it did not, or press 1 if it arrived, 2 if not.', H.again, T.again);

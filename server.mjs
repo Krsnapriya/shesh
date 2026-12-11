@@ -14,10 +14,16 @@ const MOCK = process.env.SARVAM_MOCK === '1';
 const sarvamKey = process.env.SARVAM_API_KEY || process.env.API_KEY || (MOCK ? 'mock' : '');
 // Speech and language provider: Sarvam (default) or Google Gemini (SPEECH_PROVIDER=gemini, or only a Gemini key is set).
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const PROVIDER = !MOCK && (process.env.SPEECH_PROVIDER === 'gemini' || (GEMINI_KEY && !sarvamKey && process.env.SPEECH_PROVIDER !== 'sarvam')) ? 'gemini' : 'sarvam';
+// SPEECH_PROVIDER=vaani: self-hosted VAANI speech (providers/vaani.mjs) at VAANI_URL, or VAANI_ASR_URL + VAANI_TTS_URL.
+const PROVIDER = !MOCK && process.env.SPEECH_PROVIDER === 'vaani' ? 'vaani' : !MOCK && (process.env.SPEECH_PROVIDER === 'gemini' || (GEMINI_KEY && !sarvamKey && process.env.SPEECH_PROVIDER !== 'sarvam')) ? 'gemini' : 'sarvam';
 const gem = PROVIDER === 'gemini' && GEMINI_KEY ? (await import('./providers/gemini.mjs')).createGemini({ key: GEMINI_KEY, model: process.env.GEMINI_MODEL || undefined, ttsModel: process.env.GEMINI_TTS_MODEL || undefined, voice: process.env.GEMINI_VOICE || undefined, revision: process.env.GEMINI_API_REVISION ?? undefined }) : null;
-const key = PROVIDER === 'gemini' ? GEMINI_KEY : sarvamKey;   // "a provider is configured"
-const PROVIDER_INFO = PROVIDER === 'gemini'
+const vaani = PROVIDER === 'vaani' ? (await import('./providers/vaani.mjs')).createVaani({ asrUrl: process.env.VAANI_ASR_URL || process.env.VAANI_URL || '', ttsUrl: process.env.VAANI_TTS_URL || process.env.VAANI_URL || '', key: process.env.VAANI_KEY || '', ttsTimeoutMs: Number(process.env.VAANI_TTS_TIMEOUT_MS || 45000) }) : null;
+const key = PROVIDER === 'vaani' ? 'vaani' : PROVIDER === 'gemini' ? GEMINI_KEY : sarvamKey;   // "a provider is configured"
+const PROVIDER_INFO = PROVIDER === 'vaani'
+  ? { provider: 'vaani', providerName: 'VAANI (self-hosted)', asrModel: vaani.models.asr, ttsModel: vaani.models.tts, llmModel: null, visionModel: null, llmLabel: 'rules reader (no language model)', visionLabel: 'not available', trainsOnData: false,
+      voice: 'DhVaani bundled synthetic reference voice (not a real person)', license: 'DhVaani: CC-BY-NC-4.0 (non-commercial)',
+      off: ['understanding model (rules reader used)', 'live translation (checked fixed phrases, else Hindi)', 'document reading'] }
+  : PROVIDER === 'gemini'
   ? { provider: 'gemini', providerName: 'Google Gemini', asrModel: gem?.models.asr, ttsModel: gem?.models.tts, llmModel: gem?.models.llm, visionModel: gem?.models.vision, llmLabel: 'Gemini', visionLabel: 'Gemini', trainsOnData: process.env.GEMINI_PAID !== '1' }
   : { provider: 'sarvam', providerName: 'Sarvam', asrModel: 'saaras:v4', ttsModel: 'bulbul:v4-flash', llmModel: null, visionModel: null, llmLabel: 'Sarvam-105B', visionLabel: 'Sarvam Vision', trainsOnData: false };
 const mockSarvam = MOCK ? (await import('./sarvam-mock.mjs')).mockSarvam : null;
@@ -142,6 +148,7 @@ phase=amount "bas saat hazaar" → kind amount, amount 7000.
 phase=review "isko angrezi mein kar do" → kind english. "chhota karo" → kind short.
 Return only JSON matching the schema.`;
 async function understand(body){
+  if(vaani)throw Object.assign(new Error('No understanding model with VAANI: the rules reader is used.'),{status:501});
   const utter=String(body.utterance||'').slice(0,800);
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
   const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
@@ -162,6 +169,7 @@ async function understand(body){
 }
 
 async function visionJSON(prompt,dataUrl,maxTokens,timeoutMs,what){
+  if(vaani)throw Object.assign(new Error('Document reading is not available with VAANI. Type the amount instead.'),{status:501});
   if(gem)return gem.readImage(prompt,dataUrl,timeoutMs);
   const payload={model:VISION_MODEL,temperature:0,max_tokens:maxTokens,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
   const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},timeoutMs);
@@ -197,6 +205,7 @@ async function readStatement(dataUrl){
 
 // ---------- Sarvam services, shared by the web API and every other channel (WhatsApp, phone) ----------
 export async function transcribeAudio(audio,contentType,lang){
+  if(vaani)return {...await vaani.transcribe(audio,contentType,lang),provider:'VAANI SraVaani fine-tune'};
   if(gem)return {...await gem.transcribe(audio,contentType,lang,LANGS),provider:`Gemini ${gem.models.asr}`};
   const format=contentType.includes('ogg')?'ogg':contentType.includes('mp4')?'mp4':contentType.includes('wav')?'wav':contentType.includes('mpeg')?'mp3':'webm';
   const form=new FormData();form.append('file',new Blob([audio],{type:contentType.split(';')[0]}),`shesh-clip.${format}`);form.append('model','saaras:v4');
@@ -207,7 +216,9 @@ export async function transcribeAudio(audio,contentType,lang){
 }
 const sharedStore=async()=>process.env.UPSTASH_REDIS_REST_URL?await import('./channels/store.mjs'):null;
 export const ttsStats={hits:0,misses:0,hitChars:0};
-export async function speakText(text,reqLang,speaker){
+export async function speakText(text,reqLang,speaker,opts){
+  if(vaani){const lang=EXTRA_VOICES[speaker]||(LANGS.includes(reqLang)?reqLang:'hi-IN');const ck=`vaani|${lang}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
+    ttsStats.misses++;const o={...await vaani.speak(text,lang,opts),provider:'VAANI DhVaani'};ttsCache.set(ck,o);return o;}
   if(gem){const ck=`gemini|${gem.models.tts}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
     const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;if(shared){const o=JSON.parse(shared);ttsCache.set(ck,o);ttsStats.hits++;return o;}
     ttsStats.misses++;const o={...await gem.speak(text),provider:`Gemini ${gem.models.tts}`};ttsCache.set(ck,o);if(st)st.cacheSet(ck,JSON.stringify(o));return o;}
@@ -228,6 +239,7 @@ export async function translateText(text,target,reqSource,reqMode){
   const body={source:reqSource,mode:reqMode};
   const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return hit;
   const source=LANGS.includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
+  if(vaani)throw Object.assign(new Error('Live translation is not available with VAANI: checked fixed phrases, else Hindi.'),{status:501});
   if(gem){const o={text:await gem.translate(text,source,target),provider:'Gemini'};translateCache.set(ck,o);return o;}
   const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
   const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
@@ -244,8 +256,10 @@ function readRaw(req,max){ if(req.readable&&!req.readableEnded&&!req.complete)re
 let wa=null; const channel=async()=>wa||(wa=await import('./channels/whatsapp.mjs'));
 let kc=null; const callChannel=async()=>kc||(kc=await import('./channels/call.mjs'));
 const conversation=()=>import('./public/conversation.js');
-export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(...a)=>speakText(...a), translateText:(...a)=>translateText(...a),
-  providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
+// Phone calls can wait only a few seconds per line: with VAANI an uncached line fails fast and the call uses its fallback voice.
+const CALL_TTS=PROVIDER==='vaani'?{budgetMs:Number(process.env.VAANI_CALL_BUDGET_MS||6000)}:undefined;
+export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(t,l,s)=>speakText(t,l,s,CALL_TTS), translateText:(...a)=>translateText(...a),
+  providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key&&!vaani?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 
 export async function handler(req,res){
   const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();

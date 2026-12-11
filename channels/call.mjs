@@ -120,7 +120,10 @@ const hangup = (verbs = []) => xml([...verbs, '<Hangup/>']);
 // If the voice provider is down, Twilio's own Hindi voice reads the Hindi text instead, so the call never goes silent.
 async function voice(text, lang, services, hindiFallback) {
   try {
-    const chunks = lang === 'hi-IN' ? speechChunks(toSpoken(text), 450) : speechChunks(text, 450);
+    // VAANI voices slowly, so each sentence is its own clip: fixed sentences come from its cache, and only a short
+    // dynamic one (a case's last characters) is rendered live.
+    const max = services.providerInfo?.().provider === 'vaani' ? 1 : 450;
+    const chunks = lang === 'hi-IN' ? speechChunks(toSpoken(text), max) : speechChunks(text, max);
     // All chunks at once: Twilio waits at most 15 s for the webhook's answer.
     const out = await Promise.all(chunks.map(async c => {
       await services.speakText(c, lang);

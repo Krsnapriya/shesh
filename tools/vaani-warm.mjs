@@ -1,0 +1,151 @@
+// Warm the VAANI voice cache for the demo, and measure the demo end to end with the real models.
+//
+//   SHESH=http://localhost:3000 node tools/vaani-warm.mjs [--browser] [--phone] [--fixed]
+//
+// Needs a Shesh server started with SPEECH_PROVIDER=vaani and both VAANI processes running (see docs/VAANI.md).
+//   --browser  runs the simulated call of each fictional caller exactly as call.html does: the caller's line is voiced
+//              by DhVaani, squeezed to 8 kHz phone audio (ffmpeg), recognised by the SraVaani fine-tune, and the
+//              engine answers what was heard. Every voiced line lands in the VAANI disk cache, so the next run of
+//              the same demo replays from cache (same audio in → same transcript out).
+//   --phone    renders, sentence by sentence, what the phone channel says for the scripted calls (fake Twilio)
+//   --fixed    renders every fixed handoff and callback sentence in Hindi and Telugu
+// Writes a timing report to stdout (JSON). Audio is never written to the repo.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const SHESH = (process.env.SHESH || 'http://localhost:3000').replace(/\/$/, '');
+const args = new Set(process.argv.slice(2)); const all = !['--browser', '--phone', '--fixed'].some(a => args.has(a));
+const report = { started: new Date().toISOString(), lines: [], calls: [] };
+const now = () => performance.now();
+
+async function speak(text, lang, speaker) {
+  const t0 = now();
+  const r = await fetch(`${SHESH}/api/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, speaker }), signal: AbortSignal.timeout(180000) });
+  const j = await r.json().catch(() => ({}));
+  const ms = Math.round(now() - t0);
+  report.lines.push({ lang, chars: text.length, ms, ok: r.ok, cached: !!j.cached, text: text.slice(0, 80) });
+  if (!r.ok) throw new Error(`speak ${r.status}: ${j.error}`);
+  return { ...j, ms };
+}
+// The browser resamples to 8 kHz in WebAudio; here ffmpeg does the same before recognition.
+function toPhoneWav(b64) {
+  const d = mkdtempSync(join(tmpdir(), 'shesh-warm-'));
+  try {
+    writeFileSync(join(d, 'in.wav'), Buffer.from(b64, 'base64'));
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', join(d, 'in.wav'), '-ac', '1', '-ar', '8000', '-c:a', 'pcm_s16le', join(d, 'out.wav')]);
+    return readFileSync(join(d, 'out.wav'));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+}
+async function hear(wav, lang) {
+  const t0 = now();
+  const r = await fetch(`${SHESH}/api/transcribe?lang=${lang === 'hi-IN' ? 'auto' : lang}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(60000) });
+  const j = await r.json(); if (!r.ok) throw new Error(`transcribe ${r.status}: ${j.error}`);
+  return { ...j, ms: Math.round(now() - t0) };
+}
+
+async function browserCall(pid) {
+  const { PERSONAS, personaAnswer, callDone } = await import('../public/personas.js');
+  const { newConversation, startDocument, turn } = await import('../public/conversation.js');
+  const { gateTranslate, toSpoken } = await import('../public/speech-text.js');
+  const { READBACK_PHRASES } = await import('../public/readback-i18n.js');
+  const { startHandoff, handoffStep } = await import('../public/resolution.js');
+  const p = PERSONAS[pid]; const log = []; const call = { persona: pid, turns: [], reachedCase: false };
+  const sheshSays = async hindi => {
+    // Same path as call.js: fixed read-back phrases where they exist, else Hindi (VAANI has no live translation).
+    const g = p.lang === 'hi-IN' ? { text: hindi, lang: 'hi-IN' } : await gateTranslate(hindi, p.lang, async () => { throw new Error('no translation'); }, READBACK_PHRASES);
+    const a = await speak(g.lang === 'hi-IN' ? toSpoken(g.text) : g.text, g.lang); log.push(['shesh', g.text, a.ms]);
+  };
+  const callerSays = async text => {
+    const a = await speak(text, undefined, p.voice);
+    const heard = await hear(toPhoneWav(a.audio), p.lang);
+    log.push(['caller', text, a.ms, heard.transcript, heard.ms]); return heard;
+  };
+  let conv = newConversation({ lang: p.lang });
+  let o = startDocument(conv, { ...p.record, source: 'record' }); conv = o.conv;
+  await sheshSays(o.replies.filter(Boolean).join(' '));
+  let n = 0, prev = '';
+  const sig = c => JSON.stringify([c.session.phase, c.diag?.step, !!c.pendingScope, !!c.pendingEvidence, !!c.pendingConflict, !!c.pendingCaseAction, c.session.lastReply]);
+  while (!callDone(conv) && n++ < 20) {
+    const said = personaAnswer(p, conv); if (said == null) break;
+    const s = sig(conv); let heard;
+    if (s === prev) { heard = { transcript: said, asText: true }; log.push(['caller(text)', said]); } else heard = await callerSays(said);
+    prev = s;
+    o = await turn(conv, heard.transcript || '', { understand: null, lang: heard.language_code || null, prob: 1 }); conv = o.conv;
+    call.turns.push({ said, heard: heard.transcript, asText: !!heard.asText, phase: conv.session.phase });
+    await sheshSays(o.replies.filter(Boolean).join(' '));
+  }
+  if (conv.activeCase) {
+    call.reachedCase = true;
+    let { h, say } = startHandoff({ record: p.record, summary: conv.activeCase.summary, lang: p.lang });
+    await speak(h.lang === 'hi-IN' ? toSpoken(say) : say, h.lang);
+    for (const ans of ({ 'hi-IN': ['हाँ, सही है', 'हाँ, भेज दो'], 'te-IN': ['అవును, సరిగ్గా ఉంది', 'అవును, పంపండి'] })[h.lang]) {
+      const heard = await callerSays(ans); const r = handoffStep(h, heard.transcript || ''); h = r.h;
+      call.turns.push({ said: ans, heard: heard.transcript, phase: 'handoff:' + h.phase });
+      if (r.say) await speak(h.lang === 'hi-IN' ? toSpoken(r.say) : r.say, h.lang);
+      if (r.done) { call.handoffSubmitted = r.submitted; break; }
+    }
+  }
+  call.log = log; report.calls.push(call);
+}
+
+async function phoneCalls() {
+  process.env.CALL_MOCK = '1';
+  const K = await import('../channels/call.mjs');
+  const C = await import('../channels/cases.mjs');
+  const seen = new Set();
+  const services = {
+    transcribeAudio: async bytes => ({ transcript: bytes.toString('utf8').replace(/^MOCK:/, ''), language_code: null, language_probability: 1 }),
+    speakText: async (t, lang) => { const k = lang + '|' + t; if (!seen.has(k)) { seen.add(k); await speak(t, lang); } return { audio: '', codec: 'wav' }; },
+    translateText: async () => { throw new Error('no translation with VAANI'); },
+    understand: async () => null, providerInfo: () => ({ name: 'VAANI', provider: 'vaani' }),
+  };
+  let rec = 0; const answer = (id, said) => K.onTurn(id, { RecordingUrl: 'mock://' + encodeURIComponent(said), RecordingSid: 'RE' + rec++ }, services);
+  const scripts = {
+    ramesh: ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव', 'हाँ', 'हाँ'],
+    lakshmi: ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు', 'అవును', 'అవును'],
+  };
+  for (const [pid, script] of Object.entries(scripts)) {
+    const { body } = await K.startCall({ persona: pid, to: '9876543210', pin: 'demo' }, services);
+    await K.onVoice(body.id, services); await K.onConsent(body.id, { Digits: '1' }, services);
+    for (const s of script) await answer(body.id, s);
+    const l = (await K.callLog(body.id, 'demo')).body; report.calls.push({ phone: pid, authorityCase: l.outputs?.authorityCase || null, turns: l.log.length });
+    // Callback on that case: one received (Hindi) / not received (Telugu), plus the unclear path.
+    const caseId = l.outputs?.authorityCase; if (!caseId) continue;
+    await C.officerAction(caseId, 'demo', { type: 'accepted' }); await C.officerAction(caseId, 'demo', { type: 'resolution_returned', data: { kind: 'payment_reprocessed' } });
+    const cb = await K.startCallbackCall({ caseId, to: '9876543210', pin: 'demo' }, services);
+    await K.onVoice(cb.body.id, services); await K.onConsent(cb.body.id, { Digits: '1' }, services);
+    await K.onNoInput(cb.body.id, services);   // unclear once: the keypad line
+    await answer(cb.body.id, pid === 'ramesh' ? 'हाँ, आज आ गए' : 'ఇంకా రాలేదు'); await answer(cb.body.id, pid === 'ramesh' ? 'हाँ' : 'అవును');
+  }
+}
+
+async function fixedLines() {
+  const { CALLBACK_LINES, startHandoff, handoffStep } = await import('../public/resolution.js');
+  const { toSpoken, speechChunks } = await import('../public/speech-text.js');
+  const lines = [];
+  for (const lang of ['hi-IN', 'te-IN']) {
+    for (const status of ['Settled', 'Settled But Returned', 'Rejected']) {
+      const s0 = startHandoff({ record: { status }, lang }); lines.push([s0.say, lang]);
+      for (const path of [['?'], ['no'], ['yes'], ['yes', '?'], ['yes', 'no'], ['?', '?']]) { let h = s0.h, r; for (const x of path) { r = handoffStep(h, x); h = r.h; } if (r.say) lines.push([r.say, lang]); }
+    }
+    const L = CALLBACK_LINES[lang];
+    lines.push([L.intro, lang], [L.open('SH-000000-000000'), lang], [L.readback.received, lang], [L.readback.not_received, lang], [L.again, lang], [L.closed, lang], [L.reopened, lang], [L.human, lang]);
+  }
+  const seen = new Set();
+  for (const [text, lang] of lines) for (const c of (lang === 'hi-IN' ? speechChunks(toSpoken(text), 1) : speechChunks(text, 1))) {
+    if (/अक्षर|అక్షరాలు/.test(c) || seen.has(lang + c)) continue;   // the case-character sentence is always rendered live
+    seen.add(lang + c); await speak(c, lang);
+  }
+}
+
+const caps = await (await fetch(`${SHESH}/api/capabilities`)).json();
+if (caps.provider !== 'vaani') { console.error(`The server at ${SHESH} is not running SPEECH_PROVIDER=vaani (provider: ${caps.provider}).`); process.exit(2); }
+if (all || args.has('--fixed')) await fixedLines();
+if (all || args.has('--phone')) await phoneCalls();
+if (all || args.has('--browser')) { await browserCall('ramesh'); await browserCall('lakshmi'); }
+const L = report.lines; const fresh = L.filter(l => !l.cached && l.ok);
+report.summary = { lines: L.length, failed: L.filter(l => !l.ok).length, fromCache: L.filter(l => l.cached).length, rendered: fresh.length,
+  renderSecondsTotal: Math.round(fresh.reduce((s, l) => s + l.ms, 0) / 1000), msPerCharMedian: fresh.length ? fresh.map(l => l.ms / l.chars).sort((a, b) => a - b)[fresh.length >> 1].toFixed(0) : null };
+console.log(JSON.stringify(report, null, 1));
