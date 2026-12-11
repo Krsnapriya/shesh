@@ -3,7 +3,7 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as ledger from './ledger.mjs';
 import { PERSONAS } from '../public/personas.js';
-import { foldCase, predicates, headline, missing, startHandoff, handoffStep, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS } from '../public/resolution.js';
+import { foldCase, predicates, headline, missing, startHandoff, handoffStep, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, submittedLine } from '../public/resolution.js';
 
 const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
 const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'evidence', 'note'];
@@ -47,7 +47,9 @@ export async function createFromHandoff({ issue, lang, record, summary, origin, 
 }
 
 /* Simulated intake: the browser sends only the caller's replies; the server replays the handoff itself and decides. */
+// Demo servers only (no Twilio account): on a real deployment cases come from real calls, not from a web form.
 export async function simulatedIntake({ persona: pid, replies, summary }) {
+  if (!MOCK) return { status: 403, body: { error: 'Simulated intake is only available on a demo server.' } };
   const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
   let { h, say } = startHandoff({ record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
   for (const said of (replies || []).slice(0, 6)) {
@@ -56,6 +58,7 @@ export async function simulatedIntake({ persona: pid, replies, summary }) {
     if (r.done) {
       if (!r.submitted) return { status: 200, body: { submitted: false, transcript } };
       const made = await createFromHandoff({ issue: h.issue, lang: p.lang, record: p.record, summary, origin: 'fictional persona record (simulated call)', persona: pid });
+      transcript.push({ who: 'shesh', text: submittedLine(made.id, h.lang) });
       return { status: 200, body: { submitted: true, caseId: made.id, transcript } };
     }
   }

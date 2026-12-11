@@ -61,7 +61,7 @@ test('unclear callback hands over to a person and records nothing that closes th
   assert.equal((await C.simulatedCallback('SH-000000-000000', 'demo', { replies: ['हाँ'] })).status, 404);
 });
 
-test('HTTP: case routes need the officer PIN, refuse GET writes, and the console says it is a demo', async () => {
+test('HTTP: console reads need the officer PIN, writes need POST, simulated intake works on a demo server', async () => {
   const port = 3700 + Math.floor(Math.random() * 200);
   const { spawn } = await import('node:child_process');
   const app = spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(port), CALL_MOCK: '1' }, stdio: 'ignore' });
@@ -85,4 +85,18 @@ test('simulated intake stores only amount, date and flag fields of a client summ
   assert.deepEqual(Object.keys(s).sort(), ['amountReceived', 'claimAmount', 'disposedDate', 'nonreceipt', 'origin', 'paymentObserved', 'settledDate']);
   assert.equal(s.claimAmount, 48500); assert.equal(s.origin, null);
   assert.doesNotMatch(JSON.stringify(v.events), /Real Person|100200300400/);
+});
+
+test('simulated intake is refused on a server with Twilio configured', async () => {
+  const { spawn } = await import('node:child_process');
+  const port = 3900 + Math.floor(Math.random() * 90);
+  const env = { ...process.env, PORT: String(port), TWILIO_ACCOUNT_SID: 'AC_test', TWILIO_AUTH_TOKEN: 'x' }; delete env.CALL_MOCK; delete env.MOCK;
+  const app = spawn(process.execPath, ['server.mjs'], { env, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/healthz`); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+    const r = await fetch(`http://127.0.0.1:${port}/api/cases/intake-simulated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ persona: 'ramesh', replies: ['हाँ', 'हाँ'] }) });
+    assert.equal(r.status, 403);
+    const info = await (await fetch(`http://127.0.0.1:${port}/api/cases/info`)).json();
+    assert.equal(info.open, false, 'no OFFICER_PIN on a Twilio server: console closed');
+  } finally { app.kill(); }
 });

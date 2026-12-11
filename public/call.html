@@ -29,7 +29,9 @@
     <h2 id="simTitle">1 · Simulated call <small>no phone needed</small></h2>
     <p class="note">Each caller line is spoken by a <b>synthetic voice</b>, squeezed to <b>8 kHz phone audio</b>, and only then sent to speech recognition, so Shesh hears roughly what it would hear on a real phone line. Without a voice provider the lines go in as text, and the page says so.</p>
     <div class="row"><button type="button" id="simStart" class="primary-btn">▶ Start simulated call</button><button type="button" id="simStop" class="ghost-btn" disabled>Stop</button>
-      <label class="chk"><input type="checkbox" id="simAudio" checked/> play the audio</label></div>
+      <label class="chk"><input type="checkbox" id="simAudio" checked/> play the audio</label>
+      <label class="chk"><input type="checkbox" id="simIncoming"/> the worker calls Shesh (incoming)</label></div>
+    <p class="note">At the end Shesh reads the problem back and asks, separately, whether to send it to an officer. Two yeses open a case in the <a href="./authority.html">demo officer console</a>.</p>
   </section>
 
   <section class="call-panel" aria-labelledby="realTitle">

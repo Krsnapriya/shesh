@@ -8,6 +8,7 @@ import { caseSheet, sheetText } from './helpsheet.js';
 import { gateTranslate, toSpoken } from './speech-text.js';
 import { READBACK_PHRASES } from './readback-i18n.js';
 import { rupees, spokenDate } from './fixture.js';
+import { startHandoff, handoffStep } from './resolution.js';
 
 const $ = s => document.querySelector(s);
 let persona = PERSONAS.ramesh; let caps = { configured: false }; let stopFlag = false; let running = false;
@@ -93,7 +94,7 @@ async function callerSays(text, asText = false) {
 async function simulate() {
   running = true; stopFlag = false; $('#simStart').disabled = true; $('#simStop').disabled = false; $('#transcript').innerHTML = ''; $('#outPanel').classList.add('hidden');
   try {
-    line('sys', `Simulated call to ${persona.label}. The caller pressed 1 to continue.`);
+    line('sys', $('#simIncoming')?.checked ? `${persona.label} called the Shesh number (simulated incoming call) and pressed 1 to continue.` : `Simulated call to ${persona.label}. The caller pressed 1 to continue.`);
     const understand = caps.configured ? b => api('/api/understand', b).catch(() => null) : null;
     let conv = newConversation({ lang: persona.lang });
     let o = startDocument(conv, { ...persona.record, source: 'record' }); conv = o.conv;
@@ -108,13 +109,42 @@ async function simulate() {
       o = await turn(conv, heard.transcript || '', { understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 }); conv = o.conv;
       await sheshSays(o.replies.filter(Boolean).join(' '));
     }
-    if (conv.activeCase) {
-      await sheshSays('आपका केस और मददगार के लिए पर्चा हेल्प डेस्क की स्क्रीन पर भेज दिया है। धन्यवाद, नमस्ते।');
+    if (conv.activeCase && !stopFlag) {
       showOutputs({ steps: buildLadder(conv.activeCase).map(r => r.title), draft: conv.session.draft || '', sheet: sheetText(caseSheet(conv.activeCase)) });
-      line('sys', `Call ended after ${n} answers. Case ${conv.activeCase.id} is open.`);
+      await handoff(conv.activeCase.summary);
+      line('sys', `Call ended after ${n} answers.`);
     } else line('sys', stopFlag ? 'Call stopped.' : 'Call ended without a case.');
   } catch (e) { line('sys', 'Error: ' + e.message); }
   running = false; $('#simStart').disabled = false; $('#simStop').disabled = true;
+}
+
+// End of call: read the problem back, then ask consent to send it to an officer. The lines are fixed text in the
+// caller's language (never machine-translated). The server replays the caller's replies itself before opening a case.
+const HANDOFF_YES = { 'hi-IN': ['हाँ, सही है', 'हाँ, भेज दो'], 'te-IN': ['అవును, సరిగ్గా ఉంది', 'అవును, పంపండి'] };
+async function sayFixed(text, lang) {
+  line('shesh', text, 'fixed line, not machine-translated');
+  if (caps.configured) { try { const a = await api('/api/speak', { text: lang === 'hi-IN' ? toSpoken(text) : text, lang }); await playB64(a.audio); } catch (e) { if (e.providerDown) caps.configured = false; } }
+}
+async function handoff(summary) {
+  let { h, say } = startHandoff({ record: persona.record, summary, lang: persona.lang });
+  await sayFixed(say, h.lang);
+  const replies = [];
+  for (const said of HANDOFF_YES[h.lang] || HANDOFF_YES['hi-IN']) {
+    if (stopFlag) return;
+    const heard = await callerSays(said); const text = heard.transcript || ''; replies.push(text);
+    const r = handoffStep(h, text); h = r.h;
+    if (r.say) await sayFixed(r.say, h.lang);
+    if (r.done) break;
+  }
+  try {
+    const j = await api('/api/cases/intake-simulated', { persona: persona.id, replies, summary });
+    if (j.submitted) {
+      const last = j.transcript.at(-1); if (last?.who === 'shesh' && last.text) await sayFixed(last.text, h.lang);
+      const el = document.createElement('li'); el.className = 'sys';
+      el.append(`Case ${j.caseId} sent to the `, Object.assign(document.createElement('a'), { href: './authority.html', textContent: 'demo officer console' }), ' (PIN: demo).');
+      $('#transcript').append(el);
+    } else line('sys', 'Nothing was sent to an officer.');
+  } catch (e) { line('sys', 'Could not open the case: ' + e.message); }
 }
 
 // ---------- real call ----------

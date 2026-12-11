@@ -20,7 +20,8 @@ Hindi and Telugu, spoken as written and never machine-translated. The Hindi line
 provider is down. The case number is read out as its last four characters; amounts are never spoken.
 
 The simulated intake (`/api/cases/intake-simulated`) sends only the caller's replies. The server replays the handoff
-itself, so a client cannot post "confirmed: true".
+itself, so a client cannot post "confirmed: true". It needs no PIN (it stands in for a phone call) and exists only on a
+demo server: with a Twilio account configured it returns 403.
 
 ## 2. The six checks (ResolutionLock)
 
@@ -54,11 +55,12 @@ writing officer evidence) gets 422. Who may write what:
 
 Storage: the same store as calls (`channels/store.mjs`, AES-GCM), in memory or Upstash. Cases expire after
 `CASE_RETENTION_DAYS` (default 90). A case holds the issue, language, the fictional record and its origin label. It
-never holds a phone number, name, UAN, Aadhaar or bank details.
+never holds a phone number, name, UAN, Aadhaar or bank details written by Shesh; officer notes are free text
+(up to 500 characters) and the console asks for no real names or numbers.
 
 ## 4. Officer console (`/authority.html`)
 
-- PIN on every read and write. In demo mode (no Twilio account) the PIN is `demo` and the banner says so. On a server
+- PIN on every console read and officer write (the simulated intake above is the one exception, demo servers only). In demo mode (no Twilio account) the PIN is `demo` and the banner says so. On a server
   with Twilio, the console is closed unless `OFFICER_PIN` (8+ characters) is set.
 - Shows the six checks with the reason each is not yet true, facts grouped by source (record, citizen, officer,
   callback), the raw ledger, and whether its hash chain verifies.
