@@ -32,7 +32,7 @@ if (existsSync(manifestPath)) {
 const files = [];
 const walk = (d) => { for (const n of readdirSync(d)) { const p = join(d, n); statSync(p).isDirectory() ? walk(p) : files.push(relative(out, p)); } };
 walk(out);
-const engine = new Set(['conversation.js', 'meaninglock.js', 'reconcile.js', 'casefile.js', 'diagnose.js', 'speech-text.js', 'readback-i18n.js', 'fixture.js', 'scope.js', 'helpsheet.js', 'redact.js', 'personas.js', 'call.js', 'call.css', 'call.html', 'breaker-core.js', 'classic.html', 'breaker.html', 'recorder.html']);
+const engine = new Set(['conversation.js', 'meaninglock.js', 'reconcile.js', 'casefile.js', 'diagnose.js', 'speech-text.js', 'readback-i18n.js', 'fixture.js', 'scope.js', 'helpsheet.js', 'redact.js', 'personas.js', 'call.js', 'call.html', 'authority.html', 'authority.js', 'paper.css', 'paper-fonts.css', 'breaker-core.js', 'classic.html', 'breaker.html', 'recorder.html']);
 for (const f of files) if (engine.has(f)) throw new Error(`web build would overwrite ${f}`);
 cpSync(out, pub, { recursive: true });
 
@@ -78,3 +78,6 @@ writeFileSync(vercelPath, JSON.stringify(v, null, 2) + '\n');
 // 4. Record what was copied, for the next clean-up.
 writeFileSync(manifestPath, JSON.stringify({ files: [...new Set(files.map((f) => f.split('/')[0]))].sort(), scripts: scriptHashes.size, styleAttrs: styleAttrHashes.size }, null, 1) + '\n');
 console.log(`web UI copied to public/ (${files.length} files); CSP: ${scriptHashes.size} script hashes, ${styleAttrHashes.size} style-attribute hashes, sonner stylesheet hash`);
+
+// 5. The phone-call page and officer console use the app's fonts; the font file names change with every build.
+await import('./paper-fonts.mjs');

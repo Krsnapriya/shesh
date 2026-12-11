@@ -2,21 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
-<meta name="theme-color" content="#05050b"/>
+<meta name="theme-color" content="#f2ecdf"/>
 <title>shesh. · authority console (demo)</title>
-<link rel="stylesheet" href="./styles.css"/>
-<link rel="stylesheet" href="./call.css"/>
-<link rel="stylesheet" href="./authority.css"/>
+<link rel="stylesheet" href="./paper-fonts.css"/>
+<link rel="stylesheet" href="./paper.css"/>
 </head>
 <body>
-<div class="grid-bg" aria-hidden="true"></div>
+<div class="ticker" aria-hidden="true"><div class="ticker-track"><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span></div></div>
 <header class="bar">
-  <div class="logo">shesh<span>.</span><small>authority console · demo</small></div>
-  <div class="bar-mid"><span class="pill warn" id="notice">Demo officer console · Not connected to EPFO</span></div>
-  <div class="bar-right"><a class="pill" href="./call.html">phone call</a> <a class="pill" href="./">← app</a></div>
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Officer console · demo</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill warn" id="notice">Demo console · Not connected to EPFO</span> <a class="pill" href="./call.html">Phone call</a> <a class="pill" href="./">← App</a></div>
 </header>
 <main class="call-main">
   <section class="call-intro">
+    <span class="kicker">Officer · Case ledger</span>
     <h1>One case, tracked until the citizen confirms the outcome.</h1>
     <p>A case is opened only after the caller confirms Shesh's read-back of the problem and agrees to send it. The officer
       acts here; Shesh calls back. The case is <b>resolved and verified</b> only when all six checks are true. An authority
@@ -25,12 +25,12 @@
   </section>
 
   <section class="call-panel">
-    <h2>Officer sign-in <small>PIN</small></h2>
+    <h2><span class="num" aria-hidden="true">01</span>Officer sign-in <small>PIN</small></h2>
     <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo: demo)" aria-label="Officer PIN"/> <button class="btn" type="submit">Open cases</button></form>
   </section>
 
   <section class="call-panel" id="newCase">
-    <h2>Simulate the end of a call <small>handoff only · fictional caller</small></h2>
+    <h2><span class="num" aria-hidden="true">02</span>Simulate the end of a call <small>handoff only · fictional caller</small></h2>
     <p class="note">Skips the conversation and runs only its last two questions: Shesh reads the problem back and asks consent. For the whole call, use the <a href="./call.html">phone call page</a>. The server replays the caller's
       replies itself before opening a case. The caller's record is a fictional fixture, never government data.</p>
     <div class="row">
@@ -42,7 +42,7 @@
   </section>
 
   <section class="call-panel">
-    <h2>Cases <small id="counts"></small></h2>
+    <h2><span class="num" aria-hidden="true">03</span>Cases <small id="counts"></small></h2>
     <table class="cases" aria-label="Cases"><thead><tr><th>Case</th><th>Issue</th><th>Status</th><th>Lang</th><th>Ledger</th></tr></thead><tbody id="caseRows"><tr><td colspan="5" class="note">Sign in to see cases.</td></tr></tbody></table>
   </section>
 
