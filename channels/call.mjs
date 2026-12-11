@@ -281,7 +281,7 @@ export async function onVoice(id, services) {
   st.status = 'answered';
   let v;
   if (st.kind === 'callback') v = await sayFixed(st, (CALLBACK_LINES[st.lang] || CALLBACK_LINES['hi-IN']).intro, st.lang, services, CALLBACK_LINES['hi-IN'].intro);
-  else v = await say(st, INTRO.replace('{P}', services.providerInfo?.().name || 'Sarvam'), services); await store.saveAny('call', id, st, CALL_TTL);
+  else v = await say(st, INTRO.replace('{P}', services.providerInfo?.().name || 'VAANI'), services); await store.saveAny('call', id, st, CALL_TTL);
   return xml([`<Gather numDigits="1" timeout="8" method="POST" action="${esc(`${ORIGIN}/api/call/consent?id=${id}`)}">${v}</Gather>`,
     `<Say language="hi-IN" voice="Polly.Aditi">कोई बटन नहीं दबाया गया। धन्यवाद।</Say>`, '<Hangup/>']);
 }

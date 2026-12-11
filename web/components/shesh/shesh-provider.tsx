@@ -36,7 +36,7 @@ type ImageSource = 'sample' | { image: string }
 interface SheshContextValue {
   state: SheshState
   caps: Capabilities | undefined
-  sarvamLive: boolean
+  serverVoice: boolean
   levelRef: React.MutableRefObject<number>
   consentOpen: boolean
   helpdeskOpen: boolean
@@ -91,7 +91,7 @@ export function downloadText(filename: string, text: string, type = 'text/plain'
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const sampleNote = () => `Sample values (${names.vision} is offline) · confirm by voice`
+const sampleNote = () => `Sample values (no document reader on this server) · confirm by voice`
 
 export function SheshProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState)
@@ -119,17 +119,22 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
 
   const { data: caps } = useSWR('capabilities', api.getCapabilities, { revalidateOnFocus: false })
   setProviderNames(caps)
-  const sarvamLive = Boolean(caps?.sarvamConfigured) && !state.speechDowngraded
-  const sarvamRef = useRef(sarvamLive)
-  sarvamRef.current = sarvamLive
+  const serverVoice = Boolean(caps?.speechConfigured) && !state.speechDowngraded
+  const voiceRef = useRef(serverVoice)
+  voiceRef.current = serverVoice
+  // What this server can do besides speech: read documents (on-device OCR or a model), and a second reader (a language model).
+  const docsRef = useRef(false)
+  docsRef.current = Boolean(caps?.documentsConfigured)
+  const llmRef = useRef(false)
+  llmRef.current = Boolean(caps?.llmModel) && !state.speechDowngraded
 
   const downgrade = useCallback((why?: string) => {
     if (stateRef.current.speechDowngraded) return
-    sarvamRef.current = false
+    voiceRef.current = false
     dispatch({ type: 'set', patch: { speechDowngraded: true } })
     toast.warning(`${names.provider} is unavailable right now, so Shesh switched to your browser's speech.`, { description: why })
   }, [])
-  useEffect(() => api.whenSarvamDown((why) => downgrade(why)), [downgrade])
+  useEffect(() => api.whenProviderDown((why) => downgrade(why)), [downgrade])
 
   // ---------- derived view: recomputed from the engine's state after every step ----------
   const sync = useCallback((patch: Partial<SheshState> = {}) => {
@@ -138,7 +143,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     if (!E || !conv) return
     const s = conv.session
     x.current.lensMem = updateLensMemory(x.current.lensMem, s)
-    const lens = lensView(s, x.current.reader, x.current.lensMem, sarvamRef.current)
+    const lens = lensView(s, x.current.reader, x.current.lensMem, llmRef.current)
     const anyLocked = lens.branches.some((b) => b.state === 'locked')
     let flash = stateRef.current.flash
     if (anyLocked && !x.current.lockedOnce) {
@@ -181,7 +186,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     onLive: (text) => dispatch({ type: 'set', patch: { live: text } }),
     onError: (kind: VoiceError) => {
       dispatch({ type: 'set', patch: { live: '', orb: 'idle' } })
-      if (kind === 'sarvam') {
+      if (kind === 'server') {
         downgrade()
         toast('Please say that again: now using your browser to listen.')
       } else if (kind === 'mic-denied') toast.error('Microphone is blocked. You can type instead.')
@@ -221,13 +226,13 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'set', patch: { orb: 'speaking' } })
       const outcome = await voice.speak(shown, {
         lang,
-        useSarvam: sarvamRef.current,
+        useServer: voiceRef.current,
         sentences,
         spoken,
         onSentence: (index) => dispatch({ type: 'sentence', index }),
         bargeIn: stateRef.current.handsFree && stateRef.current.consent === 'granted',
       })
-      if (outcome === 'sarvam-failed') downgrade()
+      if (outcome === 'server-failed') downgrade()
       if (outcome === 'interrupted' || my !== sayToken.current) return
       dispatch({ type: 'sentence', index: sentences.length })
       dispatch({ type: 'set', patch: { orb: 'idle' } })
@@ -250,7 +255,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       let subtitle = ''
       let gate: Gate | null = factsTag
       if (target !== 'hi-IN') {
-        if (sarvamRef.current) {
+        if (voiceRef.current) {
           dispatch({ type: 'set', patch: { orb: 'thinking' } })
           const g = await E.speech.gateTranslate(
             hindi,
@@ -267,12 +272,12 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
               ? { tone: 'warn', text: '⚠ translation changed a number, so this is spoken in Hindi' }
               : factsTag
         } else {
-          gate = { tone: 'warn', text: `⚠ translation needs ${names.provider}, so this is spoken in Hindi` }
+          gate = { tone: 'warn', text: `⚠ live translation is not available here, so this is spoken in Hindi` }
         }
       }
       if (my !== sayToken.current) return
       dispatch({ type: 'log', entry: { id: uid('log'), role: 'shesh', text: shown } })
-      if (lang === 'hi-IN' && sarvamRef.current) {
+      if (lang === 'hi-IN' && voiceRef.current) {
         // The English subtitle is shown only if it carries exactly the same facts.
         api
           .translate(hindi, 'en-IN', 'hi-IN')
@@ -377,7 +382,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       voice.stopSpeaking()
       dispatch({ type: 'log', entry: { id: uid('log'), role: 'worker', text: E.conversation.sanitize(text).text } })
       dispatch({ type: 'set', patch: { orb: 'thinking', live: '' } })
-      const understand = sarvamRef.current ? (b: Record<string, unknown>) => api.understand(b) : null
+      const understand = llmRef.current ? (b: Record<string, unknown>) => api.understand(b) : null
       try {
         const out = await E.conversation.turn(convRef.current, text, { understand, lang: meta.lang ?? null, prob: meta.prob ?? 1 })
         applyOut(out)
@@ -404,7 +409,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     sayToken.current++
     dispatch({ type: 'set', patch: { orb: 'listening', live: '' } })
     const lang = s.lang === 'auto' ? 'auto' : s.lang
-    const ok = await voice.startListening({ lang, useSarvam: sarvamRef.current, autoStop: true })
+    const ok = await voice.startListening({ lang, useServer: voiceRef.current, autoStop: true })
     if (!ok) dispatch({ type: 'set', patch: { orb: 'idle' } })
   }, [voice])
   listenRef.current = () => void startListening()
@@ -456,7 +461,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     [sync],
   )
 
-  // ---------- evidence: documents are read by Sarvam Vision; samples fall back to their labelled sample values ----------
+  // ---------- evidence: documents are read by this server's reader (on-device OCR or a configured model); samples fall back to their labelled sample values ----------
   const runEvidence = useCallback((work: () => Promise<void>) => {
     let done = () => {}
     docReading.current = new Promise<void>((r) => (done = r))
@@ -488,7 +493,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       void runEvidence(async () => {
         let fields: Record<string, unknown> | null = null
         let note = ''
-        if (sarvamRef.current) {
+        if (docsRef.current) {
           try {
             const doc = await api.readDocument(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 1600))
             fields = doc as unknown as Record<string, unknown>
@@ -506,9 +511,9 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             type: 'doc',
             patch: {
               status: 'error',
-              error: sarvamRef.current
-                ? `${names.vision} could not read this screenshot. Try a clearer photo, or just talk.`
-                : `Reading a screenshot needs ${names.vision}, which is offline. Try the sample, or just talk.`,
+              error: docsRef.current
+                ? `The document reader could not read this screenshot. Try a clearer photo, or just talk.`
+                : `This server has no document reader. Try the sample, or just talk.`,
             },
           })
           dispatch({ type: 'set', patch: { orb: 'idle' } })
@@ -554,7 +559,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'passbook', patch: { status: 'loading', image, error: null, result: null, note: null } })
       dispatch({ type: 'set', patch: { orb: 'thinking' } })
       void runEvidence(async () => {
-        if (sarvamRef.current) {
+        if (docsRef.current) {
           try {
             const res = await api.readStatement(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 2000))
             finish(res.transactions || [], res.bank ?? null, `Read by ${names.vision}`)
@@ -565,13 +570,13 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         }
         if (source === 'sample') {
           const p = E.fixture.SAMPLE_READS.passbook1
-          finish(p.transactions, p.bank, `Sample values (${names.vision} is offline)`)
+          finish(p.transactions, p.bank, `Sample values (no document reader on this server)`)
           return
         }
         dispatch({ type: 'set', patch: { orb: 'idle' } })
         dispatch({
           type: 'passbook',
-          patch: { status: 'error', error: `Reading a passbook photo needs ${names.vision}, which is offline. Paste the bank SMS instead.` },
+          patch: { status: 'error', error: `Reading a passbook photo needs a document reader, which this server does not have. Paste the bank SMS instead.` },
         })
       })
     },
@@ -589,7 +594,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         let payouts: unknown[] | null = null
         let txns: unknown[] | null = null
         let note = `Read by ${names.vision}`
-        if (sarvamRef.current) {
+        if (docsRef.current) {
           try {
             if (source === 'sample') {
               const [e, b] = await Promise.all([
@@ -609,7 +614,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         if (!payouts && source === 'sample') {
           payouts = E.fixture.SAMPLE_READS.epfo.payouts
           txns = E.fixture.SAMPLE_READS.passbook2.transactions
-          note = `Sample values (${names.vision} is offline)`
+          note = `Sample values (no document reader on this server)`
         }
         if (!payouts || !txns) {
           dispatch({ type: 'set', patch: { orb: 'idle' } })
@@ -618,7 +623,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
             patch: {
               status: 'error',
               error: !payouts
-                ? `Reading the EPFO passbook needs ${names.vision}, which is offline. Try the two-ledger sample.`
+                ? `Reading the EPFO passbook needs a document reader, which this server does not have. Try the two-ledger sample.`
                 : 'Show your bank passbook first (above), then the EPFO passbook.',
             },
           })
@@ -689,8 +694,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       if (!E) return
       const target = convRef.current?.replyLang || 'hi-IN'
       const my = ++sayToken.current
-      if (target === 'hi-IN' || !sarvamRef.current) {
-        void play(hiText, 'hi-IN', '', target === 'hi-IN' ? null : { tone: 'warn', text: `⚠ translation needs ${names.provider}, so this is spoken in Hindi` }, my)
+      if (target === 'hi-IN' || !voiceRef.current) {
+        void play(hiText, 'hi-IN', '', target === 'hi-IN' ? null : { tone: 'warn', text: `⚠ live translation is not available here, so this is spoken in Hindi` }, my)
         return
       }
       dispatch({ type: 'set', patch: { orb: 'thinking' } })
@@ -796,8 +801,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     const c = convRef.current?.activeCase
     const n = c && E?.casefile.nextStep(c)
     if (!E || !c || !n) return
-    if (!sarvamRef.current) {
-      toast(`Voice notes need ${names.provider}, which is offline. Send the SMS text instead.`)
+    if (!voiceRef.current) {
+      toast(`Voice notes need the server voice, which is not available here. Send the SMS text instead.`)
       return
     }
     try {
@@ -951,7 +956,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     () => ({
       state,
       caps,
-      sarvamLive,
+      serverVoice,
       levelRef: voice.levelRef,
       consentOpen,
       helpdeskOpen,
@@ -981,7 +986,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     [
       state,
       caps,
-      sarvamLive,
+      serverVoice,
       voice.levelRef,
       consentOpen,
       helpdeskOpen,

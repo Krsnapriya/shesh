@@ -10,57 +10,40 @@ try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8'))
 
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const port = Number(process.env.PORT || 3000);
-const MOCK = process.env.SARVAM_MOCK === '1';
-const sarvamKey = process.env.SARVAM_API_KEY || process.env.API_KEY || (MOCK ? 'mock' : '');
-// Speech and language provider: Sarvam (default) or Google Gemini (SPEECH_PROVIDER=gemini, or only a Gemini key is set).
+// Speech and language provider. No paid cloud account is needed to run Shesh:
+//   SPEECH_PROVIDER=vaani  self-hosted VAANI speech (providers/vaani.mjs) at VAANI_URL, or VAANI_ASR_URL + VAANI_TTS_URL
+//   SPEECH_PROVIDER=gemini optional Google Gemini (GEMINI_API_KEY), added by the operator
+//   SHESH_MOCK=1           test stand-in (providers/mock.mjs): no network, for tests and rehearsals
+//   none of these          browser voice and the rules reader
+// Documents are read on this machine (providers/ocr.mjs, Tesseract) whenever no cloud reader is configured.
+const MOCK = process.env.SHESH_MOCK === '1';
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-// SPEECH_PROVIDER=vaani: self-hosted VAANI speech (providers/vaani.mjs) at VAANI_URL, or VAANI_ASR_URL + VAANI_TTS_URL.
-const PROVIDER = !MOCK && process.env.SPEECH_PROVIDER === 'vaani' ? 'vaani' : !MOCK && (process.env.SPEECH_PROVIDER === 'gemini' || (GEMINI_KEY && !sarvamKey && process.env.SPEECH_PROVIDER !== 'sarvam')) ? 'gemini' : 'sarvam';
-const gem = PROVIDER === 'gemini' && GEMINI_KEY ? (await import('./providers/gemini.mjs')).createGemini({ key: GEMINI_KEY, model: process.env.GEMINI_MODEL || undefined, ttsModel: process.env.GEMINI_TTS_MODEL || undefined, voice: process.env.GEMINI_VOICE || undefined, revision: process.env.GEMINI_API_REVISION ?? undefined }) : null;
+const PROVIDER = MOCK ? 'mock' : process.env.SPEECH_PROVIDER === 'vaani' ? 'vaani' : GEMINI_KEY && process.env.SPEECH_PROVIDER !== 'none' ? 'gemini' : 'none';
+// gem: a full cloud-style provider (Gemini, or the mock that imitates one). vaani: speech only.
+const gem = PROVIDER === 'mock' ? (await import('./providers/mock.mjs')).createMock()
+  : PROVIDER === 'gemini' ? (await import('./providers/gemini.mjs')).createGemini({ key: GEMINI_KEY, model: process.env.GEMINI_MODEL || undefined, ttsModel: process.env.GEMINI_TTS_MODEL || undefined, voice: process.env.GEMINI_VOICE || undefined, revision: process.env.GEMINI_API_REVISION ?? undefined }) : null;
 const vaani = PROVIDER === 'vaani' ? (await import('./providers/vaani.mjs')).createVaani({ asrUrl: process.env.VAANI_ASR_URL || process.env.VAANI_URL || '', ttsUrl: process.env.VAANI_TTS_URL || process.env.VAANI_URL || '', key: process.env.VAANI_KEY || '', ttsTimeoutMs: Number(process.env.VAANI_TTS_TIMEOUT_MS || 90000) }) : null;
-const key = PROVIDER === 'vaani' ? 'vaani' : PROVIDER === 'gemini' ? GEMINI_KEY : sarvamKey;   // "a provider is configured"
+const ocr = await import('./providers/ocr.mjs');
+const localDocs = () => !gem && process.env.SHESH_OCR !== '0' && ocr.ocrAvailable();
+const key = PROVIDER === 'none' ? '' : PROVIDER;   // "server speech is configured"
 const PROVIDER_INFO = PROVIDER === 'vaani'
-  ? { provider: 'vaani', providerName: 'VAANI (self-hosted)', asrModel: vaani.models.asr, ttsModel: vaani.models.tts, llmModel: null, visionModel: null, llmLabel: 'rules reader (no language model)', visionLabel: 'not available', trainsOnData: false,
+  ? { provider: 'vaani', providerName: 'VAANI (self-hosted)', asrModel: vaani.models.asr, ttsModel: vaani.models.tts, llmModel: null, llmLabel: 'rules reader (no language model)', trainsOnData: false,
       voice: 'DhVaani bundled synthetic reference voice (not a real person)', license: 'DhVaani: CC-BY-NC-4.0 (non-commercial)',
-      off: ['understanding model (rules reader used)', 'live translation (checked fixed phrases, else Hindi)', 'document reading'] }
-  : PROVIDER === 'gemini'
-  ? { provider: 'gemini', providerName: 'Google Gemini', asrModel: gem?.models.asr, ttsModel: gem?.models.tts, llmModel: gem?.models.llm, visionModel: gem?.models.vision, llmLabel: 'Gemini', visionLabel: 'Gemini', trainsOnData: process.env.GEMINI_PAID !== '1' }
-  : { provider: 'sarvam', providerName: 'Sarvam', asrModel: 'saaras:v4', ttsModel: 'bulbul:v4-flash', llmModel: null, visionModel: null, llmLabel: 'Sarvam-105B', visionLabel: 'Sarvam Vision', trainsOnData: false };
-const mockSarvam = MOCK ? (await import('./sarvam-mock.mjs')).mockSarvam : null;
-// Usage meter, in the units Sarvam bills, so cost per case is measured, not guessed. Per server instance.
-export const usage = { asrSeconds: 0, ttsChars: 0, translateChars: 0, llmIn: 0, llmOut: 0, llmCalls: 0, visionIn: 0, visionOut: 0, visionCalls: 0, calls: 0 };
-function meter(endpoint, init, reply, audioBytes) {
-  usage.calls++;
-  if (endpoint === '/speech-to-text') usage.asrSeconds += reply?.mock?.seconds ?? (audioBytes ? audioBytes * 8 / 24000 : 0);   // live: estimate from ~24 kbps Opus
-  else if (endpoint === '/text-to-speech') usage.ttsChars += String(JSON.parse(init.body).text || '').length;
-  else if (endpoint === '/translate') usage.translateChars += String(JSON.parse(init.body).input || '').length;
-  else if (endpoint === '/v1/chat/completions') { usage.llmCalls++; usage.llmIn += reply?.usage?.prompt_tokens || 0; usage.llmOut += reply?.usage?.completion_tokens || 0; }
-  else if (endpoint === '/v2/chat/completions') { usage.visionCalls++; usage.visionIn += reply?.usage?.prompt_tokens || 0; usage.visionOut += reply?.usage?.completion_tokens || 0; }
-}
-const LLM_MODEL = process.env.SARVAM_LLM_MODEL || 'sarvam-105b';
-const REASONING = process.env.SARVAM_REASONING || 'off';
-const VISION_MODEL = process.env.SARVAM_VISION_MODEL || 'gemma4';
+      off: ['understanding model (rules reader used)', 'live translation (checked fixed phrases, else Hindi)'] }
+  : gem
+  ? { provider: gem.name, providerName: gem.label, asrModel: gem.models.asr, ttsModel: gem.models.tts, llmModel: gem.models.llm, visionModel: gem.models.vision, llmLabel: gem.name === 'mock' ? 'test stand-in' : gem.label, visionLabel: gem.label, trainsOnData: gem.name === 'gemini' && process.env.GEMINI_PAID !== '1' }
+  : { provider: 'none', providerName: 'Browser voice', asrModel: null, ttsModel: null, llmModel: null, llmLabel: 'rules reader (no language model)', trainsOnData: false };
+const docInfo = () => gem ? { visionModel: gem.models.vision, visionLabel: PROVIDER_INFO.visionLabel } : localDocs() ? { visionModel: ocr.OCR_MODEL, visionLabel: 'on-device reader' } : { visionModel: null, visionLabel: 'not available' };
+// Usage counters (mock provider only), so scripted runs can count calls per case.
+export const usage = PROVIDER === 'mock' ? (await import('./providers/mock.mjs')).usage : {};
 // One Content-Security-Policy for Vercel and for this server: tools/build-web.mjs writes it into vercel.json with exact hashes.
 let CSP="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 try{CSP=JSON.parse(await readFile(new URL('./vercel.json',import.meta.url),'utf8')).headers.flatMap(h=>h.headers).find(h=>h.key==='Content-Security-Policy')?.value||CSP;}catch{}
 const types = {'.woff2':'font/woff2','.woff':'font/woff','.txt':'text/plain; charset=utf-8','.jpg':'image/jpeg','.webp':'image/webp','.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
 
-// Bulbul voice per language. v4-flash personas where Sarvam lists them, v3 otherwise.
-export const VOICES = {
-  'hi-IN':{model:'bulbul:v4-flash',speaker:'simran_hi_conversation'},
-  'en-IN':{model:'bulbul:v4-flash',speaker:'simran_en_customer'},
-  'te-IN':{model:'bulbul:v4-flash',speaker:'pooja_te_conversation'},
-  'bn-IN':{model:'bulbul:v4-flash',speaker:'roopa_bn_conversational'},
-  'mr-IN':{model:'bulbul:v4-flash',speaker:'ishita_mr_conversational'},
-  'ta-IN':{model:'bulbul:v3',speaker:'kavya'},
-  'kn-IN':{model:'bulbul:v3',speaker:'kavya'},
-  'ml-IN':{model:'bulbul:v3',speaker:'kavya'},
-  'gu-IN':{model:'bulbul:v3',speaker:'kavya'},
-  'pa-IN':{model:'bulbul:v3',speaker:'kavya'},
-  'od-IN':{model:'bulbul:v3',speaker:'kavya'},
-};
-const LANGS = Object.keys(VOICES);
-// Extra Bulbul voices allowed by name (used for the worker's lines in the demo video and for helper voice notes).
+// Languages the interface offers. VAANI speaks hi, te, kn and en; the others work as text with browser voice.
+export const LANGS = ['hi-IN','en-IN','te-IN','bn-IN','mr-IN','ta-IN','kn-IN','ml-IN','gu-IN','pa-IN','od-IN'];
+// Voice names the demo uses for the WORKER's lines (persona playback): only their language matters here.
 const EXTRA_VOICES = { 'aayan_hi_conversational':'hi-IN', 'tarun_te_narration':'te-IN', 'arnab_bn_conversation':'bn-IN', 'nilesh_mr_conversation':'mr-IN', 'aravind_ta_ads':'ta-IN', 'simran_en_customer':'en-IN' };
 
 const json = (res, status, body) => {
@@ -81,24 +64,11 @@ function readBody(req, maxBytes) {
   });
 }
 async function readJSON(req,max){const buf=await readBody(req,max);try{return JSON.parse(buf.toString('utf8'));}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}}
-async function sarvamFetch(endpoint, init, timeoutMs=20000, audioBytes=0) {
-  if (MOCK) { const r = await mockSarvam(endpoint, init); meter(endpoint, init, r, audioBytes); return r; }
-  const ctrl = new AbortController(); const timer=setTimeout(()=>ctrl.abort(),timeoutMs);
-  try {
-    const upstream=await fetch(`https://api.sarvam.ai${endpoint}`,{...init,headers:{...init.headers,'api-subscription-key':key},signal:ctrl.signal});
-    const reply=await upstream.json().catch(()=>({error:{message:'Provider sent invalid JSON'}}));
-    if(!upstream.ok) throw Object.assign(new Error(reply?.error?.message||reply?.message||`Speech provider HTTP ${upstream.status}`),{status:502,upstream:upstream.status});
-    meter(endpoint, init, reply, audioBytes);
-    return reply;
-  } catch(e){ if(e.name==='AbortError') throw Object.assign(new Error('Sarvam timed out'),{status:504}); throw e; }
-  finally {clearTimeout(timer);}
-}
-
 // Small in-memory LRU caches and a per-IP rate limit, so a public demo link can't burn the API budget.
 function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=m.get(k);m.delete(k);m.set(k,v);return v;},set:(k,v)=>{m.set(k,v);if(m.size>max)m.delete(m.keys().next().value);}};}
 const ttsCache=lru(Number(process.env.TTS_CACHE_SIZE||500)), translateCache=lru(500);
 const buckets=new Map();
-// Daily budget so a public demo link can't drain the Sarvam credits (per server instance; resets at midnight UTC).
+// Daily budget so a public demo link can't drain a provider's quota (per server instance; resets at midnight UTC).
 const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||800);
 let dayKey='',dayCount=0;const ipDay=new Map();
 function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
@@ -153,37 +123,27 @@ async function understand(body){
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
   const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
   const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
-  const payload={model:LLM_MODEL,temperature:0.1,max_tokens:REASONING==='off'?700:2500,...(REASONING==='off'?{reasoning_effort:null}:{reasoning_effort:REASONING}),messages:[{role:'system',content:SYSTEM_PROMPT},{role:'user',content:ctx}],response_format:{type:'json_schema',json_schema:{name:'intent',schema:INTENT_SCHEMA,strict:true}}};
-  let out;
-  if(gem){out=await gem.understand(SYSTEM_PROMPT+`\nJSON fields: kind, confidence, amount (number or null), origin ("pf", "salary" or null), date (YYYY-MM-DD or null), readings (array of {kind, likelihood, meaning}), gloss, language.`,ctx);}
-  else{
-  const reply=await sarvamFetch('/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},12000);
-  const text=reply?.choices?.[0]?.message?.content||'';
-  const match=text.match(/\{[\s\S]*\}/);
-  if(!match)throw Object.assign(new Error('Model returned no JSON'),{status:502});
-  out=JSON.parse(match[0]);}
+  if(!gem)throw Object.assign(new Error('No understanding model configured: the rules reader is used.'),{status:501});
+  const out=await gem.understand(SYSTEM_PROMPT+`\nJSON fields: kind, confidence, amount (number or null), origin ("pf", "salary" or null), date (YYYY-MM-DD or null), readings (array of {kind, likelihood, meaning}), gloss, language.`,ctx);
   if(phase==='source'&&(out.kind==='yes'||out.kind==='correct_origin')&&(out.origin==='pf'||out.origin==='salary'))out.kind=out.origin;
   if(phase==='consent'&&out.kind==='draft_request')out.kind='yes';
   if(!allowed.includes(out.kind))out.kind='unrecognized';
-  return {...out,model:gem?gem.models.llm:LLM_MODEL,reasoning:gem?null:REASONING};
+  return {...out,model:gem.models.llm};
 }
 
 async function visionJSON(prompt,dataUrl,maxTokens,timeoutMs,what){
-  if(vaani)throw Object.assign(new Error('Document reading is not available with VAANI. Type the amount instead.'),{status:501});
   if(gem)return gem.readImage(prompt,dataUrl,timeoutMs);
-  const payload={model:VISION_MODEL,temperature:0,max_tokens:maxTokens,messages:[{role:'user',content:[{type:'text',text:prompt},{type:'image_url',image_url:{url:dataUrl}}]}],response_format:{type:'json_object'}};
-  const reply=await sarvamFetch('/v2/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},timeoutMs);
-  const text=reply?.choices?.[0]?.message?.content||'';const match=text.match(/\{[\s\S]*\}/);
-  if(!match)throw Object.assign(new Error(`Could not read ${what}`),{status:502});
-  return JSON.parse(match[0]);
+  throw Object.assign(new Error('Document reading is not available on this server. Type the amount instead.'),{status:501});
 }
-const visionModel=()=>gem?gem.models.vision:VISION_MODEL;
+const visionModel=()=>gem?.models.vision;
 async function readDocument(dataUrl){
+  if(localDocs())return ocr.readClaimPage(dataUrl);
   const prompt='This is a screenshot of a PF/EPFO claim or grievance status. Extract only what is visibly written. Return JSON: {"amount": number|null (claimed/settled rupee amount), "status": string|null (claim status word, e.g. Settled), "settledDate": "YYYY-MM-DD"|null, "grievanceStatus": string|null, "disposedDate": "YYYY-MM-DD"|null, "claimId": string|null, "remarks": string|null (any status remarks, copied word for word, e.g. "Payment sent via NEFT has been returned on 18.04.2019"), "fictional": boolean (true if the image says sample/fictional/demo)}. Use null for anything not clearly visible. Never guess.';
   return {...await visionJSON(prompt,dataUrl,400,30000,'the screenshot'),model:visionModel()};
 }
 
 async function readEpfo(dataUrl){
+  if(localDocs())return ocr.readEpfoPage(dataUrl);
   const prompt='This is a screenshot or photo of a PF / EPFO document: a member passbook, or a claim-status page that may list several claims. List every PAYOUT (withdrawal, settlement or claim) that is visibly written. Return JSON: {"payouts":[{"label": short name as written (e.g. "PF final settlement (Form 19)", "Pension (Form 10C)", "Advance"), "type": "pf"|"pension"|"advance"|"other", "amount": number (rupees, the amount paid or to be paid for this payout), "settledDate": "YYYY-MM-DD" or null if not yet paid/settled, "status": the status word as written or null}]}. Ignore monthly contribution rows. Never invent payouts. Use null for anything not clearly visible.';
   const out=await visionJSON(prompt,dataUrl,900,40000,'the EPFO document');
   const payouts=(Array.isArray(out.payouts)?out.payouts:[]).slice(0,12).map(p=>({label:String(p.label||p.type||'Payout').slice(0,60),type:['pf','pension','advance','other'].includes(p.type)?p.type:'other',
@@ -192,6 +152,7 @@ async function readEpfo(dataUrl){
 }
 
 async function readStatement(dataUrl){
+  if(localDocs())return ocr.readStatementPage(dataUrl);
   const prompt='This is a photo or screenshot of a bank passbook page, bank statement, or bank SMS messages. List every transaction that is visibly written. Return JSON: {"bank": string|null, "transactions": [{"date": "YYYY-MM-DD", "description": string (the narration, WITHOUT any account numbers), "credit": number|null, "debit": number|null}]}. Use the year shown on the page; if no year is shown, use 2026. Never invent rows. Never include full account numbers.';
   const out=await visionJSON(prompt,dataUrl,1500,40000,'the passbook');
   const tx=(Array.isArray(out.transactions)?out.transactions:[]).slice(0,120).map(t=>({
@@ -203,16 +164,11 @@ async function readStatement(dataUrl){
 }
 
 
-// ---------- Sarvam services, shared by the web API and every other channel (WhatsApp, phone) ----------
+// ---------- Speech services, shared by the web API and every other channel (WhatsApp, phone) ----------
 export async function transcribeAudio(audio,contentType,lang){
   if(vaani)return {...await vaani.transcribe(audio,contentType,lang),provider:'VAANI SraVaani fine-tune'};
-  if(gem)return {...await gem.transcribe(audio,contentType,lang,LANGS),provider:`Gemini ${gem.models.asr}`};
-  const format=contentType.includes('ogg')?'ogg':contentType.includes('mp4')?'mp4':contentType.includes('wav')?'wav':contentType.includes('mpeg')?'mp3':'webm';
-  const form=new FormData();form.append('file',new Blob([audio],{type:contentType.split(';')[0]}),`shesh-clip.${format}`);form.append('model','saaras:v4');
-  form.append('mode',(!lang||lang==='auto'||lang==='hi-IN')?'codemix':'transcribe');
-  form.append('language_code',lang&&LANGS.includes(lang)?lang:'unknown');
-  const upstream=await sarvamFetch('/speech-to-text',{method:'POST',body:form},20000,audio.length);
-  return {transcript:String(upstream.transcript||''),language_code:upstream.language_code||null,language_probability:upstream.language_probability??null,provider:'Sarvam Saaras v4'};
+  if(gem)return {...await gem.transcribe(audio,contentType,lang,LANGS),provider:gem.name==='mock'?'test stand-in':`Gemini ${gem.models.asr}`};
+  throw Object.assign(new Error('Speech provider not configured. Use browser speech if available or the labelled typed demo.'),{status:503});
 }
 const sharedStore=async()=>process.env.UPSTASH_REDIS_REST_URL?await import('./channels/store.mjs'):null;
 export const ttsStats={hits:0,misses:0,hitChars:0};
@@ -226,18 +182,8 @@ export async function speakText(text,reqLang,speaker,opts){
     const o={audio:(clips.length===1?clips[0]:joinWavs(clips)).toString('base64'),codec:'wav',cached,sentences:parts.length,provider:'VAANI DhVaani'};ttsCache.set(ck,o);return o;}
   if(gem){const ck=`gemini|${gem.models.tts}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
     const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;if(shared){const o=JSON.parse(shared);ttsCache.set(ck,o);ttsStats.hits++;return o;}
-    ttsStats.misses++;const o={...await gem.speak(text),provider:`Gemini ${gem.models.tts}`};ttsCache.set(ck,o);if(st)st.cacheSet(ck,JSON.stringify(o));return o;}
-  const extra=EXTRA_VOICES[speaker];const lang=extra||(LANGS.includes(reqLang)?reqLang:'hi-IN');const voice=extra?{model:'bulbul:v4-flash',speaker}:VOICES[lang];
-  const ck=`${lang}|${voice.speaker}|${text}`;const hit=ttsCache.get(ck);if(hit){ttsStats.hits++;ttsStats.hitChars+=text.length;return hit;}
-  const st=await sharedStore();const shared=st?await st.cacheGet(ck):null;
-  if(shared){const out=JSON.parse(shared);ttsCache.set(ck,out);ttsStats.hits++;ttsStats.hitChars+=text.length;return out;}
-  ttsStats.misses++;
-  const params={text,model:voice.model,speaker:process.env.SARVAM_SPEAKER&&lang==='hi-IN'?process.env.SARVAM_SPEAKER:voice.speaker,language_code:lang,pace:1.0,speech_sample_rate:24000,output_audio_codec:'mp3',enable_preprocessing:true};
-  if(voice.model==='bulbul:v4-flash')params.temperature=0.5;
-  const upstream=await sarvamFetch('/text-to-speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(params)});
-  if(!upstream.audios?.[0])throw Object.assign(new Error('Speech provider returned no audio'),{status:502});
-  const out={audio:upstream.audios[0],codec:'mpeg',provider:`Sarvam ${voice.model}`,speaker:params.speaker};
-  ttsCache.set(ck,out);if(st)st.cacheSet(ck,JSON.stringify(out));return out;
+    ttsStats.misses++;const o={...await gem.speak(text),provider:gem.name==='mock'?'test stand-in':`Gemini ${gem.models.tts}`};ttsCache.set(ck,o);if(st)st.cacheSet(ck,JSON.stringify(o));return o;}
+  throw Object.assign(new Error('Voice provider not configured'),{status:503});
 }
 export async function translateText(text,target,reqSource,reqMode){
   if(target==='hi-IN'&&reqSource!=='en-IN')return {text};
@@ -245,12 +191,10 @@ export async function translateText(text,target,reqSource,reqMode){
   const ck=`${body.source||'hi-IN'}|${body.mode||''}|${target}|${text}`;const hit=translateCache.get(ck);if(hit)return hit;
   const source=LANGS.includes(body.source)?body.source:'hi-IN';const tmode=['modern-colloquial','code-mixed','formal'].includes(body.mode)?body.mode:'modern-colloquial';
   if(vaani)throw Object.assign(new Error('Live translation is not available with VAANI: checked fixed phrases, else Hindi.'),{status:501});
-  if(gem){const o={text:await gem.translate(text,source,target),provider:'Gemini'};translateCache.set(ck,o);return o;}
-  const upstream=await sarvamFetch('/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,source_language_code:source,target_language_code:target,model:'mayura:v1',mode:tmode,speaker_gender:'Female',numerals_format:'international'})},12000);
-  const out={text:String(upstream.translated_text||''),provider:'Sarvam Mayura'};
-  translateCache.set(ck,out);return out;
+  if(gem){const o={text:await gem.translate(text,source,target),provider:gem.label};translateCache.set(ck,o);return o;}
+  throw Object.assign(new Error('Live translation is not configured.'),{status:501});
 }
-export { understand, readDocument, readStatement, readEpfo, LANGS };
+export { understand, readDocument, readStatement, readEpfo };
 
 
 // Raw bytes for webhook signatures: read the stream when the platform hasn't consumed it yet.
@@ -264,7 +208,7 @@ const conversation=()=>import('./public/conversation.js');
 // Phone calls can wait only a few seconds per line: with VAANI an uncached line fails fast and the call uses its fallback voice.
 const CALL_TTS=PROVIDER==='vaani'?{budgetMs:Number(process.env.VAANI_CALL_BUDGET_MS||9000)}:undefined;
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(t,l,s)=>speakText(t,l,s,CALL_TTS), translateText:(...a)=>translateText(...a),
-  providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>key&&!vaani?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
+  providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>gem?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 
 export async function handler(req,res){
   // Behind a Cloudflare tunnel (tools/vaani-local.sh --tunnel) the client address is in CF-Connecting-IP; X-Forwarded-For's first entry can be set by the client there.
@@ -348,10 +292,10 @@ export async function handler(req,res){
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
       return json(res,200,o);
     }
-    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,sarvamConfigured:!!key,...PROVIDER_INFO,...(PROVIDER==='sarvam'?{llmModel:key?LLM_MODEL:null,visionModel:key?VISION_MODEL:null}:{}),...(key?{}:{asrModel:null,ttsModel:null,llmModel:null,visionModel:null}),languages:LANGS});
+    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
-      if(!key){
+      if(!key&&!(url.pathname.startsWith('/api/read-')&&localDocs())){
         const what=url.pathname==='/api/speak'?'Voice provider not configured':url.pathname==='/api/transcribe'?'Speech provider not configured. Use browser speech if available or the labelled typed demo.':'Speech provider not configured';
         return json(res,503,{error:what});
       }

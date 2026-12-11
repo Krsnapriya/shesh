@@ -60,5 +60,5 @@ jobs:
           docker compose up -d
           for i in $(seq 1 60); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 2; done
           curl -fsS http://localhost:3000/ | grep -q "Not an official government app"
-          curl -fsS http://localhost:3000/api/capabilities | grep -q '"sarvamConfigured":false'
+          curl -fsS http://localhost:3000/api/capabilities | grep -q '"speechConfigured":false'
           docker compose down

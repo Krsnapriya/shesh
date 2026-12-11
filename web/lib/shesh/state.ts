@@ -84,7 +84,7 @@ export function createInitialState(): SheshState {
     lens: {
       readers: [
         { id: 'rules', label: 'Rules reader', kind: null, available: true },
-        { id: 'llm', label: 'Sarvam-105B', kind: null, available: false },
+        { id: 'llm', label: 'Language model', kind: null, available: false },
       ],
       agree: null,
       why: null,

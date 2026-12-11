@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import * as api from './api'
 import { speechLangFor } from './speech-text'
 
-export type VoiceError = 'sarvam' | 'mic-denied' | 'unsupported' | 'empty'
+export type VoiceError = 'server' | 'mic-denied' | 'unsupported' | 'empty'
 
 interface Handlers {
   onFinal: (text: string, detectedLang?: string, probability?: number) => void
@@ -16,13 +16,13 @@ interface Handlers {
 
 interface ListenOptions {
   lang: string
-  useSarvam: boolean
+  useServer: boolean
   autoStop: boolean
 }
 
 interface SpeakOptions {
   lang: string
-  useSarvam: boolean
+  useServer: boolean
   /** What the worker sees, one entry per sentence. */
   sentences: string[]
   /** What is sent to the voice: same sentences, numbers and dates written out (toSpoken). */
@@ -31,7 +31,7 @@ interface SpeakOptions {
   bargeIn: boolean
 }
 
-type SpeakOutcome = 'done' | 'interrupted' | 'sarvam-failed'
+type SpeakOutcome = 'done' | 'interrupted' | 'server-failed'
 
 interface SpeechRecognitionLike {
   lang: string
@@ -154,11 +154,11 @@ export function useVoice(handlers: Handlers) {
   }, [ensureCtx])
 
   const startListening = useCallback(
-    async ({ lang, useSarvam, autoStop }: ListenOptions) => {
+    async ({ lang, useServer, autoStop }: ListenOptions) => {
       ensureCtx()
       vad.current = { ...vad.current, autoStop, heard: false, silenceAt: 0, startedAt: performance.now() }
 
-      if (useSarvam) {
+      if (useServer) {
         let stream: MediaStream
         try {
           stream = await ensureStream()
@@ -189,7 +189,7 @@ export function useVoice(handlers: Handlers) {
             if (res.transcript?.trim()) h.current.onFinal(res.transcript, res.language_code, res.language_probability)
             else h.current.onError('empty')
           } catch {
-            h.current.onError('sarvam')
+            h.current.onError('server')
           }
         }
         recorderRef.current = recorder
@@ -300,7 +300,7 @@ export function useVoice(handlers: Handlers) {
         return o
       }
 
-      if (opts.useSarvam) {
+      if (opts.useServer) {
         const jobs = opts.spoken.map((t) => api.speak(t, speechLangFor(opts.lang)).catch(() => null))
         let played = 0
         for (let i = 0; i < jobs.length; i++) {
@@ -333,10 +333,10 @@ export function useVoice(handlers: Handlers) {
           if (outcome === 'interrupted' || token !== speakToken.current) return 'interrupted'
         }
         if (played) return finish('done')
-        // Sarvam refused (credits, limit, outage): never go silent, use the browser's voice.
+        // The speech provider refused (quota, limit, outage): never go silent, use the browser's voice.
         const fallback = await speakBrowser(token, opts)
         finish(fallback)
-        return fallback === 'done' ? 'sarvam-failed' : fallback
+        return fallback === 'done' ? 'server-failed' : fallback
       }
 
       return finish(await speakBrowser(token, opts))

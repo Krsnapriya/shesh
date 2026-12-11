@@ -26,7 +26,7 @@ globalThis.fetch = async (url, init = {}) => {
 const K = await import('../channels/call.mjs');
 const services = {
   transcribeAudio: async b => ({ transcript: Buffer.from(b).toString('utf8').replace(/^MOCK:/, ''), language_code: 'hi-IN', language_probability: 0.9 }),
-  speakText: async () => ({ audio: 'bXAz', codec: 'mpeg' }), translateText: async t => ({ text: t }), understand: async () => null, providerInfo: () => ({ name: 'Sarvam' }),
+  speakText: async () => ({ audio: 'bXAz', codec: 'mpeg' }), translateText: async t => ({ text: t }), understand: async () => null, providerInfo: () => ({ name: 'VAANI' }),
 };
 
 test('real mode: a number not on the allowed list is refused, and a wrong PIN too', async () => {

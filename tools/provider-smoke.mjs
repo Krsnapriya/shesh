@@ -1,5 +1,5 @@
-// Live integration check of the speech provider (Sarvam or Gemini) through the real server. Run in CI with the provider's key secret.
-// Usage: BASE=http://localhost:3000 node tools/sarvam-smoke.mjs
+// Live integration check of the speech provider (VAANI, Gemini or the test stand-in) through the real server. Run in CI with the provider's key secret.
+// Usage: BASE=http://localhost:3000 node tools/provider-smoke.mjs
 import { readFile } from 'node:fs/promises';
 const BASE = process.env.BASE || 'http://localhost:3000';
 const results = []; let coreFail = false;

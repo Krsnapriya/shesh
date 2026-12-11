@@ -7,14 +7,14 @@ import { useShesh } from '../shesh-provider'
 import { ActionButton } from '../ui-bits'
 
 export function ConsentDialog() {
-  const { consentOpen, grantConsent, declineConsent, sarvamLive } = useShesh()
+  const { consentOpen, grantConsent, declineConsent, serverVoice } = useShesh()
   return (
     <Dialog open={consentOpen} onOpenChange={(o) => !o && declineConsent()}>
       <DialogContent className="border-border bg-panel-strong text-foreground sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-lg">Turn on the microphone?</DialogTitle>
           <DialogDescription className="text-base leading-relaxed text-foreground">
-            {sarvamLive
+            {serverVoice
               ? `Shesh sends your voice to ${names.provider} to understand it. Nothing is stored on our server.${names.trainsOnData ? ` On this demo's free plan, ${names.provider} may keep it and people at ${names.provider === 'Google Gemini' ? 'Google' : names.provider} may read it to improve their AI: use only fictional details.` : ''}`
               : "Your browser's own speech service (Google, in Chrome) hears your voice. Nothing is stored on our server."}
           </DialogDescription>

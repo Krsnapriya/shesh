@@ -1,5 +1,5 @@
 name: Gemini live check
-# Manual only: runs the same live checks as the Sarvam workflow, with Google Gemini as the provider.
+# Manual only: runs the live provider checks (tools/provider-smoke.mjs) with Google Gemini as the provider.
 # Needs the repository secret GEMINI_API_KEY. Saves the spoken samples so the voice can be heard before switching.
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
       - name: Exercise every endpoint
         env:
           SAVE_AUDIO: voice-samples
-        run: node tools/sarvam-smoke.mjs
+        run: node tools/provider-smoke.mjs
       - name: Speak the demo lines (for listening)
         if: always()
         run: |

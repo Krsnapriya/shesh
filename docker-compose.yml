@@ -4,7 +4,8 @@ services:
     ports:
       - "3000:3000"
     environment:
-      # Optional: natural Hindi voice via Sarvam. The app runs without it.
-      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      # Optional: self-hosted VAANI speech (see docs/VAANI.md). Without it Shesh uses browser voice and the rules reader.
+      SPEECH_PROVIDER: ${SPEECH_PROVIDER:-}
+      VAANI_URL: ${VAANI_URL:-}
       DAILY_LIMIT: ${DAILY_LIMIT:-2500}
       IP_DAILY_LIMIT: ${IP_DAILY_LIMIT:-800}

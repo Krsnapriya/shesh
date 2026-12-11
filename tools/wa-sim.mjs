@@ -1,4 +1,4 @@
-// WhatsApp simulator: sends Meta-shaped webhook payloads to a running Shesh server (SARVAM_MOCK=1, WA_MOCK=1)
+// WhatsApp simulator: sends Meta-shaped webhook payloads to a running Shesh server (SHESH_MOCK=1, WA_MOCK=1)
 // and prints what Shesh sent back. Usage: node tools/wa-sim.mjs [baseUrl] [--quiet]
 // Start the server with SHESH_TODAY=2026-11-13 so "kal" lands on the fictional passbook's dates.
 const BASE = process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'http://localhost:3111';

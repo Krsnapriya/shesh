@@ -28,8 +28,6 @@ const PAGES = [
   { id: 'desk', href: '/', label: 'Case desk' },
   { id: 'call', href: '/call.html', label: 'Phone call' },
   { id: 'officer', href: '/authority.html', label: 'Officer console' },
-  { id: 'breaker', href: '/breaker.html', label: 'Try to break it' },
-  { id: 'classic', href: '/classic.html', label: 'Classic' },
 ]
 export function SiteNav({ current }: { current: string }) {
   return (
@@ -55,7 +53,7 @@ export function SiteNav({ current }: { current: string }) {
 }
 
 export function TopBar() {
-  const { state, caps, sarvamLive, setLang, setHandsFree, setHelpdeskOpen, reset } = useShesh()
+  const { state, caps, serverVoice, setLang, setHandsFree, setHelpdeskOpen, reset } = useShesh()
   const loading = caps === undefined
   const headerRef = useRef<HTMLElement | null>(null)
   // The header's height (it wraps on small screens) as --header-h, so the sticky section tabs sit right under it.
@@ -101,16 +99,16 @@ export function TopBar() {
           className={cn(
             'inline-flex items-center gap-1.5 rounded-sm border-[1.5px] px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wide uppercase',
             loading && 'border-ink/30 text-muted-foreground',
-            !loading && sarvamLive && 'border-sage text-sage',
-            !loading && !sarvamLive && 'border-warn text-warn',
+            !loading && serverVoice && 'border-sage text-sage',
+            !loading && !serverVoice && 'border-warn text-warn',
           )}
           role="status"
         >
           <span
-            className={cn('size-2 rounded-full', loading ? 'bg-muted-foreground' : sarvamLive ? 'pulse-dot bg-sage' : 'bg-warn')}
+            className={cn('size-2 rounded-full', loading ? 'bg-muted-foreground' : serverVoice ? 'pulse-dot bg-sage' : 'bg-warn')}
             aria-hidden="true"
           />
-          {loading ? 'checking…' : sarvamLive ? `${names.provider} live` : state.speechDowngraded ? 'Browser speech' : `${names.provider} key not set`}
+          {loading ? 'checking…' : serverVoice ? `${names.provider} live` : state.speechDowngraded ? 'Browser voice (server voice unavailable)' : 'Browser voice'}
         </span>
 
         <button

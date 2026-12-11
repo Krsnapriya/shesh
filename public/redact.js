@@ -1,5 +1,5 @@
 /* Hides what must never reach a model, a log or a case: OTPs, passwords, mobile, Aadhaar and account numbers.
- * One redactor for every channel (web, classic page, WhatsApp). Small on purpose: the classic page loads only this. */
+ * One redactor for every channel (web, phone, WhatsApp). Small on purpose. */
 export function sanitize(raw) {
   let s = String(raw || ''); let hit = false;
   s = s.replace(/(?<![A-Za-z])(?:otp|one\s*time\s*password|pin|ओटीपी|पिन)\s*(?:is|hai|है|:)?\s*(?:[0-9०-९][ -]?){3,7}[0-9०-९]/gi, () => { hit = true; return '[REDACTED]'; });

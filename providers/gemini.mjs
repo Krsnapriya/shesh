@@ -1,4 +1,4 @@
-// Google Gemini as Shesh's speech and language provider (alternative to Sarvam; chosen with SPEECH_PROVIDER=gemini).
+// Google Gemini as Shesh's speech and language provider (optional; used when the operator sets GEMINI_API_KEY).
 // One API key covers listening, speaking, understanding, translation and reading screenshots.
 // Request shapes follow the Gemini Interactions API docs (POST /v1beta/interactions); replies are read defensively,
 // because that API is new: any text or audio in the response's output steps is accepted.
@@ -76,7 +76,7 @@ export function createGemini({ key, model = GEMINI_DEFAULTS.model, ttsModel = GE
     label: 'Google Gemini',
     models: { asr: model, tts: ttsModel, llm: model, vision: model },
 
-    /** The worker's meaning, as the same JSON the Sarvam reader returns. */
+    /** The worker's meaning, as the JSON the rules reader also produces. */
     async understand(systemPrompt, userContext) {
       return jsonCall([{ type: 'text', text: `${systemPrompt}\n\n${userContext}` }], 'understanding', 15000);
     },

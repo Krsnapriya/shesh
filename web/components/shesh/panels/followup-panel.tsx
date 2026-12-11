@@ -9,7 +9,7 @@ import { useShesh } from '../shesh-provider'
 import { ActionButton, EmptyNote, actionClass } from '../ui-bits'
 
 export function FollowupPanel() {
-  const { state, send, speakText, explain, editDraft, sarvamLive } = useShesh()
+  const { state, send, speakText, explain, editDraft, serverVoice } = useShesh()
   const { text: draft, lang, short, reportedFull } = state.draft
   const [value, setValue] = useState(draft ?? '')
   useEffect(() => setValue(draft ?? ''), [draft])
@@ -77,7 +77,7 @@ export function FollowupPanel() {
               <Volume2 className="size-4" aria-hidden="true" />
               Listen
             </ActionButton>
-            {sarvamLive && !['hi-IN', 'en-IN'].includes(state.replyLang) && (
+            {serverVoice && !['hi-IN', 'en-IN'].includes(state.replyLang) && (
               <ActionButton onClick={() => explain(value)}>
                 <Languages className="size-4" aria-hidden="true" />
                 Explain in my language

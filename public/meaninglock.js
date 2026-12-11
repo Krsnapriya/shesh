@@ -383,18 +383,18 @@ const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','c
 /* v1 gate (confidence thresholds). NOT used by the app since MeaningLock v2 (lockIntent below);
    kept only so the Breaker and tests can compare against it. See docs/BREAKER.md.
    Dual-reader MeaningLock gate.
-   Two independent readers interpret each utterance: deterministic rules and a language model (Sarvam-105B).
+   Two independent readers interpret each utterance: deterministic rules and a language model, when one is configured.
    - Agreement → commit.
    - Rules found nothing, the model is confident and unambiguous → commit the model's reading.
    - The model itself sees competing readings, or the readers disagree on something consequential → do not commit;
      return 'unrecognized' so the current question is asked again (bounded by the two-attempt limit). */
 export function reconcileIntent(rules,llm){
-  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (Sarvam offline)'}};
-  if(llm.kind==='unrecognized'&&rules.kind!=='unrecognized')return {intent:rules,reader:{mode:'dual',model:llm.model||'sarvam-105b',llmKind:'unrecognized',rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings:[],gloss:llm.gloss||'',agreed:true,why:'model abstained; rules reading used'}};
+  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind))return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (no language model)'}};
+  if(llm.kind==='unrecognized'&&rules.kind!=='unrecognized')return {intent:rules,reader:{mode:'dual',model:llm.model||'language model',llmKind:'unrecognized',rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings:[],gloss:llm.gloss||'',agreed:true,why:'model abstained; rules reading used'}};
   const conf=Number(llm.confidence??0);
   const readings=Array.isArray(llm.readings)?llm.readings.filter(r=>r&&INTENT_KINDS.includes(r.kind)):[];
   const rival=readings.find(r=>r.kind!==llm.kind&&CONSEQUENTIAL.has(r.kind)&&Number(r.likelihood??0)>=0.25);
-  const base={mode:'dual',model:llm.model||'sarvam-105b',llmKind:llm.kind,rulesKind:rules.kind,confidence:conf,readings,gloss:llm.gloss||''};
+  const base={mode:'dual',model:llm.model||'language model',llmKind:llm.kind,rulesKind:rules.kind,confidence:conf,readings,gloss:llm.gloss||''};
   if(COMMANDS.has(rules.kind)){
     // A keyword command (e.g. 'बंद') must not override a confident, specific reading of the whole sentence.
     const specificContent=['nonreceipt','payment_observed','pf','salary','amount','correct_origin','correct_nonreceipt'].includes(llm.kind);
@@ -435,9 +435,9 @@ function outcome(state,raw,intent){const r=stepSession(state,raw,{intent});const
   return {action:r.receipt.action,sig:JSON.stringify([s.phase,r.receipt.action,s.worker,s.final,!!s.draft,s.pending?.intent?.kind||null])};}
 export function lockIntent(state,raw,llm){
   const rules=classifyUtterance(String(raw||''),state.phase);
-  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind)||llm.kind==='confirm_reading')return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (Sarvam offline)'}};
+  if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind)||llm.kind==='confirm_reading')return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (no language model)'}};
   const readings=(Array.isArray(llm.readings)?llm.readings:[]).filter(r=>r&&INTENT_KINDS.includes(r.kind)&&r.kind!=='confirm_reading');
-  const base={mode:'dual',model:llm.model||'sarvam-105b',llmKind:llm.kind,rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings,gloss:llm.gloss||''};
+  const base={mode:'dual',model:llm.model||'language model',llmKind:llm.kind,rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings,gloss:llm.gloss||''};
   if(COMMANDS.has(rules.kind)){
     if(CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`a command word, but the sentence reads as ${llm.kind}: asked again`}};
     return {intent:rules,reader:{...base,agreed:true,why:'explicit command (not consequential)'}};

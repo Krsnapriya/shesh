@@ -11,7 +11,7 @@ const APP = Number(process.env.APP_PORT || 3017), DBG = 9341, SITE = process.env
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // A server left running on the test port would answer with old code: refuse to run instead.
 if (!process.env.SITE) { let busy = false; try { await fetch(SITE); busy = true; } catch {} if (busy) { console.error(`port ${APP} is already in use: stop the old server first`); process.exit(2); } }
-const server = process.env.SITE ? { kill() {} } : spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SARVAM_MOCK: '1' }, stdio: 'ignore' });
+const server = process.env.SITE ? { kill() {} } : spawn(process.execPath, ['server.mjs'], { env: { ...process.env, PORT: String(APP), SHESH_MOCK: '1' }, stdio: 'ignore' });
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG}`, '--hide-scrollbars', '--mute-audio', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${join(OUT, 'profile')}`, 'about:blank'], { stdio: 'ignore' });
 const results = {}; let ws, seq = 0; const pending = new Map(); const events = [];
 async function connect() {
@@ -54,11 +54,6 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   const bytes = events.filter((e) => e.method === 'Network.loadingFinished').reduce((a, e) => a + (e.params.encodedDataLength || 0), 0);
   const fonts = events.filter((e) => e.method === 'Network.requestWillBeSent' && /fonts\.(googleapis|gstatic)/.test(e.params.request.url)).length;
   results.slowPhone = { readyMs: ready, transferredKB: Math.round(bytes / 1024), externalFontRequests: fonts };
-  // The classic page (plain JS, no framework) on the same phone, for comparison.
-  await send('Network.clearBrowserCache'); events.length = 0; const t1 = Date.now();
-  await send('Page.navigate', { url: SITE + 'classic.html' });
-  let readyClassic = null; for (let i = 0; i < 300; i++) { if (await js(`return document.readyState==='complete'`).catch(() => false)) { readyClassic = Date.now() - t1; break; } await sleep(200); }
-  results.slowPhone.classic = { readyMs: readyClassic, transferredKB: Math.round(events.filter((e) => e.method === 'Network.loadingFinished').reduce((a, e) => a + (e.params.encodedDataLength || 0), 0) / 1024) };
   await shot('1-slow-3g');
 }
 
@@ -127,7 +122,7 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   };
 }
 
-// 2d. Before the portal: login help by tapping (web), and the classic page's sheets (nominee, death, login) by typing.
+// 2d. Before the portal: login help by tapping.
 {
   await fresh();
   const chip = (await chipLabels()).find((c) => /OTP नहीं आता/.test(c));
@@ -136,17 +131,8 @@ await send('Page.enable'); await send('Runtime.enable'); await send('Network.ena
   const said = await text();
   await js(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})); return 1`); await sleep(400);
   const web = { chip: !!chip, sheetOpened: /getting into the UAN portal/.test(d), aadhaarCentre: /Aadhaar Service Centre/.test(d), spokenAnswer: /आधार सेवा केंद्र/.test(said) };
-  // classic page
-  await send('Page.navigate', { url: 'about:blank' }); await sleep(200); await send('Page.navigate', { url: SITE + 'classic.html' }); await sleep(2500);
-  const typeClassic = async (t) => { await js(`const i=document.querySelector('#textInput'); i.value=${JSON.stringify(t)}; document.querySelector('#sendBtn').click(); return 1`); await sleep(1800);
-    return js(`const p=document.querySelector('#sheetPanel'); return p && !p.classList.contains('hidden') ? document.querySelector('#sheetTitle').textContent + '\\n' + document.querySelector('#sheetText').value : ''`); };
-  const cNom = await typeClassic('mujhe PF mein nominee jodna hai');
-  const cLogin = await typeClassic('password bhool gaya');
-  await send('Page.navigate', { url: 'about:blank' }); await sleep(200); await send('Page.navigate', { url: SITE + 'classic.html' }); await sleep(2500);
-  const cDeath = await typeClassic('papa ki death ho gayi, PF kaise milega');
-  const cRedact = await js(`const i=document.querySelector('#textInput'); i.value='mera naya mobile number 98765 43210 hai'; document.querySelector('#sendBtn').click(); return 1`).then(() => sleep(1200)).then(() => js(`return document.body.innerText.includes('98765')`));
-  results.beforeLogin = { web, classic: { nomineeSheet: /e-nomination/.test(cNom), loginSheet: /getting into the UAN portal/.test(cLogin) && /Forgot Password/.test(cLogin), deathSheet: /claims after a PF member dies/.test(cDeath), mobileNumberShown: cRedact } };
-  await shot('2d-classic-sheet');
+  results.beforeLogin = { web };
+  await shot('2d-login-help');
 }
 
 // 2e. Phone call: the simulated call for both fictional callers reaches a case and the helper sheet, with no page errors.

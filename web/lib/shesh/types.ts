@@ -19,7 +19,8 @@ export type Phase = 'opening' | 'asked_payment' | 'asked_origin' | 'asked_amount
 export type AsyncStatus = 'empty' | 'loading' | 'done' | 'error'
 
 export interface Capabilities {
-  sarvamConfigured: boolean
+  speechConfigured: boolean
+  documentsConfigured?: boolean
   configured?: boolean
   provider?: string
   providerName?: string

@@ -9,7 +9,7 @@ export function spokenDate(iso) {if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 
 export const rupees = n=>`₹${Number(n).toLocaleString('en-IN')}`;
 
 // What Vision reads from the fictional sample images (sample-screenshot.png, sample-passbook*.png, sample-epfo.png).
-// One copy, used by the credit-free mock and by the web app when Sarvam is offline. Always labelled as sample values.
+// One copy, used by the test stand-in (providers/mock.mjs) and by the web app when no reader is available. Always labelled as sample values.
 const row = (date, description, credit, debit) => ({ date, description, credit: credit ?? null, debit: debit ?? null });
 export const SAMPLE_READS = Object.freeze({
   document: { amount: 48500, status: 'Settled', settledDate: '2026-11-10', grievanceStatus: 'Disposed', disposedDate: '2026-11-12', claimId: 'DEMO0012345', remarks: null, fictional: true },

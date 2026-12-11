@@ -9,11 +9,23 @@ import { EmptyNote, MonoNote } from '../ui-bits'
 export function MeaningLensPanel() {
   const { state } = useShesh()
   const { readers, agree, why, question, branches, blocked } = state.lens
+  // With no language model on this server there is one reader; the card for a second one is not shown at all.
+  const dual = readers[1].available
+  const shown = dual ? readers : readers.slice(0, 1)
 
   return (
-    <PanelShell id="p-lens" number="02" title="Meaning Lens" hint="Two readers check what you meant. If they disagree, I ask again instead of guessing.">
-      <div className="grid grid-cols-2 gap-3">
-        {readers.map((r) => (
+    <PanelShell
+      id="p-lens"
+      number="02"
+      title="Meaning Lens"
+      hint={
+        dual
+          ? 'Two readers check what you meant. If they disagree, I ask again instead of guessing.'
+          : 'I read what you said with fixed rules. If a sentence could mean two things that lead to different actions, I ask instead of guessing.'
+      }
+    >
+      <div className={cn('grid gap-3', dual && 'grid-cols-2')}>
+        {shown.map((r) => (
           <div
             key={r.id}
             className={cn(
@@ -41,7 +53,7 @@ export function MeaningLensPanel() {
       )}
       {agree === null &&
         (readers.some((r) => r.available && r.kind) ? (
-          <MonoNote>{why || `rules reader only (${names.provider} offline)`}</MonoNote>
+          <MonoNote>{why || 'rules reader'}</MonoNote>
         ) : (
           <MonoNote>no reading yet · say something to Shesh</MonoNote>
         ))}

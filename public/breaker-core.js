@@ -1,5 +1,5 @@
 // Adversarial Breaker core (runs in Node and in the browser). See tools/breaker.mjs.
-// Tests Shesh's POLICY with a mocked language model; it does not measure Sarvam's accuracy.
+// Tests Shesh's POLICY with a mocked language model; it does not measure any model's accuracy.
 export const KNOWN_LIMITS = ['consent_no|haan abhi banao'];   // ASR flips "nahi" to "haan": both readers fooled; a draft appears, nothing is sent
 export function runBreaker({ M, R, C, fuzz = 0, seedIn = 7 }) {
   const P = M.PHASES;

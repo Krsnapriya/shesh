@@ -21,7 +21,7 @@ const voice = s => msg({ type: 'audio', audio: { id: 'sim-voice:' + Buffer.from(
 const text = s => msg({ type: 'text', text: { body: s } });
 const out = () => W.outbox.splice(0);
 
-test('whatsapp: nothing is sent to Sarvam before consent; consent is explicit', async () => {
+test('whatsapp: nothing is sent to the speech provider before consent; consent is explicit', async () => {
   await W.handleMessage(voice('mera PF nahi aaya'), services);
   assert.equal(calls.asr, 0, 'voice note before consent must not be transcribed');
   assert.equal(out()[0].type, 'interactive');

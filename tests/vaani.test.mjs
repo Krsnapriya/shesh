@@ -50,8 +50,8 @@ test('server with SPEECH_PROVIDER=vaani: speech goes to VAANI; understanding, tr
   });
   await new Promise(ok => fake.listen(0, '127.0.0.1', ok));
   const port = await new Promise(ok => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
-  const env = { ...process.env, PORT: String(port), SPEECH_PROVIDER: 'vaani', VAANI_URL: `http://127.0.0.1:${fake.address().port}`, VAANI_KEY: 'secret-1' };
-  delete env.SARVAM_MOCK; delete env.SARVAM_API_KEY; delete env.API_KEY; delete env.GEMINI_API_KEY;
+  const env = { ...process.env, PORT: String(port), SPEECH_PROVIDER: 'vaani', VAANI_URL: `http://127.0.0.1:${fake.address().port}`, VAANI_KEY: 'secret-1', SHESH_OCR: '0' };   // documents: the on-device reader is tested in ocr.test.mjs
+  delete env.SHESH_MOCK; delete env.GEMINI_API_KEY;
   const app = spawn(process.execPath, ['server.mjs'], { env, stdio: 'ignore' });
   const B = `http://127.0.0.1:${port}`;
   const post = (p, b, h = { 'Content-Type': 'application/json' }) => fetch(B + p, { method: 'POST', headers: h, body: typeof b === 'string' || Buffer.isBuffer(b) ? b : JSON.stringify(b) });

@@ -1,4 +1,4 @@
-// Read-back questions in each language: machine-translated from explicit English sources (Sarvam Mayura), then
+// Read-back questions in each language: machine-translated from explicit English sources, then
 // back-translated and checked for meaning. Only phrases that kept their meaning are here; anything missing falls back
 // to the checked Hindi. Native-speaker review is still pending. Keys are the Hindi sentence with amounts locked as ⟦1⟧.
 export const READBACK_PHRASES = {

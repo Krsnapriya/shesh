@@ -10,7 +10,7 @@ const services = {
   speakText: async (t, lang) => { spoken.push({ t, lang }); return { audio: Buffer.from('mp3').toString('base64'), codec: 'mpeg' }; },
   translateText: async (t, target) => ({ text: target === 'te-IN' ? 'TE:' + t : t }),
   understand: async () => null,
-  providerInfo: () => ({ name: 'Sarvam' }),
+  providerInfo: () => ({ name: 'VAANI' }),
 };
 const out = () => K.outbox.splice(0);
 let rec = 0;

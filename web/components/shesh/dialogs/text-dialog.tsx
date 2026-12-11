@@ -9,7 +9,7 @@ import { ActionButton, actionClass } from '../ui-bits'
 
 /** RTI draft, HR message, SMS summary and the helper link: text the worker sends themselves. Shesh never sends anything. */
 export function TextDialog() {
-  const { state, closeArtifact, shareNow, voiceNote, sarvamLive } = useShesh()
+  const { state, closeArtifact, shareNow, voiceNote, serverVoice } = useShesh()
   const a = state.artifact
   const [busy, setBusy] = useState(false)
   if (!a) return null
@@ -64,7 +64,7 @@ export function TextDialog() {
               Open in SMS
             </a>
           )}
-          {a.kind === 'sms' && sarvamLive && (
+          {a.kind === 'sms' && serverVoice && (
             <ActionButton
               disabled={busy}
               aria-busy={busy}

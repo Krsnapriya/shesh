@@ -1,7 +1,7 @@
 // PassbookMatch: where did the PF money go? Pure functions, no network.
 //
 // Input: the claim (amount + settlement date from EPFO's screen) and the worker's own bank transactions
-// (read from a passbook photo / statement screenshot by Sarvam Vision, or parsed from pasted bank SMS).
+// (read from a passbook photo / statement screenshot by the document reader, or parsed from pasted bank SMS).
 // Output: a verdict with evidence, never a guess presented as fact:
 //   MATCH_FULL   one credit is very likely the PF payment
 //   MATCH_TDS    one credit matches the claim minus TDS (only when TDS can apply)

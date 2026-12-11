@@ -66,7 +66,7 @@ async function sendButtons(to, body, buttons) {
 }
 
 // ---------- consent and deletion (DPDP-style: informed, specific, revocable) ----------
-const consentText = (p = { providerName: 'Sarvam', trainsOnData: false }) => 'नमस्ते, मैं शेष हूँ। मैं आपके PF का अटका पैसा ढूँढने में मदद करती हूँ।\n\n' +
+const consentText = (p = { providerName: 'VAANI', trainsOnData: false }) => 'नमस्ते, मैं शेष हूँ। मैं आपके PF का अटका पैसा ढूँढने में मदद करती हूँ।\n\n' +
   `शुरू करने से पहले: आपकी आवाज़ और भेजी गई फ़ोटो समझने के लिए ${p.providerName} को भेजी जाती है।${p.trainsOnData ? ` इस डेमो के मुफ़्त प्लान में ${p.providerName} इसे अपने AI को बेहतर बनाने के लिए रख सकता है और लोग इसे पढ़ सकते हैं, इसलिए असली जानकारी मत भेजिए।` : ''}` + ' आपकी बातचीत और केस ' + store.retentionDays + ' दिन तक रखा जाता है, फिर अपने-आप मिट जाता है। आपका फ़ोन नंबर हम सीधे नहीं रखते।\n' +
   'कभी भी "मेरा डेटा हटाओ" लिखिए या बोलिए, सब तुरंत मिट जाएगा।\n\nOTP, पासवर्ड या पूरा खाता नंबर कभी मत भेजिए।';
 const DELETE = /(data|डेटा|डाटा)\s*(hatao|हटाओ|mitao|मिटाओ|delete|डिलीट)|delete my data|forget me/i;
@@ -82,7 +82,7 @@ export async function handleMessage(msg, services) {
 
   if (DELETE.test(typed)) { await store.forget(from); return sendText(from, 'आपका सारा डेटा और केस मिटा दिया गया है। फिर से शुरू करना हो तो कोई भी संदेश भेजिए।'); }
   if (!rec?.consentAt) {
-    // Nothing is transcribed or read before consent: a voice note sent first is not sent to Sarvam.
+    // Nothing is transcribed or read before consent: a voice note sent first is not sent to the speech provider.
     if (typed === 'consent_no' || (rec?.asked && typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'no')) { await store.forget(from); return sendText(from, 'ठीक है। आपका कुछ भी नहीं रखा गया। जब चाहें "नमस्ते" भेजकर शुरू कर सकते हैं।'); }
     const yes = typed === 'consent_yes' || (typed && classifyUtterance(typed, PHASES.CONSENT).kind === 'yes' && rec?.asked);
     if (!yes) { await store.save(from, { asked: true }); return sendButtons(from, consentText(services.providerInfo?.()), [['consent_yes', 'हाँ, शुरू करें'], ['consent_no', 'नहीं']]); }

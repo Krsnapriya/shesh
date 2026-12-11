@@ -15,10 +15,10 @@ export class ApiError extends Error {
   }
 }
 
-// When Sarvam refuses (no credits, daily limit), every channel switches to the browser at once, as the classic app did.
-let onSarvamDown: (why: string) => void = () => {}
-export function whenSarvamDown(fn: (why: string) => void) {
-  onSarvamDown = fn
+// When the speech provider refuses (quota, daily limit, outage), every channel switches to the browser at once.
+let onProviderDown: (why: string) => void = () => {}
+export function whenProviderDown(fn: (why: string) => void) {
+  onProviderDown = fn
 }
 
 async function request<T>(path: string, init: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
@@ -29,7 +29,7 @@ async function request<T>(path: string, init: RequestInit & { timeoutMs?: number
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string; providerDown?: boolean }
       const msg = body.error || `HTTP ${res.status}`
-      if (body.providerDown || /no credits|credit|quota|daily demo limit|daily limit/i.test(msg)) onSarvamDown(msg)
+      if (body.providerDown || /no credits|credit|quota|daily demo limit|daily limit/i.test(msg)) onProviderDown(msg)
       throw new ApiError(`${path} → ${msg}`, res.status)
     }
     const type = res.headers.get('content-type') ?? ''
@@ -52,7 +52,7 @@ function postJson<T>(path: string, body: unknown, timeoutMs?: number) {
   })
 }
 
-export const UNCONFIGURED: Capabilities = { sarvamConfigured: false }
+export const UNCONFIGURED: Capabilities = { speechConfigured: false }
 
 export async function getCapabilities(): Promise<Capabilities> {
   try {

@@ -1,6 +1,6 @@
 name: Live check (after Vercel deploys)
 # Vercel's GitHub integration deploys every push to main. When the production deployment succeeds,
-# this runs the full Sarvam integration check against the public URL (a minute after each push).
+# this checks the public URL is up and honest about which speech provider it has (a minute after each push).
 on:
   push:
     branches: [main]
@@ -21,6 +21,6 @@ jobs:
           for i in $(seq 1 20); do curl -fsS "$BASE/healthz" && break; sleep 3; done
           curl -fsS "$BASE/api/capabilities"; echo
           curl -fsS "$BASE/" | grep -q "Not an official government app"
-      - name: Sarvam end to end on the public URL
+      - name: Server speech end to end on the public URL (when a provider is configured there)
         run: |
-          if curl -fsS "$BASE/api/capabilities" | grep -q '"sarvamConfigured":true'; then node tools/sarvam-smoke.mjs; else echo "::warning::SARVAM_API_KEY is not set on Vercel yet: running in browser-voice fallback"; fi
+          if curl -fsS "$BASE/api/capabilities" | grep -q '"speechConfigured":true'; then node tools/provider-smoke.mjs; else echo "Public URL runs browser voice and the rules reader (no server speech provider)."; fi

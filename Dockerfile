@@ -1,7 +1,7 @@
 # Shesh: zero-dependency Node server. No secret keys required to start.
 FROM node:20-alpine
 WORKDIR /app
-COPY package.json server.mjs sarvam-mock.mjs vercel.json ./
+COPY package.json server.mjs vercel.json ./
 COPY channels ./channels
 COPY providers ./providers
 COPY public ./public

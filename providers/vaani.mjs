@@ -1,5 +1,5 @@
 // VAANI speech provider: the user's own SraVaani fine-tune (NeMo) for speech recognition and ARTPARK-IISc DhVaani for
-// the voice, both self-hosted by vaani_service/app.py from the shesh-portals repo. No Sarvam calls.
+// the voice, both self-hosted by vaani_service/app.py from the shesh-portals repo. No cloud calls.
 //
 // What VAANI does not have, and what Shesh does instead:
 //   understanding model → the rules reader (MeaningLock's offline path); live translation → the checked fixed

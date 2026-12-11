@@ -24,10 +24,7 @@ export function SheshApp() {
         <p className="flex flex-wrap gap-x-4 gap-y-2 border-t-[1.5px] border-ink pt-4">
           <span>Fictional demo · not an official government app.</span>
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="/breaker.html">
-            Try to break it (Adversarial Breaker)
-          </a>
-          <a className="underline decoration-marigold decoration-2 underline-offset-4" href="/classic.html">
-            Classic interface
+            How we test it: try to break it
           </a>
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="https://github.com/Krsnapriya/shesh" rel="noopener noreferrer" target="_blank">
             Source code
