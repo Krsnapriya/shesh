@@ -62,6 +62,11 @@ Findings from the run:
   new on every start; the Mac must stay awake). On that address Shesh is public, so the fake Twilio is off; real calls
   work if you export the Twilio settings yourself and point the number's webhook at the printed address. One process
   keeps the call state in memory, so Upstash is not needed (`SHESH_SINGLE_PROCESS=1`). The live site stays on Sarvam.
+- **Real calls from the Mac:** fill in `~/shesh-vaani/twilio.env` yourself (the launcher refuses it unless it is
+  `chmod 600`; it is never committed). With `TWILIO_SET_WEBHOOK=1` the launcher points your Twilio number's incoming
+  calls at each run's new tunnel address, through Twilio's API with your credentials. On a trial account Twilio plays
+  its own trial notice first, and can only call numbers you verified in the Twilio console. With Twilio set, a
+  simulated call on that address also needs the help-desk PIN (typed in the real-call form).
 
 ## Licences and data
 

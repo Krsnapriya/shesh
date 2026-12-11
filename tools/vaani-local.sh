@@ -42,10 +42,26 @@ if [ "$TUNNEL" = 1 ]; then
   cloudflared tunnel --no-autoupdate --url "http://127.0.0.1:$PORT" > "$VAANI_HOME/logs/tunnel.log" 2>&1 & pids+=($!)
   URL=""; for i in $(seq 1 60); do URL="$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' "$VAANI_HOME/logs/tunnel.log" | head -1 || true)"; [ -n "$URL" ] && break; sleep 1; done
   [ -n "$URL" ] || { echo "the tunnel did not start; see $VAANI_HOME/logs/tunnel.log" >&2; exit 1; }
-  # Public: no fake Twilio. Real calls work if you exported TWILIO_*, CALL_PIN, CALL_ALLOWED_NUMBERS yourself; the
-  # call state stays in this one process, so Upstash is not needed. Twilio's webhooks and signatures use $URL.
+  # Public: no fake Twilio. Real calls use the Twilio settings in $VAANI_HOME/twilio.env (you fill it in; only you can
+  # read it; never committed). The call state stays in this one process, so Upstash is not needed. Twilio's webhooks
+  # and signatures use $URL.
+  TW="$VAANI_HOME/twilio.env"
+  if [ -f "$TW" ]; then
+    [ "$(stat -f %Lp "$TW")" = 600 ] || { echo "$TW must be readable only by you: chmod 600 $TW" >&2; exit 1; }
+    set -a; . "$TW"; set +a
+  fi
   EXTRA=(PUBLIC_ORIGIN="$URL" TRUST_CF_IP=1 SHESH_SINGLE_PROCESS=1 SESSION_KEY="${SESSION_KEY:-$(openssl rand -hex 24)}" PHONE_SALT="${PHONE_SALT:-$(openssl rand -hex 24)}")
   unset CALL_MOCK
+  # The tunnel address is new on every start, so the Twilio number's incoming-call webhook must follow it. Only when
+  # twilio.env says TWILIO_SET_WEBHOOK=1. The credentials go to curl on stdin, not on its command line.
+  if [ "${TWILIO_SET_WEBHOOK:-0}" = 1 ] && [ -n "${TWILIO_ACCOUNT_SID:-}" ] && [ -n "${TWILIO_AUTH_TOKEN:-}" ] && [ -n "${TWILIO_FROM:-}" ]; then
+    API="https://api.twilio.com/2010-04-01/Accounts/$TWILIO_ACCOUNT_SID"
+    auth() { printf 'user = "%s:%s"\n' "$TWILIO_ACCOUNT_SID" "$TWILIO_AUTH_TOKEN"; }
+    PN="$(auth | curl -s -K - -G "$API/IncomingPhoneNumbers.json" --data-urlencode "PhoneNumber=$TWILIO_FROM" | grep -o '"sid": *"PN[0-9a-f]*"' | head -1 | grep -o 'PN[0-9a-f]*' || true)"
+    if [ -n "$PN" ] && auth | curl -sf -K - -o /dev/null "$API/IncomingPhoneNumbers/$PN.json" --data-urlencode "VoiceUrl=$URL/api/call/incoming" -d VoiceMethod=POST; then
+      echo "Twilio: incoming calls to $TWILIO_FROM now go to $URL/api/call/incoming"
+    else echo "Twilio: could not set the incoming-call webhook for $TWILIO_FROM (check twilio.env)" >&2; fi
+  fi
 fi
 env SPEECH_PROVIDER=vaani VAANI_ASR_URL=http://127.0.0.1:8766 VAANI_TTS_URL=http://127.0.0.1:8765 VAANI_KEY="$KEY" PORT="$PORT" HOST=127.0.0.1 "${EXTRA[@]}" \
   node server.mjs > "$VAANI_HOME/logs/shesh.log" 2>&1 & pids+=($!)
