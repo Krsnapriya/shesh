@@ -98,7 +98,7 @@ test('callback: a yes is only accepted after a read-back; two unclear answers ha
   r = R.callbackStep(r.cb, 'हम्म'); assert.deepEqual(r.event.data, { outcome: 'unclear', confirmedByReadback: false });
   // Telugu: not received, confirmed
   r = R.callbackStep(R.startCallback('X', 'te-IN').cb, 'ఇంకా రాలేదు'); r = R.callbackStep(r.cb, 'అవును');
-  assert.deepEqual(r.event.data, { outcome: 'not_received', confirmedByReadback: true }); assert.match(r.say, /మూసివేయబడదు/);
+  assert.deepEqual(r.event.data, { outcome: 'not_received', confirmedByReadback: true }); assert.match(r.say, /దీన్ని మూసివేయరు/);
   // mixed and don't-know answers are never a yes
   assert.equal(R.hearYesNo('हाँ नहीं'), 'unclear'); assert.equal(R.hearOutcome('पता नहीं'), 'unclear'); assert.equal(R.hearOutcome('अभी तक नहीं आए'), 'not_received');
 });

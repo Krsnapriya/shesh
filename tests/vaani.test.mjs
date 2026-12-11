@@ -85,3 +85,14 @@ test('VAANI adapter: wrong-script output is moved to the caller language (short 
   const ok = createVaani({ asrUrl: 'http://asr', fetchImpl: say('हाँ सही है') });
   assert.equal((await ok.transcribe(Buffer.from('x'), 'audio/wav', 'auto')).transcript, 'हाँ सही है');
 });
+
+test('VAANI voice text: every English word Shesh can say in a Hindi/Telugu line (merged banks, claim statuses, Twilio) has a spoken spelling', async () => {
+  const { forVaaniVoice, SPOKEN_WORDS } = await import('../providers/vaani-voice-text.mjs');
+  const { MERGED_BANKS } = await import('../public/diagnose.js');
+  const src = (await import('node:fs')).readFileSync(new URL('../public/meaninglock.js', import.meta.url), 'utf8');
+  const statuses = JSON.parse(src.match(/const CLAIM_STATUSES=(\[[^\]]*\])/)[1].replace(/'/g, '"'));
+  const words = new Set([...MERGED_BANKS.map(b => b.into), ...statuses, 'Twilio'].flatMap(s => s.match(/[A-Za-z]+/g)));
+  for (const w of words) if (!/^[A-Z]{2,6}$/.test(w)) assert.ok(SPOKEN_WORDS[w.toLowerCase()], 'no spoken spelling for ' + w);
+  for (const lang of ['hi-IN', 'te-IN', 'kn-IN']) for (const s of [...MERGED_BANKS.map(b => b.into), ...statuses, 'Twilio'])
+    assert.doesNotMatch(forVaaniVoice(s, lang), /[A-Za-z]/, `${lang}: ${s}`);
+});

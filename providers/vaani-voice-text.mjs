@@ -36,6 +36,26 @@ const ZERO = { 'hi-IN': 'शून्य', 'te-IN': 'సున్నా', 'kn-IN
 const HI_DIGITS = ['शून्य', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ'];
 const digitWord = (c, lang) => c === '0' ? ZERO[lang] : lang === 'hi-IN' ? HI_DIGITS[+c] : below100(+c, lang);
 
+// English words Shesh says inside Hindi/Telugu lines: merged-bank names (public/diagnose.js), EPFO claim statuses
+// (public/meaninglock.js) and Twilio. DhVaani drops Latin words, so they are spelled as people say them.
+// [Hindi, Telugu]; Kannada uses the Telugu spelling moved to Kannada letters.
+export const SPOKEN_WORDS = Object.freeze({
+  twilio: ['ट्विलियो', 'ట్విలియో'], bank: ['बैंक', 'బ్యాంక్'], of: ['ऑफ़', 'ఆఫ్'], and: ['एंड', 'అండ్'], india: ['इंडिया', 'ఇండియా'],
+  indian: ['इंडियन', 'ఇండియన్'], union: ['यूनियन', 'యూనియన్'], canara: ['केनरा', 'కెనరా'], punjab: ['पंजाब', 'పంజాబ్'],
+  national: ['नेशनल', 'నేషనల్'], baroda: ['बड़ौदा', 'బరోడా'], state: ['स्टेट', 'స్టేట్'], syndicate: ['सिंडिकेट', 'సిండికేట్'],
+  andhra: ['आंध्रा', 'ఆంధ్రా'], corporation: ['कॉर्पोरेशन', 'కార్పొరేషన్'], allahabad: ['इलाहाबाद', 'అలహాబాద్'],
+  oriental: ['ओरिएंटल', 'ఓరియంటల్'], commerce: ['कॉमर्स', 'కామర్స్'], united: ['यूनाइटेड', 'యునైటెడ్'], dena: ['देना', 'దేనా'],
+  vijaya: ['विजया', 'విజయా'], bikaner: ['बीकानेर', 'బికనీర్'], jaipur: ['जयपुर', 'జైపూర్'], hyderabad: ['हैदराबाद', 'హైదరాబాద్'],
+  mysore: ['मैसूर', 'మైసూర్'], patiala: ['पटियाला', 'పటియాలా'], travancore: ['त्रावणकोर', 'ట్రావెన్‌కోర్'],
+  bharatiya: ['भारतीय', 'భారతీయ'], mahila: ['महिला', 'మహిళా'], lakshmi: ['लक्ष्मी', 'లక్ష్మీ'], vilas: ['विलास', 'విలాస్'],
+  settled: ['सेटल्ड', 'సెటిల్డ్'], but: ['बट', 'బట్'], returned: ['रिटर्न्ड', 'రిటర్న్‌డ్'], rejected: ['रिजेक्टेड', 'రిజెక్టెడ్'],
+  pending: ['पेंडिंग', 'పెండింగ్'], at: ['ऐट', 'ఎట్'], field: ['फ़ील्ड', 'ఫీల్డ్'], office: ['ऑफ़िस', 'ఆఫీస్'], under: ['अंडर', 'అండర్'],
+  process: ['प्रोसेस', 'ప్రాసెస్'], in: ['इन', 'ఇన్'], approved: ['अप्रूव्ड', 'అప్రూవ్డ్'], claim: ['क्लेम', 'క్లెయిమ్'],
+  received: ['रिसीव्ड', 'రిసీవ్డ్'],
+});
+const TE_TO_KN = w => [...w].map(c => { const o = c.codePointAt(0); return o >= 0x0C00 && o < 0x0C80 ? String.fromCodePoint(o + 0x80) : c; }).join('');
+const spokenWord = (w, lang) => { const e = SPOKEN_WORDS[w.toLowerCase()]; if (!e) return null; return lang === 'hi-IN' ? e[0] : lang === 'te-IN' ? e[1] : lang === 'kn-IN' ? TE_TO_KN(e[1]) : null; };
+
 export function forVaaniVoice(text, lang) {
   let t = String(text ?? '');
   if (lang === 'en-IN') return t.replace(/(?:₹\s*|\brs\.?\s*)([0-9]{1,3}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+)/gi, (m, d) => spokenAmount(Number(d.replace(/,/g, '')), 'en-IN') ?? m);
@@ -43,6 +63,6 @@ export function forVaaniVoice(text, lang) {
   else t = t.replace(/(?:₹\s*|\brs\.?\s*|\binr\s*)([0-9]{1,3}(?:,[0-9]{2})*,[0-9]{3}|[0-9]+)(?:\.[0-9]+)?/gi, (m, d) => spokenAmount(Number(d.replace(/,/g, '')), lang) ?? m);
   const names = (LETTERS[lang] || LETTERS['hi-IN']).split(' ');
   return t
-    .replace(/[A-Za-z]+/g, w => /^[A-Z]{1,6}$/.test(w) || w.length === 1 ? [...w.toUpperCase()].map(c => names[c.charCodeAt(0) - 65]).join(' ') : w)
+    .replace(/[A-Za-z]+/g, w => spokenWord(w, lang) ?? (/^[A-Z]{1,6}$/.test(w) || w.length === 1 ? [...w.toUpperCase()].map(c => names[c.charCodeAt(0) - 65]).join(' ') : w))
     .replace(/\d/g, c => ' ' + digitWord(c, lang) + ' ').replace(/ {2,}/g, ' ').replace(/ ([।.,?!])/g, '$1').trim();
 }

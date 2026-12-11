@@ -50,7 +50,7 @@ test('end to end, money still not received: the authority closed it, the citizen
   const { caseId } = await intake('lakshmi', ['అవును', 'అవును']);
   await act(caseId, 'accepted'); await act(caseId, 'resolution_returned', { kind: 'bank_details_corrected_and_paid' });
   const cb = (await C.simulatedCallback(caseId, 'demo', { replies: C.CALLBACK_SCRIPTS.not_received['te-IN'] })).body;
-  assert.equal(cb.headline.id, 'disputed'); assert.equal(cb.predicates.R, false); assert.match(cb.transcript.at(-1).text, /మూసివేయబడదు/);
+  assert.equal(cb.headline.id, 'disputed'); assert.equal(cb.predicates.R, false); assert.match(cb.transcript.at(-1).text, /దీన్ని మూసివేయరు/);
   const list = (await C.listCases('demo')).body;
   assert.ok(list.counts.disputed >= 1); assert.ok(list.cases.every(r => r.chainOk));
 });
