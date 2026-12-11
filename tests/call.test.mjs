@@ -70,6 +70,9 @@ test('call: Lakshmi (Telugu) — Shesh speaks Telugu, the returned payment and t
   const p = PERSONAS.lakshmi; let x;
   for (const s of ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు', 'అవును', 'అవును']) x = await answer(body.id, s);
   assert.match(x, /<Hangup\/>/); assert.match((await log(body.id)).outputs.authorityCase, /^SH-/);
+  const fixedLines = (await log(body.id)).log.filter(e => e.fixed);
+  assert.ok(fixedLines.length >= 3 && fixedLines.every(e => e.lang === 'te-IN' && !/[\u0900-\u097F]/.test(e.text)), 'handoff spoken in fixed Telugu, never machine-translated');
+  assert.match(fixedLines[0].text, /నాకు అర్థమైనది/);
   const l = await log(body.id);
   assert.equal(l.status, 'done');
   assert.ok(spoken.some(s => s.lang === 'te-IN'), 'Telugu voice used');

@@ -22,6 +22,8 @@ import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js'
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
 import { startHandoff, handoffStep, submittedLine } from '../public/resolution.js';
+// Handoff lines are fixed per language (public/resolution.js): spoken as written, never machine-translated.
+async function sayFixed(st, text, lang, services, hindi) { st.log.push({ who: 'shesh', text, lang, fixed: true }); return voice(text, lang, services, hindi || text); }
 import { createFromHandoff } from './cases.mjs';
 
 const SID = process.env.TWILIO_ACCOUNT_SID || '';
@@ -190,7 +192,7 @@ async function reply(st, o, services) {
   if (callDone(st.conv) && !st.handoff && !st.handoffDone && st.turns < MAX_TURNS) {
     const p = PERSONAS[st.persona];
     const hs = startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: p.lang });
-    st.handoff = hs.h; verbs.push(await say(st, hs.say, services));
+    st.handoff = hs.h; verbs.push(await sayFixed(st, hs.say, hs.h.lang, services, startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: 'hi-IN' }).say));
     await store.saveAny('call', st.id, st, CALL_TTL);
     return xml([...verbs, listen(st.id)]);
   }
@@ -233,16 +235,17 @@ export async function onTurn(id, params, services) {
 }
 
 async function handoffTurn(st, text, services) {
+  const hindi = handoffStep({ ...st.handoff, lang: 'hi-IN' }, text);   // Hindi twin, for the provider-down fallback voice
   const r = handoffStep(st.handoff, text); st.handoff = r.h;
-  if (!r.done) { const v = await say(st, r.say, services); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id)]); }
+  if (!r.done) { const v = await sayFixed(st, r.say, r.h.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id)]); }
   st.handoff = null; st.handoffDone = true; st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
-  let line = r.say;
+  let line = r.say, lineHi = hindi.say;
   if (r.submitted) {
     const p = PERSONAS[st.persona];
     const made = await createFromHandoff({ issue: r.h.issue, lang: p.lang, record: p.record, summary: st.conv.activeCase?.summary, origin: 'fictional persona record (phone call)', persona: p.id });
-    st.caseRef = made.id; if (st.outputs) st.outputs.authorityCase = made.id; line = submittedLine(made.id);
+    st.caseRef = made.id; if (st.outputs) st.outputs.authorityCase = made.id; line = submittedLine(made.id, r.h.lang); lineHi = submittedLine(made.id, 'hi-IN');
   }
-  const v = await say(st, line, services); await store.saveAny('call', st.id, st, CALL_TTL);
+  const v = await sayFixed(st, line, r.h.lang, services, lineHi); await store.saveAny('call', st.id, st, CALL_TTL);
   return hangup([v]);
 }
 

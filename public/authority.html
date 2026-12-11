@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#05050b"/>
+<title>shesh. · authority console (demo)</title>
+<link rel="stylesheet" href="./styles.css"/>
+<link rel="stylesheet" href="./call.css"/>
+<link rel="stylesheet" href="./authority.css"/>
+</head>
+<body>
+<div class="grid-bg" aria-hidden="true"></div>
+<header class="bar">
+  <div class="logo">shesh<span>.</span><small>authority console · demo</small></div>
+  <div class="bar-mid"><span class="pill warn" id="notice">Demo officer console · Not connected to EPFO</span></div>
+  <div class="bar-right"><a class="pill" href="./call.html">phone call</a> <a class="pill" href="./">← app</a></div>
+</header>
+<main class="call-main">
+  <section class="call-intro">
+    <h1>One case, tracked until the citizen confirms the outcome.</h1>
+    <p>A case is opened only after the caller confirms Shesh's read-back of the problem and agrees to send it. The officer
+      acts here; Shesh calls back. The case is <b>resolved and verified</b> only when all six checks are true. An authority
+      closing the grievance is one of the six, not the end.</p>
+    <p class="note" id="demoNote"></p>
+  </section>
+
+  <section class="call-panel">
+    <h2>Officer sign-in <small>PIN</small></h2>
+    <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo: demo)" aria-label="Officer PIN"/> <button class="btn" type="submit">Open cases</button></form>
+  </section>
+
+  <section class="call-panel" id="newCase">
+    <h2>Simulate an incoming call <small>fictional caller</small></h2>
+    <p class="note">Runs the end of a call: Shesh reads the problem back and asks consent. The server replays the caller's
+      replies itself before opening a case. The caller's record is a fictional fixture, never government data.</p>
+    <div class="row">
+      <select id="simPersona" aria-label="Caller"><option value="ramesh">Ramesh (fictional, Hindi)</option><option value="lakshmi">Lakshmi (fictional, Telugu)</option></select>
+      <select id="simAnswer" aria-label="How the caller answers"><option value="yes">Confirms and consents</option><option value="wrong">Says the read-back is wrong</option><option value="unclear">Answers unclearly</option></select>
+      <button class="btn" id="simIntake" type="button">Run intake</button>
+    </div>
+    <ol class="transcript" id="intakeLog" aria-live="polite"></ol>
+  </section>
+
+  <section class="call-panel">
+    <h2>Cases <small id="counts"></small></h2>
+    <table class="cases" aria-label="Cases"><thead><tr><th>Case</th><th>Issue</th><th>Status</th><th>Lang</th><th>Ledger</th></tr></thead><tbody id="caseRows"><tr><td colspan="5" class="note">Sign in to see cases.</td></tr></tbody></table>
+  </section>
+
+  <section class="call-panel" id="detail" hidden>
+    <h2 id="dTitle">Case</h2>
+    <p id="dHeadline" class="headline"></p>
+    <div class="checks" id="dChecks" aria-label="Six checks"></div>
+    <h3 id="dMissingH">Why it is not closed</h3><ul id="dMissing" class="note"></ul>
+    <h3>Facts, by source</h3><div id="dFacts" class="facts"></div>
+    <h3>Officer actions <small class="note">recorded as "demo officer (not EPFO)"</small></h3>
+    <div class="row actions">
+      <button class="btn" data-act="accepted">Accept for investigation</button>
+      <button class="btn" data-act="identity_verified">Record identity verified</button>
+      <button class="btn" data-act="info_requested">Request more information</button>
+      <button class="btn" data-act="action_recorded">Record corrective action</button>
+    </div>
+    <div class="row">
+      <select id="resKind" aria-label="Resolution"></select>
+      <input id="resText" placeholder="Resolution note (no real names or numbers)" aria-label="Resolution note"/>
+      <button class="btn" data-act="resolution_returned">Return resolution</button>
+    </div>
+    <div class="row">
+      <select id="evValue" aria-label="Payment evidence"><option value="true">Officer trace: credit reached the account</option><option value="false">Officer trace: no credit found</option></select>
+      <button class="btn" data-act="evidence">Record payment evidence</button>
+    </div>
+    <h3>Callback <small class="note">simulated; Shesh names the case, never the amount</small></h3>
+    <div class="row">
+      <select id="cbScript" aria-label="Citizen's answer"><option value="received">Citizen: money arrived</option><option value="not_received">Citizen: still not received</option><option value="unclear">Citizen: unclear answers</option></select>
+      <button class="btn" id="cbRun" type="button">Call back</button>
+    </div>
+    <ol class="transcript" id="cbLog" aria-live="polite"></ol>
+    <h3>Ledger <small id="dChain"></small></h3>
+    <ol class="ledger" id="dEvents"></ol>
+  </section>
+  <p class="note">Only an authorized officer can verify identity, approve action, move money or resolve a grievance. This
+    console demonstrates the workflow with fictional records; nothing here is sent to EPFO or any bank.</p>
+</main>
+<script type="module" src="./authority.js"></script>
+</body>
+</html>
