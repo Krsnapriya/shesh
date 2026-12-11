@@ -22,12 +22,16 @@ const now = () => performance.now();
 
 async function speak(text, lang, speaker) {
   const t0 = now();
-  const r = await fetch(`${SHESH}/api/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, speaker }), signal: AbortSignal.timeout(180000) });
+  const r = await politely(() => fetch(`${SHESH}/api/speak`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang, speaker }), signal: AbortSignal.timeout(180000) }));
   const j = await r.json().catch(() => ({}));
   const ms = Math.round(now() - t0);
   report.lines.push({ lang, chars: text.length, ms, ok: r.ok, cached: !!j.cached, text: text.slice(0, 80) });
   if (!r.ok) { report.failures = (report.failures || 0) + 1; throw new Error(`speak ${r.status}: ${j.error}`); }
   return { ...j, ms };
+}
+// Shesh rate-limits each address; cached lines come back faster than the limit refills, so wait and retry on 429.
+async function politely(send) {
+  for (let i = 0; ; i++) { const r = await send(); if (r.status !== 429 || i >= 20) return r; await new Promise(f => setTimeout(f, 4000)); }
 }
 // The browser resamples to 8 kHz in WebAudio; here ffmpeg does the same before recognition.
 function toPhoneWav(b64) {
@@ -40,7 +44,7 @@ function toPhoneWav(b64) {
 }
 async function hear(wav, lang) {
   const t0 = now();
-  const r = await fetch(`${SHESH}/api/transcribe?lang=${lang === 'hi-IN' ? 'auto' : lang}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(60000) });
+  const r = await politely(() => fetch(`${SHESH}/api/transcribe?lang=${lang === 'hi-IN' ? 'auto' : lang}`, { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav, signal: AbortSignal.timeout(60000) }));
   const j = await r.json(); if (!r.ok) throw new Error(`transcribe ${r.status}: ${j.error}`);
   return { ...j, ms: Math.round(now() - t0) };
 }

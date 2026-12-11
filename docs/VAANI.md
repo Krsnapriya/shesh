@@ -18,6 +18,7 @@ back to the browser's own speech, as when no provider is configured.
 
 ```bash
 tools/vaani-local.sh          # recognition :8766, voice :8765, Shesh :3000 — all on 127.0.0.1
+tools/vaani-local.sh --tunnel # the same, plus a public https address for a phone, a judge, or Twilio
 SHESH=http://localhost:3000 node tools/vaani-warm.mjs     # once: renders the demo's lines into the voice cache
 ```
 
@@ -30,19 +31,20 @@ the VAANI processes refuse any request without it (`X-Vaani-Key`).
 | What | Result |
 |---|---|
 | Model load at start-up | `.nemo` ~40 s, DhVaani ~5 s (the launcher does both before it says ready) |
-| Recognition, one caller answer (8 kHz) | median **0.7–1.2 s** when the Mac is otherwise idle; 6–8 s while DhVaani was rendering at the same time |
-| DhVaani voice, uncached | **~190 ms per character** (a 100-character line ≈ 13–19 s); short sentences (≤40 chars) median 6.0 s |
+| Recognition, one caller answer (8 kHz) | median **0.7–1.2 s** when the Mac is otherwise idle; 6–11 s while DhVaani renders at the same time (they share the GPU) |
+| DhVaani voice, uncached | **~94 ms per character at 8 steps** (`VAANI_TTS_STEPS=8`, the launcher's default; DhVaani's own 16 steps: ~195 ms/char). 30 Shesh lines (hi + te) through 8 kHz and SraVaani: character error rate 0.5 % at both 8 and 16 steps |
 | DhVaani voice, cached | instant (served from disk) |
 | Both simulated calls (Ramesh hi, Lakshmi te), synthetic voice → 8 kHz → SraVaani → rules reader | **both reach a case and both handoff yeses are heard**; a replay gives identical transcripts |
 | Full Ramesh call on `/call.html` in Chrome, warmed, playback off | 44 s, case sent to the console |
-| Warm-up for the demo (both calls, both scripted phone calls, every handoff/callback sentence in hi + te) | ~23 min once; 165 clips, 29 MB in `~/shesh-vaani/cache` |
+| Warm-up for the demo (both calls, both scripted phone calls, every handoff/callback sentence in hi + te) | ~8 min once at 8 steps (23 min at 16) |
 
 Findings from the run:
-- **"PF" is still lost**: "पता नहीं PF था या सैलरी" was heard as "पता नहीं था या सैलरी" (the same weakness the shesh-portals
-  evaluation found). The engine still moved on correctly in this script.
+- **"PF" was lost in the voice, not the recogniser**: DhVaani does not voice Latin letters, so the caller's audio of
+  "पता नहीं PF था" had no "PF" in it. Shesh now spells letters, digits and rupee amounts in the line's own script before
+  DhVaani (`providers/vaani-voice-text.mjs`); the same line is now heard as "पता नहीं पीएफ था या सैलरी".
 - **Wrong script on short answers**: "सिंडिकेट बैंक" came back in Kannada letters, a Telugu bank name and "లక్ష్మి పి"
-  in Devanagari. The adapter now moves such output to the caller's script; the result has small artefacts
-  ("सिंडिकेट् ब्यांक्").
+  in Devanagari. The adapter moves such output to the caller's script word by word and fixes word endings
+  ("सिंडिकेट ब्यांक", "బ్యాంక్"). Spelling inside a word can still differ ("ब्यांक" for "बैंक").
 - Lines that contain a case number are new every time, so on the web that one sentence is rendered live (10–20 s).
 
 ## What this means for each surface
@@ -51,17 +53,25 @@ Findings from the run:
   demo's lines once, and the cache makes repeats instant. Because the caller's cached audio is identical each run,
   recognition is identical too, so a warmed demo replays the same way.
 - **Phone call (Twilio):** Twilio waits 15 s for each answer. With VAANI each sentence is its own clip: cached
-  sentences play in DhVaani's voice; a sentence not cached within `VAANI_CALL_BUDGET_MS` (9 s) is spoken by Twilio's
-  built-in voice instead, and DhVaani keeps rendering it into the cache for next time. Sentences with a case's last
-  characters are always rendered live. Real callers say unscripted things, so expect a mix of voices on real calls.
-- **Vercel (shesh-alpha):** VAANI cannot run there. It could only reach VAANI through a tunnel to this Mac
-  (`VAANI_URL` + `VAANI_KEY` in Vercel), which changes on every restart and needs the Mac awake. The live site stays on
-  Sarvam unless you set `SPEECH_PROVIDER=vaani` yourself.
+  sentences play at once; a new one renders within `VAANI_CALL_BUDGET_MS` (9 s; at 8 steps that covers about 95
+  characters). A sentence still not ready plays a cached "एक पल।" and Twilio comes back to `/api/call/more` for it,
+  then carries on (listening comes after it). Only after three such waits does Twilio's own voice read the rest.
+  Tested with a fake slow VAANI (`tests/call-real.test.mjs`); not yet on a real call.
+- **Vercel (shesh-alpha):** VAANI cannot run there. Instead run everything on the Mac with
+  `tools/vaani-local.sh --tunnel`: a Cloudflare quick tunnel gives Shesh a public https address (printed at start,
+  new on every start; the Mac must stay awake). On that address Shesh is public, so the fake Twilio is off; real calls
+  work if you export the Twilio settings yourself and point the number's webhook at the printed address. One process
+  keeps the call state in memory, so Upstash is not needed (`SHESH_SINGLE_PROCESS=1`). The live site stays on Sarvam.
 
 ## Licences and data
 
 - **DhVaani-0.5 is CC-BY-NC-4.0: non-commercial use only.** A hackathon demo is non-commercial; a paid deployment
-  would need another voice.
+  needs either a commercial licence from ARTPARK-IISc or another voice.
+- **Tried: Indic Parler-TTS** (ai4bharat, Apache-2.0, gated on Hugging Face; pinned 660bc53). The same 30 Shesh lines
+  through 8 kHz and SraVaani: character error rate **1.1 %** (Hindi 0.3 %, Telugu 2.1 %) against DhVaani's 0.5 %, so
+  quality is usable. But on this Mac (MPS) it took **~1,850 ms per character**, about 20× DhVaani at 8 steps (median
+  50 s per short line; one 31-character Telugu line ran 10.5 min); float16 was no faster. Too slow for a live call or
+  the web on this Mac; it would need a CUDA GPU server. Not wired in.
 - The reference voice is DhVaani's own bundled synthetic sample, not a recording of a real person.
 - The `.nemo` is your private fine-tune; it is not uploaded anywhere. The voice cache (`~/shesh-vaani/cache`) and any
   audio are never committed.
