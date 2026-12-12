@@ -44,7 +44,7 @@ Twilio webhooks must carry a valid `X-Twilio-Signature`. Shesh's audio is served
 1. A Twilio account; verify your own phone number in the console (a trial account can only call verified numbers, at most five).
 2. A **non-Indian** Twilio number as `TWILIO_FROM`. Calls into India from +91 caller IDs fail.
 3. In Vercel: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `CALL_PIN`, `CALL_ALLOWED_NUMBERS`, `PUBLIC_ORIGIN`, plus Upstash (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`), `SESSION_KEY` and `PHONE_SALT`, because a call's state must survive between Vercel instances.
-4. Voice provider credits (Sarvam), or Gemini.
+4. A speech provider: self-hosted VAANI (`tools/vaani-local.sh --tunnel`), or Gemini.
 
 ## Limits, stated plainly
 
@@ -62,7 +62,11 @@ Twilio webhooks must carry a valid `X-Twilio-Signature`. Shesh's audio is served
 
 Sources: [Twilio voice pricing, India](https://www.twilio.com/en-us/voice/pricing/in) · [Twilio trial accounts](https://www.twilio.com/docs/usage/trials) · [Twilio India voice guidelines](https://www.twilio.com/en-us/guidelines/in/voice)
 
-## After the conversation: handoff to an officer, incoming calls
+## After the conversation: voice filing, incoming calls
+
+The old two-question handoff is replaced by **voice filing** (`public/filing.js`): Shesh matches the caller to the fictional member's profile with one question (birth year; never a UAN; a match is not identity verification), reads back each field of the complaint form (member, claim, bank account, problem, any amount received), takes the caller's correction when they say no, and files on the simulated grievance portal only after a final yes. Keys 1 and 2 answer every yes/no question. The original notes follow.
+
+### Earlier: handoff to an officer, incoming calls
 
 When the conversation is done, Shesh asks two more questions before hanging up: a read-back of the problem, then
 whether to send it to an officer. Only two yeses open a case in the demo authority console; the case number is read

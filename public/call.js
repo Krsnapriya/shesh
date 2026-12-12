@@ -63,7 +63,7 @@ function renderForm(v, asking = null) {
   id.className = 'idline ' + (v.identity === 'matched' ? 'ok' : v.identity === 'not_matched' ? 'bad' : '');
   $('#form').innerHTML = '';
   for (const f of v.fields) {
-    const st = f.key === asking && f.status === 'pending' ? 'asking' : f.status;
+    const st = f.key === asking && (f.status === 'pending' || f.status === 'disputed') ? 'asking' : f.status;   // a correction in progress is still being asked
     const li = document.createElement('li'); li.className = st;
     const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = f.label;
     const val = document.createElement('span'); val.className = 'val'; val.textContent = f.value || '—';

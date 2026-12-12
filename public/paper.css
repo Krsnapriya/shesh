@@ -11,6 +11,7 @@
 html,body{margin:0;background:var(--cloth);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.5}
 a{color:var(--ink);text-decoration-color:var(--marigold);text-decoration-thickness:2px;text-underline-offset:3px}
 :focus-visible{outline:3px solid var(--marigold);outline-offset:2px}
+[hidden]{display:none!important}
 .hidden{display:none!important}
 
 

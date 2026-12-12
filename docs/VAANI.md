@@ -1,14 +1,14 @@
-# VAANI instead of Sarvam
+# VAANI: self-hosted speech
 
-`SPEECH_PROVIDER=vaani` replaces Sarvam's speech with self-hosted VAANI models. No Sarvam call is made.
+`SPEECH_PROVIDER=vaani` runs Shesh's speech on self-hosted VAANI models. No cloud speech call is made. (Sarvam was removed on 12 Dec 2026: its account had no credits left and every call was failing.)
 
-| Job | Sarvam (default) | With VAANI |
+| Job | Before (Sarvam, removed) | With VAANI |
 |---|---|---|
 | Speech recognition | Saaras v4 | **Your SraVaani fine-tune** (`.nemo`, NeMo), self-hosted |
 | Voice | Bulbul v4 | **DhVaani-0.5** (ARTPARK-IISc), self-hosted, bundled synthetic reference voice |
 | Understanding | Sarvam-105B + rules reader | **Rules reader only** (MeaningLock's offline path) |
 | Translation | Mayura, number-gated | **Checked fixed phrases** (read-backs, handoff, callback), else Hindi |
-| Document reading | Sarvam Vision | **Off**: type the amount instead |
+| Document reading | Sarvam Vision | **Tesseract OCR + rules on the server** (providers/ocr.mjs); reads the fictional samples and a photographed test page field for field |
 
 Code: [`providers/vaani.mjs`](../providers/vaani.mjs) (adapter), `server.mjs` (switch), the service itself is
 `vaani_service/app.py` in the shesh-portals repo. Languages: Hindi, Telugu, Kannada, English; other languages fall
@@ -61,7 +61,7 @@ Findings from the run:
   `tools/vaani-local.sh --tunnel`: a Cloudflare quick tunnel gives Shesh a public https address (printed at start,
   new on every start; the Mac must stay awake). On that address Shesh is public, so the fake Twilio is off; real calls
   work if you export the Twilio settings yourself and point the number's webhook at the printed address. One process
-  keeps the call state in memory, so Upstash is not needed (`SHESH_SINGLE_PROCESS=1`). The live site stays on Sarvam.
+  keeps the call state in memory, so Upstash is not needed (`SHESH_SINGLE_PROCESS=1`). The public Vercel link has no VAANI and no Tesseract: browser voice and the rules reader, no document reading.
 - **Real calls from the Mac:** fill in `~/shesh-vaani/twilio.env` yourself (the launcher refuses it unless it is
   `chmod 600`; it is never committed). With `TWILIO_SET_WEBHOOK=1` the launcher points your Twilio number's incoming
   calls at each run's new tunnel address, through Twilio's API with your credentials. On a trial account Twilio plays
