@@ -3,6 +3,7 @@
  * it returns the Hindi replies to say and the effects a channel should show. Channels own audio, UI and storage.
  */
 import { newSession, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, lockIntent, PHASES, PHASE_KINDS, COMMAND_KINDS } from './meaninglock.js';
+import { scriptLanguage } from './speech-text.js';
 import { reconcile, reconcileLedger } from './reconcile.js';
 import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addDiary, syncCase } from './casefile.js';
 import { detectMergedBank, checkIfsc, matchNames, detectReturned } from './diagnose.js';
@@ -118,6 +119,8 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
   if (!text.trim()) return o;
   if (hit) { fx(o, { type: 'redacted' }); return say(o, 'OTP, पासवर्ड या खाता नंबर मुझे भी मत बताइए। मैं इनके बिना ही आपकी मदद कर सकती हूँ।'); }
   const c = o.conv;
+  // Typed text carries no language: take it from the script (Telugu letters, or English words), as for VAANI.
+  if (!lang) { lang = scriptLanguage(text); prob = 1; }
   // Switch reply language only on a real sentence, never on a bank or person's name.
   if (c.langMode === 'auto' && lang && !c.diag.step && text.trim().split(/\s+/).length >= 4) {
     const before = c.replyLang;
@@ -310,7 +313,7 @@ function finishDiag(o, line) {
 }
 
 // ---------- nominees by voice: who, what share, any minors. Names, Aadhaar and bank details are never asked here ----------
-const STOP_NOM = /^(?:chhodo|छोड़ो|छोड़ें|cancel|band karo|बंद करो|rehne do|रहने दो|baad mein|बाद में|ఆపు|ఆపండి|ఆపేయ|వదిలేయ|తర్వాత)(?:\s|$)/i;
+const STOP_NOM = /^(?:(?:chhodo|छोड़ो|छोड़ें|cancel|skip|stop|later|band karo|बंद करो|rehne do|रहने दो|baad mein|बाद में|ఆపు|ఆపండి|తర్వాత)(?:\s|$)|ఆపేయ|వదిలేయ|వదిలెయ)/i;
 const EQUAL = /barabar|बराबर|equal|सम(ान)?\s*हिस्से|సమానం|సమానంగా/i;
 const groupHi = people => { const m = new Map(); for (const p of people) m.set(p.hi, (m.get(p.hi) || 0) + 1); return [...m].map(([h, n]) => n > 1 ? `${n} ${h}` : h).join(', '); };
 function handleNom(o, text) {
@@ -359,7 +362,7 @@ function caseCommand(o, text) {
   // (A long "14470 ne bola ki …" is still saved to the diary: that only records what the worker said.)
   const shortCmd = text.trim().split(/\s+/).length <= 12;
   // Assisted filing: a sheet for whoever helps the worker type it in, with the worker beside them for the OTP.
-  if (shortCmd && /(parcha|parchi|पर्चा|पर्ची|helper sheet|\bsheet\b|kaise bhar|कैसे भर|form kaise|फ़ॉर्म कैसे|फॉर्म कैसे|kaise file|कैसे फ़ाइल|कैसे फाइल|padh nahi|पढ़ नहीं|likh nahi|लिख नहीं|anpadh|अनपढ़|padhna nahi|पढ़ना नहीं)/.test(t)) {
+  if (shortCmd && /(parcha|parchi|पर्चा|पर्ची|helper sheet|\bsheet\b|షీట్|kaise bhar|कैसे भर|form kaise|फ़ॉर्म कैसे|फॉर्म कैसे|kaise file|कैसे फ़ाइल|कैसे फाइल|padh nahi|पढ़ नहीं|likh nahi|लिख नहीं|anpadh|अनपढ़|padhna nahi|पढ़ना नहीं)/.test(t)) {
     const s = caseSheet(c.activeCase); fx(o, { type: 'sheet', kind: 'case' });
     say(o, `${s.forWorker} ${s.safety[1].hi}`); return true;
   }
@@ -368,17 +371,17 @@ function caseCommand(o, text) {
     const m = text.match(/[A-Za-z]{0,6}\d[A-Za-z0-9]{7,}/); if (!m) { say(o, 'UTR नंबर साफ नहीं सुना। एक-एक अक्षर बोलिए या लिखकर भेजिए।'); return true; }
     c.pendingCaseAction = { type: 'utr', utr: m[0] }; say(o, `UTR ${m[0].split('').join(' ')} दर्ज करूँ? हाँ या नहीं।`); return true;
   }
-  if (shortCmd && /(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज)/.test(t) && /(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया)/.test(t)) {
+  if (shortCmd && /(file|फ़ाइल|फाइल|submit|भेज|bhej|darj|दर्ज|ఫైల్|ఫిర్యాదు|పంప|నమోదు)/.test(t) && /(kar diya|कर दिया|diya|दिया|ho gaya|हो गया|done|kiya|किया|\bfiled\b|submitted|\bsent\b|చేశాను|పంపాను)/.test(t)) {
     const m = text.match(/[A-Za-z0-9][A-Za-z0-9\/-]{5,}/g); const reg = m ? m.find(x => /\d/.test(x)) : null;
     c.pendingCaseAction = { type: 'filed', reg }; say(o, `आपने शिकायत भेज दी${reg ? `, नंबर ${reg}` : ''}, यह दर्ज करूँ? हाँ या नहीं।`); return true;
   }
   if (/rti|आरटीआई|आर टी आई/.test(t)) { fx(o, { type: 'rti' }); say(o, 'RTI का मसौदा तैयार है। इसमें भुगतान की तारीख, IFSC, UTR और पैसा लौटा या नहीं, यह सब माँगा गया है।'); return true; }
-  if (/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक)/.test(t)) { const n = nextStep(c.activeCase); say(o, n ? `अगला कदम: ${n.hi}` : 'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।'); fx(o, { type: 'next', step: n }); return true; }
-  if (/(ne|ने)\s+(bola|kaha|बोला|कहा|bataya|बताया)|unhone|उन्होंने/.test(t)) {
+  if (/(aage kya|आगे क्या|kya karun|क्या करूँ|mera case|मेरा केस|status|next step|kahan tak|कहाँ तक|what\s*(should|do|can)\s*i\s*do|what\s*next|what\s*now|తర్వాత\s*ఏమి|ఇప్పుడు\s*ఏం)/.test(t)) { const n = nextStep(c.activeCase); say(o, n ? `अगला कदम: ${n.hi}` : 'सारे कदम पूरे हो गए हैं। अगर पैसा आ गया हो, तो केस बंद कर सकते हैं।'); fx(o, { type: 'next', step: n }); return true; }
+  if (/(ne|ने)\s+(bola|kaha|बोला|कहा|bataya|बताया)|unhone|उन्होंने|\b(said|told me)\b|చెప్పారు/.test(t)) {
     const who = /14470|helpline|हेल्पलाइन/.test(t) ? 'Helpline 14470' : /office|ऑफिस|daftar|दफ़्तर|camp|कैंप/.test(t) ? 'EPFO office' : /bank|बैंक/.test(t) ? 'Bank' : /hr|एचआर|company|कंपनी/.test(t) ? 'HR' : 'Official';
     saveCase(o, addDiary(c.activeCase, { who, said: text, date: c.today })); say(o, 'लिख लिया, आज की तारीख के साथ। यह RTI और आगे की शिकायत में सबूत की तरह जाएगा।'); return true;
   }
   if (/(hr|एचआर|company|कंपनी)/.test(t) && /(message|मैसेज|संदेश|likho|लिखो|bhejo|भेजो)/.test(t)) { fx(o, { type: 'hr' }); say(o, 'HR के लिए संदेश तैयार है, हिंदी और अंग्रेज़ी में।'); return true; }
-  if (shortCmd && /^(share|शेयर)\b|\b(helper|madadgar|मददगार)\b.*(bhejo|भेजो|link|लिंक)|(link|लिंक)\s*(bhejo|भेजो|do|दो)/i.test(t)) { fx(o, { type: 'share' }); say(o, 'मदद करने वाले के लिए लिंक भेज रही हूँ। इसमें आपका नाम और पूरा UTR नहीं है।'); return true; }
+  if (shortCmd && /^(share|शेयर)\b|\b(helper|madadgar|मददगार)\b.*(bhejo|भेजो|link|लिंक)|(link|लिंक)\s*(bhejo|भेजो|do|दो)|send\s*(the\s*|a\s*)?link|లింక్\s*పంప/i.test(t)) { fx(o, { type: 'share' }); say(o, 'मदद करने वाले के लिए लिंक भेज रही हूँ। इसमें आपका नाम और पूरा UTR नहीं है।'); return true; }
   return false;
 }

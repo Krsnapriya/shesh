@@ -2,6 +2,8 @@
 
 What we measured, how, and what it does **not** show. Raw sources stay outside this repository; only aggregates are published.
 
+> Measurements that name Sarvam (Sarvam-105B, Mayura, Saaras) were made with that stack, which was removed on 12 Dec 2026 ([VAANI.md](VAANI.md)). They are kept as measured; they do not describe the speech models running now. The rules-only results (§1, §3, §7, the breaker) do not depend on any provider.
+
 ## 1. The problem is real and recurring: 1,052 public worker complaints
 
 **Source:** first-level comments on two public advice pages about "PF claim settled but not credited" (hrcabin.com, basunivesh.com), Dec 2017 – Mar 2026. Both sites' robots.txt permit crawling; two pages were fetched once. Site-author replies were excluded. Names, phone numbers, UANs, emails, account numbers and sign-offs were removed before analysis. The corpus is kept locally and is not published.

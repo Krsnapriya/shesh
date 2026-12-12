@@ -1,3 +1,4 @@
+import { fixedReply } from './reply-i18n.js';
 // Turns on-screen text into text that sounds natural when spoken.
 // Display text keeps symbols (₹48,500, “Settled”, UTR); speech gets words a person would actually say.
 
@@ -117,6 +118,9 @@ export function restoreFacts(s, vals) { return String(s).replace(/⟦\s*(\d+)\s*
 export async function gateTranslate(hindi, target, translate, phrases = {}) {
   if (!target || target === 'hi-IN') return { text: hindi, lang: 'hi-IN', checked: true };
   { const { text: locked, vals } = protectFacts(hindi); const fixed = phrases[target]?.[locked]; if (fixed) return { text: restoreFacts(fixed, vals), lang: target, checked: true, reviewed: true }; }
+  // Every sentence the conversation says has a fixed English and Telugu line (public/reply-i18n.js): used first, so
+  // no live translation is needed (VAANI has none) and nothing unchecked is spoken.
+  { const fixed = fixedReply(hindi, target); if (fixed && sameFacts(fixed, hindi)) return { text: fixed, lang: target, checked: true, reviewed: true, fixed: true }; }
   try {
     const t1 = await translate(hindi, target);
     if (t1 && sameFacts(t1, hindi)) return { text: t1, lang: target, checked: true };
@@ -125,4 +129,16 @@ export async function gateTranslate(hindi, target, translate, phrases = {}) {
     if (t2 && !/⟦/.test(t2) && sameFacts(t2, hindi)) return { text: t2, lang: target, checked: true, retried: true };
   } catch { /* fall through to verified Hindi */ }
   return { text: hindi, lang: 'hi-IN', checked: false, fellBack: true };
+}
+
+/* The language a transcript is written in, by its letters: Telugu, Kannada, Devanagari (Hindi), or Latin that reads
+ * as English (romanised Hindi like "paisa nahi aaya" stays Hindi). null when unclear. */
+export function scriptLanguage(text) {
+  const t = String(text || ''); const n = re => (t.match(re) || []).length;
+  const te = n(/[\u0C00-\u0C7F]/g), kn = n(/[\u0C80-\u0CFF]/g), hi = n(/[\u0900-\u097F]/g), la = n(/[A-Za-z]/g);
+  const top = Math.max(te, kn, hi, la); if (!top) return null;
+  if (top === te) return 'te-IN'; if (top === kn) return 'kn-IN'; if (top === hi) return 'hi-IN';
+  const words = t.toLowerCase().match(/[a-z']+/g) || [];
+  const hinglish = words.filter(w => /^(nahi|nahin|nhi|hai|hain|tha|thi|aaya|aaye|aayi|paisa|paise|mera|meri|mere|ka|ki|ke|ko|kya|haan|ji|abhi|tak|kal|bhi|par|aur|gaya|gayi|hua|kuch|pata|bolo|karo|kar|raha|rahi)$/.test(w)).length;
+  return hinglish * 4 >= words.length ? 'hi-IN' : 'en-IN';
 }

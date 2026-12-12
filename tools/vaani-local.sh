@@ -91,8 +91,8 @@ env SPEECH_PROVIDER=vaani VAANI_ASR_URL=http://127.0.0.1:8766 VAANI_TTS_URL=http
 for i in $(seq 1 30); do curl -fs "127.0.0.1:$PORT/healthz" >/dev/null && break; sleep 1; done
 [ "$SERVICE" = 1 ] && { caffeinate -ims -w $$ & pids+=($!); }   # no idle sleep while serving (a closed lid on battery still sleeps)
 # Load both models now (the .nemo takes ~40 s, DhVaani ~5 s), so the first caller does not wait for it.
-tmpw="$(mktemp -t shesh-probe).wav"; ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=300:duration=1" -ar 8000 -ac 1 "$tmpw"
-curl -s -m 180 -o /dev/null -X POST "127.0.0.1:8766/transcribe?lang=hi-IN" -H "X-Vaani-Key: $KEY" --data-binary @"$tmpw" || true; rm -f "$tmpw"
+tmpw="$VAANI_HOME/logs/probe.wav"; ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=300:duration=1" -ar 8000 -ac 1 "$tmpw"
+curl -s -m 180 -o /dev/null -X POST "127.0.0.1:8766/transcribe?lang=hi-IN" -H "X-Vaani-Key: $KEY" --data-binary @"$tmpw" || true
 curl -s -m 180 -o /dev/null -X POST 127.0.0.1:8765/speak -H "X-Vaani-Key: $KEY" -H 'Content-Type: application/json' -d '{"text":"नमस्ते।","lang":"hi-IN"}' || true
 echo "Shesh with VAANI: http://localhost:$PORT  (phone-call page /call.html, officer console /authority.html)"
 if [ "$TUNNEL" = 1 ]; then
@@ -105,7 +105,10 @@ if [ "$TUNNEL" = 1 ]; then
   [ "$SERVICE" = 1 ] && osascript -e "display notification \"$URL\" with title \"Shesh is live\" subtitle \"New public address (also in ~/shesh-vaani/public-url.txt)\"" 2>/dev/null || true
 fi
 # Stay up while every part is up. If one stops, exit (the trap stops the rest): under launchd, everything restarts.
+# Every 2 minutes the speech model hears the 1-second probe: after a quiet spell its first real answer took ~10 s.
+tick=0
 while :; do
   for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null || { echo "$(date '+%F %T') a part of Shesh stopped (pid $p); stopping the rest" >&2; exit 1; }; done
-  sleep 5
+  sleep 5; tick=$((tick+1))
+  if [ $((tick % 24)) = 0 ] && [ -s "$tmpw" ]; then curl -s -m 30 -o /dev/null -X POST "127.0.0.1:8766/transcribe?lang=hi-IN" -H "X-Vaani-Key: $KEY" --data-binary @"$tmpw" || true; fi
 done

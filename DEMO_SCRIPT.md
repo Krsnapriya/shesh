@@ -23,16 +23,26 @@ YouTube accepts the `.webm` from the recorder. Optional: `tools/finish-video.sh 
 
 # Finale: live stage demo (about 3 minutes, your own voice)
 
-**Setup:** phone + wired/Bluetooth headphones (laptop speakers trigger barge-in), your own hotspot, Sarvam balance checked that morning, `docker compose up` running on the laptop as fallback (browser-voice mode if the network fails).
+The recorded shot list above is the Round 1 video (made with the earlier Sarvam stack, removed on 12 Dec 2026). The finale runs on the stack below.
+
+**What runs:** the Mac service (`tools/vaani-local.sh` under launchd): VAANI speech on the Mac (SraVaani listening, DhVaani speaking), Tesseract reading photos, the rules reader deciding, a Cloudflare tunnel giving the public link. No cloud speech or language model is called.
+
+**Setup, the morning of:**
+- Open the address in `~/shesh-vaani/public-url.txt` (it changes when the service restarts). `/api/capabilities` must say `"provider":"vaani"`.
+- Warm the voices once: `SHESH=<that address> node tools/vaani-warm.mjs` (Hindi demo lines, then `--languages` for English and Telugu). Cached lines play in under 0.2 s; a new sentence takes 3–6 s.
+- Mac on power, lid open. Headphones (laptop speakers trigger barge-in). Your own hotspot.
+- **Backup:** https://shesh-alpha.vercel.app. Browser voice, no photo reading (the sample buttons show the sample's values and say so), nothing saved on the server. Same rules, same replies.
 
 | Beat | Say / do | The jury sees |
 |---|---|---|
-| 0:00 | "8 crore PF claims a year. 16 lakh grievances. In 1,052 real complaints we read, most workers whose claim said Settled couldn't say *why* their money was stuck: about 3 in 4 in a hand-labelled sample." | Title / evidence slide |
-| 0:20 | Sample screenshot → "haan, sahi hai" → "complaint band ho gayi, par paise nahi aaye" → talk over Shesh: "ruko… kal ek payment aaya, PF tha ya salary, pata nahi" | Meaning Lens: three branches, two blocked; both readers agree |
+| 0:00 | "EPFO settled 8.31 crore claims last year and got 16 lakh grievances. We read 1,052 public complaints: when *Settled* money doesn't arrive, nearly 3 in 4 can't say why." (docs/EVIDENCE.md §1–2) | Title / evidence slide |
+| 0:20 | **Try the sample screenshot** → "haan, sahi hai" → "complaint band ho gayi, par paise nahi aaye" → talk over Shesh: "ruko… kal ek payment aaya, PF tha ya salary, pata nahi" | Meaning Lens: three branches, two blocked; it asks one question |
 | 1:00 | **Sample passbook**: "So Shesh reads the passbook." | ₹18,200 = salary (monthly pattern), no PF after settlement |
 | 1:25 | **Two-ledger sample**: "Now the EPFO passbook too." | PF ₹31,200 ✓ arrived · Pension ₹17,300 ✕ not in account; spoken verdict |
-| 1:55 | "We tried to break it": the adversarial slide (look-alike credits made it say "found" 82% of the time; now it says "confirm with your bank") | Honest failure + fix |
-| 2:00 | **Judge challenge** at `/breaker.html`: "You are the AI. Lie as confidently as you like." Juror sets the model to 0.99 "payment came" against "paise nahi aaye" → Shesh asks instead. Then Run: 2,269 attacks in under a second; 0 wrong commitments from random model outputs; 1 known limit shown openly | Model proposes, code decides |
-| 2:10 | **"Try to make it lie"**: say "poora paisa aa gaya" after the passbook showed nothing | Shesh questions it against the passbook; insisting is recorded as a contradiction |
-| 2:25 | **Hand a juror the mic**: "Say anything about your PF, in any language." | Shesh replies in their language |
-| 2:45 | Case ladder: who reads it, when to move up; helper link | Close |
+| 1:55 | "We tried to break it": look-alike credits made it say "found" 82% of the time; now it says "confirm with your bank" (EVIDENCE §3) | Honest failure + fix |
+| 2:00 | **Judge challenge** at `/breaker.html`: "You are the AI. Lie as confidently as you like." Set the model to 0.99 "payment came" against "paise nahi aaye" → Shesh asks instead. Run: 2,269 attacks, 0 wrong commitments outside 1 known limit, shown openly | A model may only propose; code decides. (On VAANI the rules reader runs alone; the breaker is how we show a model could be added without handing it the decision.) |
+| 2:10 | **"Try to make it lie"**: "poora paisa aa gaya" after the passbook showed nothing | Shesh questions it against the passbook |
+| 2:25 | **Hand a juror the mic**: "Talk about your PF in Hindi, English or Telugu." | Reply in their language, with the Hindi it was checked against underneath. Telugu lines are not yet reviewed by a native speaker: say so if asked. Other languages are heard, answered in Hindi. |
+| 2:45 | Case ladder: who reads it, when to move up; helper sheet | Close |
+
+**If something fails on stage:** a slow first reply → keep talking, it is loading the voice; no voice at all → the reply is on screen and the browser speaks it; the link is down → Vercel backup, same flow.

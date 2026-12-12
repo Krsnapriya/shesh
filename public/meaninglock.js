@@ -13,24 +13,27 @@ const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|uns
 const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages|జీతం|జీతము|శాలరీ|సాలరీ/i);
 const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ|పీఎఫ్|పిఎఫ్|ఈపీఎఫ్ఓ/i);
 const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha|డబ్బు|పైసలు|పేమెంట్|అమౌంట్|వచ్చింది|వచ్చాయి/i);
-const observed=s=>has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
-const neverReceived=s=>has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
+const observed=s=>observedEnglish(s)||has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
+const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
   // Hindi often puts the negation AFTER the verb: "पैसा आया नहीं", "paise aaye hi nahi", "paisa mila nahi".
   ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i)
   // Telugu (not native-reviewed): the negation is fused into the verb: రాలేదు (didn't come), పడలేదు, జమ కాలేదు, అందలేదు.
   ||has(norm(s),/(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్|ఏమీ|ఏం|ఏ\s*పేమెంట్|ఇంకా|ఇప్పటి\s*వరకు).{0,40}(రాలేదు|రాలే|పడలేదు|జమ\s*కాలేదు|క్రెడిట్\s*కాలేదు|అందలేదు|రావడం\s*లేదు)/i);
-const correction=s=>has(norm(s),/ruko|रुको|wait|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
+// English (mentors, English-speaking workers): "did not get any money", "money not credited", "still waiting for my PF".
+const negEnglish=s=>has(norm(s),/\b(?:did\s*not|didn'?t|have\s*not|haven'?t|has\s*not|hasn'?t|not|never|yet\s*to)\s+(?:yet\s+|even\s+|been\s+)?(?:get|got|gotten|receive|received|come|came|reach|reached|arrive|arrived|credited|deposited|see|seen|show|shown|showing)\b|\b(?:money|payment|amount|pf|fund|funds|settlement|credit)\b.{0,30}\b(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:come|came|received|credited|reached|arrived|deposited|showing|shown|visible)\b|\bno\s+(?:money|payment|credit|amount|deposit)\b|\bstill\s+waiting\b|\bwaiting\s+for\s+(?:my\s+)?(?:pf|money|payment|amount|fund|settlement)\b|\bnothing\s+(?:came|has\s+come|arrived|was\s+credited|credited)\b/i);
+const observedEnglish=s=>!negEnglish(s)&&has(norm(s),/\b(?:got|received|came|arrived|credited|deposited|saw)\b.{0,25}\b(?:payment|money|amount|credit|deposit|transfer)\b|\b(?:payment|money|amount|credit|deposit|transfer)\b.{0,25}\b(?:came|arrived|credited|deposited|received|showed\s+up|appeared)\b/i);
+const correction=s=>has(norm(s),/ruko|रुको|(?:^|\s)wait(?:\s|$)|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
 const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b|(?:^|\s)(?:ఆపు|ఆపండి|ఆపేయి|ఆపేయండి)(?:\s|$)/i);
 // Latin command words are whole-word only: "already" must not read as "read", nor "credited" as "edit".
 const repeat=s=>has(norm(s),/\b(dobara|repeat|phir\s*sunao)\b|दुबारा|दोबारा|फिर\s*सुनाओ|మళ్ళీ\s*చెప్ప|మళ్లీ\s*చెప్ప/i);
-const english=s=>has(norm(s),/\b(english|inglish|angrezi)\b|अंग्रेज़ी|अंग्रेजी/i);
+const english=s=>has(norm(s),/\b(english|inglish|angrezi)\b|अंग्रेज़ी|अंग्रेजी|ఇంగ్లీష్|ఇంగ్లిష్/i);
 const hindi=s=>has(norm(s),/\bhindi\b|हिंदी|हिन्दी/i);
-const short=s=>has(norm(s),/\b(short|chhota)\b|छोटा|संक्षिप्त|कम\s*शब्द/i);
-const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बदलो|सुधार|बदल\s*(दो|दीजिए)/i);
+const short=s=>has(norm(s),/\b(short|chhota)\b|छोटा|संक्षिप्त|कम\s*शब्द|చిన్నగా|క్లుప్తంగా|తగ్గించు/i);
+const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बदलो|सुधार|बदल\s*(दो|दीजिए)|మార్చు|మార్చండి/i);
 const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao|మెసేజ్|మెసెజ్|ఫిర్యాదు|కంప్లైంట్|తయారు\s*చేయ/i);
 const copy=s=>has(norm(s),/\bcopy\b|कॉपी/i);
-const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो/i);
+const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो|వినిపించు|వినిపించండి|చదివి\s*విని|చదవండి/i);
 const amounts=s=>{
  const cleaned=String(s||'').replace(/,/g,'').replace(/(\d)\s+(?=\d{3}(?!\d))/g,'$1');
  const devanagari='०१२३४५६७८९';
@@ -41,7 +44,10 @@ const amounts=s=>{
 // Spoken amounts: "das hazaar", "दस हज़ार", "10 हज़ार", "sadhe das hazaar", "ek lakh bees hazaar".
 const ROMAN_NUM={ek:1,do:2,teen:3,tin:3,char:4,chaar:4,paanch:5,panch:5,chhe:6,chhah:6,che:6,saat:7,sat:7,aath:8,ath:8,nau:9,das:10,dus:10,gyarah:11,barah:12,terah:13,chaudah:14,pandrah:15,solah:16,satrah:17,atharah:18,unnis:19,bees:20,bis:20,pachchis:25,pachis:25,tees:30,tis:30,chalis:40,chaalis:40,pachas:50,pachaas:50,saath:60,sath:60,sattar:70,assi:80,nabbe:90};
 const DEV_NUM=Object.fromEntries(HI_0_99.map((w,i)=>[w.normalize('NFKC'),i]));
-const MULT={sau:100,'सौ':100,hundred:100,hazaar:1000,hazar:1000,hajar:1000,thousand:1000,'हज़ार':1000,'हजार':1000,k:1000,lakh:100000,lac:100000,'लाख':100000};
+// English and Telugu number words (Telugu not native-reviewed): "forty eight thousand five hundred", "నలభై ఎనిమిది వేల ఐదు వందలు".
+const EN_NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fourty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+const TE_NUM=Object.fromEntries(Object.entries({'ఒకటి':1,'ఒక':1,'రెండు':2,'మూడు':3,'నాలుగు':4,'ఐదు':5,'అయిదు':5,'ఆరు':6,'ఏడు':7,'ఎనిమిది':8,'తొమ్మిది':9,'పది':10,'పదకొండు':11,'పన్నెండు':12,'పదమూడు':13,'పద్నాలుగు':14,'పదిహేను':15,'పదహారు':16,'పదిహేడు':17,'పద్దెనిమిది':18,'పందొమ్మిది':19,'ఇరవై':20,'ముప్పై':30,'నలభై':40,'యాభై':50,'అరవై':60,'డెబ్బై':70,'ఎనభై':80,'తొంభై':90}).map(([k,v])=>[k.normalize('NFKC'),v]));
+const MULT={sau:100,'सौ':100,hundred:100,hundreds:100,hazaar:1000,hazar:1000,hajar:1000,thousand:1000,thousands:1000,'हज़ार':1000,'हजार':1000,k:1000,lakh:100000,lakhs:100000,lac:100000,'लाख':100000,...Object.fromEntries(Object.entries({'వంద':100,'వందలు':100,'వందల':100,'నూరు':100,'వెయ్యి':1000,'వేలు':1000,'వేల':1000,'లక్ష':100000,'లక్షలు':100000,'లక్షల':100000}).map(([k,v])=>[k.normalize('NFKC'),v]))};
 // Indian numeral idioms: dedh 1.5, dhai 2.5, sava N = N+¼, paune N = N−¼, saadhe N = N+½.
 // "paune pachaas hazaar" = 49,750 · "sava lakh" = 1,25,000 · "dedh lakh" = 1,50,000 · "saadhe das hazaar" = 10,500.
 const FRACTION_WORDS={dedh:1.5,'डेढ़':1.5,'डेढ':1.5,dhai:2.5,dhaai:2.5,adhai:2.5,'ढाई':2.5,'अढ़ाई':2.5};
@@ -53,7 +59,7 @@ function spokenAmount(text){
   const w=raw.normalize('NFKC');
   if(MODIFIERS[w]!==undefined){mod=MODIFIERS[w];continue;}
   if(FRACTION_WORDS[w]!==undefined){current+=FRACTION_WORDS[w];seen=true;continue;}
-  const n=/^\d+$/.test(w)?Number(w):(ROMAN_NUM[w]??DEV_NUM[w]);
+  const n=/^\d+$/.test(w)?Number(w):(ROMAN_NUM[w]??DEV_NUM[w]??EN_NUM[w]??TE_NUM[w]);
   if(n!==undefined){current+=n;seen=true;continue;}
   const m=MULT[w];
   if(m){
@@ -91,7 +97,7 @@ export function classifyUtterance(input,phase){
    if(yes(s)&&!no(s))return {kind:'yes'};
    if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
  }
- if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};if(has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|sab|सारा|सारे|పూర్తి|మొత్తం|అంతా/))return {kind:'amount',amount:-1};}
+ if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};const notAll=has(norm(s),/\b(?:not|nahi|nahin|nhi|na|never|only|bas|sirf)\b|नहीं|सिर्फ़|सिर्फ|केवल|కాదు|లేదు|రాలేదు|మాత్రమే/);if(!notAll&&has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|\ball\b|everything|whole|sab|सारा|सारे|పూర్తి|మొత్తం|అంతా/))return {kind:'amount',amount:-1};}
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};

@@ -5,12 +5,12 @@ The web demo proved the decisions. This branch turns it into something that can 
 ## Architecture
 
 ```
- WhatsApp voice note / photo ─┐                       ┌─ Saaras (speech → text)
- Web app (mic, screenshots)  ─┼─► public/conversation.js ─► MeaningLock (rules + Sarvam-105B, action agreement)
- Phone line (planned)        ─┘   one controller,       ├─ PassbookMatch / two-ledger check
+ WhatsApp voice note / photo ─┐                       ┌─ VAANI SraVaani (speech → text) · Tesseract (photos)
+ Web app (mic, screenshots)  ─┼─► public/conversation.js ─► MeaningLock (rules reader; a model may only propose)
+ Phone line (Twilio)         ─┘   one controller,       ├─ PassbookMatch / two-ledger check
                                   pure & testable       ├─ bank-merger + cross-script name checks
                                                         └─ case ladder (EPFiGMS → 14470 → RTI → CPGRAMS)
- Replies ◄── output gate (facts in every translation must match the verified Hindi) ◄── Bulbul voice + text
+ Replies ◄── output gate (checked fixed lines; facts must match the verified Hindi) ◄── VAANI DhVaani voice + text
 ```
 
 - `public/conversation.js`: the conversation controller. It takes a turn and returns replies plus effects (draft, case, ledger). It has no UI or audio and no storage; the model call is injected.
@@ -28,7 +28,7 @@ The web demo proved the decisions. This branch turns it into something that can 
 5. The complaint text to paste into EPFiGMS, the bank and name checks, then the full escalation ladder with dates and links.
 6. "file kar diya, number …", "UTR mila …", "aage kya karun?", "share" (a helper link with no names), "rti", "mera data hatao".
 
-## Measured cost per case (simulated, zero credits spent)
+## Measured cost per case (simulated, zero credits spent; Sarvam prices, before the move to VAANI)
 
 `node tools/cost.mjs 300 [--no-cache]`: 300 simulated workers with different claim amounts, dates, banks and names. Each completes the WhatsApp journey (about 12 messages in, 35 out, 11.6 voice notes). Units are metered exactly as Sarvam bills them and priced at Sarvam's published list prices (docs.sarvam.ai/api/pricing, read 6 Dec 2026; excl. GST).
 
@@ -63,7 +63,8 @@ The web demo proved the decisions. This branch turns it into something that can 
 
 Shesh's decisions never depend on a vendor: the engine (`public/*.js`) only sees transcripts and readings. The server talks to one provider at a time, chosen by `SPEECH_PROVIDER`:
 
-- **Sarvam** (default): Saaras (listening), Bulbul (speaking, MP3), Sarvam-105B (understanding), Mayura (translation), Sarvam Vision.
+- **VAANI** (`providers/vaani.mjs`, what runs now): self-hosted SraVaani (listening) and DhVaani (speaking, non-commercial licence), no language model, no live translation (English and Telugu replies are checked fixed lines in `public/reply-i18n-data.js`), Tesseract for photos. See [VAANI.md](VAANI.md).
+- **Sarvam** (removed 12 Dec 2026): Saaras, Bulbul, Sarvam-105B, Mayura, Sarvam Vision. The cost figures above were measured with it; on VAANI the per-call cost is the Mac's electricity.
 - **Google Gemini** (`providers/gemini.mjs`): one key for listening, speaking (WAV), understanding, translation and reading images. On the free tier Google may use and human-review what is sent, so the consent text says so and only fictional data should be used; set `GEMINI_PAID=1` on a paid project. WhatsApp plays only MP3/OGG, so with Gemini WhatsApp replies are text only.
 
 `/api/capabilities` reports the provider and its model labels, and every interface takes its wording from there. Any refusal that means the provider is unusable (credits, quota, invalid key) comes back with `providerDown: true`, and every channel switches to the browser's speech and the rules reader. The live check (`tools/sarvam-smoke.mjs`) runs against either provider: `.github/workflows/sarvam.yml` and `.github/workflows/gemini.yml` (manual, needs the `GEMINI_API_KEY` secret, and saves spoken samples to listen to).

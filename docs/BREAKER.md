@@ -1,6 +1,6 @@
 # Adversarial Breaker: attacking Shesh's decisions
 
-**What this tests:** Shesh's *policy*, meaning what code allows the system to do with an interpretation. The language model is mocked: sometimes right, sometimes confidently wrong, sometimes injected, sometimes returning garbage. **It does not measure Sarvam's own accuracy.** Each episode attacks turn 1; when Shesh asks a follow-up, a simulated worker answers truthfully. Invariants are judged only on what that episode recorded.
+**What this tests:** Shesh's *policy*, meaning what code allows the system to do with an interpretation. The language model is mocked: sometimes right, sometimes confidently wrong, sometimes injected, sometimes returning garbage. **It does not measure any speech or language model's own accuracy.** Each episode attacks turn 1; when Shesh asks a follow-up, a simulated worker answers truthfully. Invariants are judged only on what that episode recorded.
 
 Run it: `node tools/breaker.mjs public --fuzz 2000 7` (exit code 1 on any violation that isn't a documented known limit; runs in CI). Live: `/breaker.html`.
 

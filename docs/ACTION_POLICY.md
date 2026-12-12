@@ -1,6 +1,6 @@
 # Action policy: what Shesh may do with an interpretation
 
-**The model proposes; only code authorizes.** Speech recognition, Sarvam-105B and Sarvam Vision produce *untrusted interpretations*. Nothing they return can by itself record a fact, close a case or create a message.
+**The model proposes; only code authorizes.** Speech recognition, any language model and any document reader (today VAANI speech and Tesseract; earlier Sarvam) produce *untrusted interpretations*. Nothing they return can by itself record a fact, close a case or create a message.
 
 ## Consequential vs. not
 

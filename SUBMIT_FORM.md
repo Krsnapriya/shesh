@@ -1,5 +1,7 @@
 # Round 2 form: what to enter
 
+> **Since this was written (12 Dec 2026):** Sarvam was removed (its account had no credits and every call failed). Speech now runs on self-hosted VAANI on our Mac; understanding is the rules reader alone; photos are read by Tesseract on the server. See [docs/VAANI.md](docs/VAANI.md). The text below is kept as submitted.
+
 | Field | Value |
 |---|---|
 | This build is | **An extension of my Round 1 idea** |

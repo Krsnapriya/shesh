@@ -29,7 +29,7 @@ const key = PROVIDER === 'none' ? '' : PROVIDER;   // "server speech is configur
 const PROVIDER_INFO = PROVIDER === 'vaani'
   ? { provider: 'vaani', providerName: 'VAANI (self-hosted)', asrModel: vaani.models.asr, ttsModel: vaani.models.tts, llmModel: null, llmLabel: 'rules reader (no language model)', trainsOnData: false,
       voice: 'DhVaani bundled synthetic reference voice (not a real person)', license: 'DhVaani: CC-BY-NC-4.0 (non-commercial)',
-      off: ['understanding model (rules reader used)', 'live translation (checked fixed phrases, else Hindi)'] }
+      off: ['understanding model (rules reader used)', 'live translation (English and Telugu replies are checked fixed lines; other languages hear Hindi)'] }
   : gem
   ? { provider: gem.name, providerName: gem.label, asrModel: gem.models.asr, ttsModel: gem.models.tts, llmModel: gem.models.llm, visionModel: gem.models.vision, llmLabel: gem.name === 'mock' ? 'test stand-in' : gem.label, visionLabel: gem.label, trainsOnData: gem.name === 'gemini' && process.env.GEMINI_PAID !== '1' }
   : { provider: 'none', providerName: 'Browser voice', asrModel: null, ttsModel: null, llmModel: null, llmLabel: 'rules reader (no language model)', trainsOnData: false };
@@ -69,11 +69,15 @@ function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=
 const ttsCache=lru(Number(process.env.TTS_CACHE_SIZE||500)), translateCache=lru(500);
 const buckets=new Map();
 // Daily budget so a public demo link can't drain a provider's quota (per server instance; resets at midnight UTC).
-const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||2500), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||800);
+// Self-hosted VAANI costs nothing per call, and a room of judges or a help desk often shares ONE public IP (campus or
+// office Wi-Fi), so its limits only stop abuse; a paid provider keeps the tight ones.
+const SELF_HOSTED=PROVIDER==='vaani';
+const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||(SELF_HOSTED?60000:2500)), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||(SELF_HOSTED?20000:800));
+const BURST=SELF_HOSTED?400:90, REFILL=SELF_HOSTED?8:1.5;   // per IP: tokens, tokens per second
 let dayKey='',dayCount=0;const ipDay=new Map();
 function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
   const used=ipDay.get(ip)||0;if(dayCount+cost>DAILY_LIMIT||used+cost>IP_DAILY_LIMIT)return false;dayCount+=cost;ipDay.set(ip,used+cost);return true;}
-function allow(ip,cost=1){const now=Date.now();const b=buckets.get(ip)||{tokens:90,at:now};b.tokens=Math.min(90,b.tokens+(now-b.at)/1000*1.5);b.at=now;if(b.tokens<cost){buckets.set(ip,b);return false;}b.tokens-=cost;buckets.set(ip,b);if(buckets.size>5000)buckets.clear();return true;}
+function allow(ip,cost=1){const now=Date.now();const b=buckets.get(ip)||{tokens:BURST,at:now};b.tokens=Math.min(BURST,b.tokens+(now-b.at)/1000*REFILL);b.at=now;if(b.tokens<cost){buckets.set(ip,b);return false;}b.tokens-=cost;buckets.set(ip,b);if(buckets.size>5000)buckets.clear();return true;}
 
 const INTENT_SCHEMA={type:'object',additionalProperties:false,required:['kind','confidence','amount','origin','date','readings','gloss','language'],properties:{
   kind:{type:'string',enum:['yes','no','nonreceipt','payment_observed','pf','salary','correct_origin','correct_nonreceipt','amount','unknown','draft_request','english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','unrecognized']},

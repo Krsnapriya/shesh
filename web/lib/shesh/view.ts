@@ -278,12 +278,52 @@ const NOM_CHIPS: Record<string, Chip[]> = {
   minor: [['हाँ', 'haan'], ['नहीं', 'nahi']],
 }
 
+// The same shortcuts for someone Shesh is answering in English or Telugu: each value is a sentence the rules
+// understand in that language (tested in tests/reply-i18n.test.mjs), so tapping one never flips the reply language.
+type ChipSet = { chips: Record<string, Chip[]>; diag: Record<string, Chip[]>; kase: Chip[]; yesno: Chip[]; nom: Record<string, Chip[]> }
+export const CHIP_SETS: Record<string, ChipSet> = {
+  'en-IN': {
+    chips: {
+      welcome: [['Complaint closed, but no money came', 'My complaint was closed but my money did not come'], ['Add a nominee', 'I want to add a nominee in PF'], ['A death in the family: getting the PF', 'a PF member in my family died, how do I get the PF'], ['Settled after a death, no money', 'my father died, the claim is settled but the money did not come'], ['OTP not coming', 'OTP is not coming']],
+      full_confirm: [['Yes, all of it came', 'yes'], ['No, not all', 'no']],
+      evidence: [['Yes, correct', 'yes'], ['No, wrong', 'no']],
+      problem_confirm: [['Yes', 'yes'], ['Wait, a payment came yesterday…', 'wait, a payment came yesterday, I do not know if it was PF or salary']],
+      source: [['No payment came', 'no payment came'], ['It was PF', 'yes it said EPFO'], ['It was salary', 'no it was salary'], ["Don't know", "I don't know"]],
+      amount: [['All of it came', 'all of it came'], ['Ten thousand', 'ten thousand'], ["Don't know", "I don't know"]],
+      consent: [['Yes, make it', 'yes make it'], ['No', 'no']],
+      review: [['Read it out', 'read it out'], ['Make it short', 'make it short'], ['Repeat', 'repeat']],
+    },
+    diag: { bank: [['SBI', 'SBI'], ['Syndicate Bank', 'Syndicate Bank'], ['Skip', 'skip']], name_bank: [['Ramesh Kumar Yadav', 'Ramesh Kumar Yadav'], ['Skip', 'skip']], name_epfo: [['R. K. Yadav', 'R. K. Yadav'], ["Don't know", "I don't know"]] },
+    kase: [['What next?', 'what should I do next'], ['I filed it…', 'I filed it, number EPFIGMS/E/2026/0012345'], ['Got the UTR…', 'I got the UTR N326261234567890'], ['Sheet for a helper', 'sheet'], ['Where can I get help?', 'where can I get help'], ['OTP not coming', 'OTP is not coming']],
+    yesno: [['Yes', 'yes'], ['No', 'no']],
+    nom: { who: [['Wife and two children', 'wife and two children'], ['Husband and daughter', 'husband and daughter'], ['Mother and father', 'mother and father'], ['Skip', 'skip']], share: [['Yes, equal', 'yes'], ['Skip', 'skip']], minor: [['Yes', 'yes'], ['No', 'no']] },
+  },
+  'te-IN': {
+    chips: {
+      welcome: [['ఫిర్యాదు మూసేశారు, డబ్బు రాలేదు', 'నా ఫిర్యాదు మూసేశారు కానీ నా పీఎఫ్ డబ్బులు రాలేదు'], ['నామినీ చేర్చాలి', 'పీఎఫ్ లో నామినీ చేర్చాలి'], ['ఇంట్లో మరణం: పీఎఫ్ ఎలా?', 'మా ఇంట్లో పీఎఫ్ సభ్యుడు చనిపోయారు, పీఎఫ్ ఎలా వస్తుంది'], ['మరణం తర్వాత సెటిల్డ్, డబ్బు రాలేదు', 'మా నాన్న చనిపోయారు, క్లెయిమ్ సెటిల్ అయింది కానీ డబ్బు రాలేదు'], ['OTP రావడం లేదు', 'OTP రావడం లేదు']],
+      full_confirm: [['అవును, మొత్తం వచ్చింది', 'అవును'], ['లేదు, మొత్తం రాలేదు', 'లేదు']],
+      evidence: [['అవును, సరైనది', 'అవును'], ['లేదు, తప్పు', 'లేదు']],
+      problem_confirm: [['అవును', 'అవును'], ['ఆగండి, నిన్న ఒక పేమెంట్ వచ్చింది…', 'ఆగండి, నిన్న ఒక పేమెంట్ వచ్చింది, పీఎఫ్ దా జీతమా తెలియదు']],
+      source: [['ఏ పేమెంట్ రాలేదు', 'ఏ పేమెంట్ రాలేదు'], ['పీఎఫ్ ది', 'అవును EPFO అని ఉంది'], ['జీతం', 'లేదు, అది జీతం'], ['తెలియదు', 'తెలియదు']],
+      amount: [['మొత్తం వచ్చింది', 'మొత్తం వచ్చింది'], ['పది వేలు', 'పది వేలు'], ['తెలియదు', 'తెలియదు']],
+      consent: [['అవును, తయారు చేయండి', 'అవును, తయారు చేయండి'], ['లేదు', 'లేదు']],
+      review: [['వినిపించండి', 'వినిపించండి'], ['చిన్నగా', 'చిన్నగా'], ['మళ్ళీ చెప్పండి', 'మళ్ళీ చెప్పండి']],
+    },
+    diag: { bank: [['SBI', 'SBI'], ['Syndicate Bank', 'Syndicate Bank'], ['వదిలేయండి', 'వదిలేయండి']], name_bank: [['Ramesh Kumar Yadav', 'Ramesh Kumar Yadav'], ['వదిలేయండి', 'వదిలేయండి']], name_epfo: [['R. K. Yadav', 'R. K. Yadav'], ['తెలియదు', 'తెలియదు']] },
+    kase: [['తర్వాత ఏమి చేయాలి?', 'తర్వాత ఏమి చేయాలి?'], ['ఫిర్యాదు పంపాను…', 'ఫిర్యాదు పంపాను, నంబర్ EPFIGMS/E/2026/0012345'], ['UTR వచ్చింది…', 'UTR N326261234567890'], ['సహాయకుడికి షీట్', 'షీట్'], ['సహాయం ఎక్కడ?', 'సహాయం ఎక్కడ దొరుకుతుంది'], ['OTP రావడం లేదు', 'OTP రావడం లేదు']],
+    yesno: [['అవును', 'అవును'], ['లేదు', 'లేదు']],
+    nom: { who: [['భార్య, ఇద్దరు పిల్లలు', 'భార్య మరియు ఇద్దరు పిల్లలు'], ['భర్త, కూతురు', 'భర్త మరియు కూతురు'], ['అమ్మ, నాన్న', 'అమ్మ మరియు నాన్న'], ['వదిలేయండి', 'వదిలేయండి']], share: [['అవును, సమానంగా', 'అవును'], ['వదిలేయండి', 'వదిలేయండి']], minor: [['అవును', 'అవును'], ['లేదు', 'లేదు']] },
+  },
+}
+const HINDI: ChipSet = { chips: CHIPS, diag: DIAG_CHIPS, kase: CASE_CHIPS, yesno: PENDING_YESNO, nom: NOM_CHIPS }
+
 export function chipsFor(conv: Conv | null): Chip[] {
   if (!conv) return CHIPS.welcome
-  if (conv.pendingScope || conv.pendingCaseAction || conv.pendingConflict || conv.pendingEvidence || conv.session?.pending) return PENDING_YESNO
-  if (conv.nom) return NOM_CHIPS[conv.nom.step] ?? []
-  if (conv.diag?.step) return DIAG_CHIPS[conv.diag.step] ?? []
+  const L = CHIP_SETS[conv.replyLang] ?? HINDI
+  if (conv.pendingScope || conv.pendingCaseAction || conv.pendingConflict || conv.pendingEvidence || conv.session?.pending) return L.yesno
+  if (conv.nom) return L.nom[conv.nom.step] ?? []
+  if (conv.diag?.step) return L.diag[conv.diag.step] ?? []
   const phase = conv.session?.phase
-  if (conv.activeCase && ['review', 'summary', 'welcome'].includes(phase)) return CASE_CHIPS
-  return CHIPS[phase] ?? []
+  if (conv.activeCase && ['review', 'summary', 'welcome'].includes(phase)) return L.kase
+  return L.chips[phase] ?? []
 }

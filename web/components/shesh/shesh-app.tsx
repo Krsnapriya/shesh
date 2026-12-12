@@ -26,6 +26,9 @@ export function SheshApp() {
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="/breaker.html">
             How we test it: try to break it
           </a>
+          <a className="underline decoration-marigold decoration-2 underline-offset-4" href="https://github.com/Krsnapriya/shesh/blob/main/docs/WORKFLOW.md" rel="noopener noreferrer" target="_blank">
+            How it works, step by step
+          </a>
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="https://github.com/Krsnapriya/shesh" rel="noopener noreferrer" target="_blank">
             Source code
           </a>

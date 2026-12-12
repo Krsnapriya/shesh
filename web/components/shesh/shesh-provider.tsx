@@ -255,7 +255,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       let subtitle = ''
       let gate: Gate | null = factsTag
       if (target !== 'hi-IN') {
-        if (voiceRef.current) {
+        // Fixed English/Telugu lines need no translation service, so this runs with server voice or browser voice.
+        {
           dispatch({ type: 'set', patch: { orb: 'thinking' } })
           const g = await E.speech.gateTranslate(
             hindi,
@@ -269,10 +270,8 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
           gate = g.reviewed
             ? { tone: 'ok', text: '✓ checked phrase' }
             : g.fellBack
-              ? { tone: 'warn', text: '⚠ translation changed a number, so this is spoken in Hindi' }
+              ? { tone: 'warn', text: '⚠ no checked line for this yet, so it is spoken in Hindi' }
               : factsTag
-        } else {
-          gate = { tone: 'warn', text: `⚠ live translation is not available here, so this is spoken in Hindi` }
         }
       }
       if (my !== sayToken.current) return

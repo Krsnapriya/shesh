@@ -33,6 +33,8 @@ export function joinWavs(bufs, pauseMs = 180) {
   return Buffer.concat([head, pcm]);
 }
 
+import { scriptLanguage } from '../public/speech-text.js';
+export { scriptLanguage };
 export const VAANI_LANGS = Object.freeze(['hi-IN', 'te-IN', 'kn-IN', 'en-IN']);
 
 /* The SraVaani fine-tune sometimes writes the right sounds in the wrong Brahmic script on short replies (Hindi
@@ -97,7 +99,10 @@ export function createVaani({ asrUrl, ttsUrl, key = '', fetchImpl = fetch, ttsTi
       let text = String(j.transcript || '');
       if (BLOCK[l]) text = toExpectedScript(text, l);
       else if (l === 'auto' && text.trim().split(/\s+/).length <= 4) text = toExpectedScript(text, 'hi-IN');
-      return { transcript: text, language_code: VAANI_LANGS.includes(j.language_code) ? j.language_code : null, language_probability: null };
+      // In "auto" VAANI names no language: take it from the script of what it wrote, so a Telugu or English speaker
+      // is answered in Telugu or English (the conversation still switches only on a full sentence).
+      const code = VAANI_LANGS.includes(j.language_code) ? j.language_code : scriptLanguage(text);
+      return { transcript: text, language_code: code, language_probability: null };
     },
     // budgetMs: how long the caller can wait. On a phone call this is short, so an uncached line fails fast and the
     // call falls back to its built-in voice; the service still finishes and caches the line for next time.

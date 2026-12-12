@@ -1,5 +1,7 @@
 # Shesh: Round 2 submission summary
 
+> **Since this was written (12 Dec 2026):** Sarvam was removed (its account had no credits and every call failed). Speech now runs on self-hosted VAANI on our Mac; understanding is the rules reader alone; photos are read by Tesseract on the server. See [docs/VAANI.md](docs/VAANI.md). The text below is kept as submitted.
+
 **Theme:** Civic Services · **Built on:** our Round 1 idea
 
 **Live:** https://shesh-alpha.vercel.app · **Code:** https://github.com/Krsnapriya/shesh · **Deck:** `deck/Shesh_Pitch_Deck.pdf`

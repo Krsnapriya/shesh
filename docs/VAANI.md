@@ -7,7 +7,7 @@
 | Speech recognition | Saaras v4 | **Your SraVaani fine-tune** (`.nemo`, NeMo), self-hosted |
 | Voice | Bulbul v4 | **DhVaani-0.5** (ARTPARK-IISc), self-hosted, bundled synthetic reference voice |
 | Understanding | Sarvam-105B + rules reader | **Rules reader only** (MeaningLock's offline path) |
-| Translation | Mayura, number-gated | **Checked fixed phrases** (read-backs, handoff, callback), else Hindi |
+| Translation | Mayura, number-gated | **Checked fixed lines**: every reply the conversation can say has an English and a Telugu line (`public/reply-i18n-data.js`, 253 each; numbers, dates and IDs are lifted out and put back, then `sameFacts` checks them). Other languages hear Hindi. Telugu awaits native review: `docs/native-review/reply-te.csv` |
 | Document reading | Sarvam Vision | **Tesseract OCR + rules on the server** (providers/ocr.mjs); reads the fictional samples and a photographed test page field for field |
 
 Code: [`providers/vaani.mjs`](../providers/vaani.mjs) (adapter), `server.mjs` (switch), the service itself is
