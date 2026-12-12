@@ -4,6 +4,7 @@
 // - Expires after RETENTION_DAYS (default 30); "mera data hatao" deletes it immediately.
 // Backends: Upstash Redis REST (UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) or in-memory (single instance, dev/demo only).
 import { createHash, createHmac, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import * as fsMod from 'node:fs';
 
 const SALT = process.env.PHONE_SALT || 'shesh-dev-salt-change-me';
 const RETENTION_DAYS = Number(process.env.RETENTION_DAYS || 30);
@@ -31,7 +32,7 @@ function memoryBackend(file = process.env.SHESH_DATA_FILE) {
   const m = new Map();
   let fs = null, timer = null;
   if (file) {
-    fs = process.getBuiltinModule('node:fs');
+    fs = fsMod;
     try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) if (v.exp > Date.now()) m.set(k, v); } catch { /* first start */ }
   }
   const persist = () => { if (!fs || timer) return; timer = setTimeout(() => { timer = null; const tmp = file + '.tmp';

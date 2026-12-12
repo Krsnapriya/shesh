@@ -12,6 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Tesseract, so the on-server document reader is tested on the sample images
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr >/dev/null
       - run: npm run check
   web:
     # Type-checks and builds the interface (web/), then warns if the copy committed in public/ is out of date.
@@ -43,7 +45,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do curl -fsS http://localhost:3000/api/capabilities && break; sleep 1; done
           curl -fsS http://localhost:3000/ | grep -q "shesh"
-          curl -fsS http://localhost:3000/app.js >/dev/null
+          curl -fsS http://localhost:3000/filing.js >/dev/null
           curl -fsS http://localhost:3000/meaninglock.js >/dev/null
           curl -fsS http://localhost:3000/speech-text.js >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/speak -H 'Content-Type: application/json' -d '{"text":"नमस्ते"}')" = "503"

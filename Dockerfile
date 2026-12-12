@@ -1,6 +1,8 @@
 # Shesh: zero-dependency Node server. No secret keys required to start.
 FROM node:20-alpine
 WORKDIR /app
+# Tesseract: the on-server document reader (providers/ocr.mjs). English only; the pages it reads are English.
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng
 COPY package.json server.mjs vercel.json ./
 COPY channels ./channels
 COPY providers ./providers
