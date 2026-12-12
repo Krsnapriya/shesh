@@ -1,10 +1,12 @@
 # Shesh: Round 2 submission summary
 
-> **Since this was written (12 Dec 2026):** Sarvam was removed (its account had no credits and every call failed). Speech now runs on self-hosted VAANI on our Mac; understanding is the rules reader alone; photos are read by Tesseract on the server. See [docs/VAANI.md](docs/VAANI.md). The text below is kept as submitted.
+> **Finale update (12 Dec 2026, evening):** Sarvam is back for one job only: Indian phone calls. **+91 80642 72179** is answered by a Sarvam voice agent that calls Shesh's rules on every turn (docs/CALLS.md). The web app's speech stays self-hosted VAANI.
+>
+> **Earlier the same day:** Sarvam was removed (its account had no credits and every call failed). Speech now runs on self-hosted VAANI on our Mac; understanding is the rules reader alone; photos are read by Tesseract on the server. See [docs/VAANI.md](docs/VAANI.md). The text below is kept as submitted.
 
 **Theme:** Civic Services · **Built on:** our Round 1 idea
 
-**Live:** https://shesh-alpha.vercel.app · **Code:** https://github.com/Krsnapriya/shesh · **Deck:** `deck/Shesh_Pitch_Deck.pdf`
+**Live:** https://shesh-alpha.vercel.app · **Code:** https://github.com/Krsnapriya/shesh · **Deck:** `deck/Shesh_Finale_Deck.pdf` (finale, 10 slides; earlier: `deck/Shesh_Pitch_Deck.pdf`) · **Call:** +91 80642 72179
 
 **Run:** `docker compose up` → http://localhost:3000 (no keys needed; shows “Sarvam key not set” and uses browser speech). Add `SARVAM_API_KEY` (see `.env.example`) for the full Sarvam experience.
 

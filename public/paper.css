@@ -167,3 +167,9 @@ details.real summary{cursor:pointer;font-weight:600}
 .pb-verdict.t{background:#e3f1e4;border-color:#2f7a3b;color:#1d5a27}.pb-verdict.u{background:#fff4d6;border-color:#a87a00;color:#6b4b00}.pb-verdict.f{background:#fde5e1;border-color:#b3261e;color:#8c1d16}
 .cm-preview{margin:.3rem 0 .9rem;padding:.55rem .8rem;border-left:4px solid var(--marigold);background:rgba(0,0,0,.03)}
 .cm-preview p{margin:.25rem 0;font-size:1.02rem;line-height:1.5}.cm-preview small{color:#666}
+
+/* Real Sarvam helpline on /call.html */
+.helpline{border:2px solid var(--ink,#17140f);padding:12px 14px;margin:6px 0 14px;background:rgba(23,20,15,.03)}
+.helpline-h{font-weight:700;margin:0 0 2px}
+.helpline-num{font-size:1.6rem;font-weight:800;letter-spacing:.02em;margin:0 0 6px}
+.helpline-num a{color:inherit;text-decoration:none;border-bottom:2px solid currentColor}

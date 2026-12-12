@@ -215,6 +215,29 @@ flowchart TD
 
 ## 8. The phone call
 
+**The real helpline: +91 80642 72179 (Sarvam voice agent).** Sarvam answers, hears and speaks; Shesh decides.
+
+```mermaid
+sequenceDiagram
+  participant C as Caller (any phone)
+  participant S as Sarvam agent (ASR · model · voice)
+  participant T as Shesh /api/sarvam/turn
+  S->>C: greeting = Shesh's consent line (Sarvam keeps recording, transcript, summary)
+  C->>S: "हाँ" / problem in own words
+  S->>T: shesh_turn {interaction_id, utterance} + Bearer token
+  T->>T: consent? → turn() → MeaningLock → gateTranslate (checked lines)
+  T-->>S: {say, language, end_call}
+  S->>C: says `say` word for word (instructed, temperature "Compliant")
+  C->>S: "बंद करो"
+  S->>T: shesh_turn
+  T-->>S: end_call: true → Sarvam hangs up
+```
+
+Fails safe: no token or wrong token → 404/401, the agent says only "एक पल, फिर से बोलिए।"; state per call expires after
+2 hours; 60 turns at most. The tool address is the Mac's tunnel, so a service restart needs the new address pasted
+into the tool, a new agent version committed and the helpline pointed at it (docs/CALLS.md).
+
+**The Twilio console call** (`/call.html`, help desk only):
 `channels/call.mjs` behind Twilio (`/api/call/*`). The Exotel version is on branch `uniform-ui`, not merged and not tried on a real phone.
 
 ```mermaid

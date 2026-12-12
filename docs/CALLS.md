@@ -119,7 +119,13 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    call after saying it. end_call: @end_call`. Sarvam also writes its own "Call summary" output variable (its model's
    summary, kept by Sarvam).
 5. Outbound calls: Deploy → Campaigns (a CSV with the numbers to call). Test by calling your own number first.
-6. After every restart of the Mac service, paste the new address from `sarvam-tool-url.txt` into the tool's URL.
+6. After every restart of the Mac service: paste the new address from `sarvam-tool-url.txt` into the tool's URL,
+   **commit a new agent version**, then Deploy → Inbound calls → "Shesh PF helpline" → Pause to edit → choose that
+   version. Check with `node tools/sarvam-check.mjs` (it sends one test turn to the address and token on this Mac).
+
+**Live since 12 Dec 2026:** +91 80642 72179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
+"Shesh PF helper" v1, every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
+team reads calls with it); it is Sarvam's model's summary, stored by Sarvam.
 
 ### Tested without an account
 

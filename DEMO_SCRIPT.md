@@ -30,6 +30,7 @@ The recorded shot list above is the Round 1 video (made with the earlier Sarvam 
 **Setup, the morning of:**
 - Open the address in `~/shesh-vaani/public-url.txt` (it changes when the service restarts). `/api/capabilities` must say `"provider":"vaani"`.
 - Warm the voices once: `SHESH=<that address> node tools/vaani-warm.mjs` (Hindi demo lines, then `--languages` for English and Telugu). Cached lines play in under 0.2 s; a new sentence takes 3–6 s.
+- Phone line: `node tools/sarvam-check.mjs` must say OK (the Sarvam tool reaches this Mac with the right token). If the service restarted, follow docs/CALLS.md step 6 first.
 - Mac on power, lid open. Headphones (laptop speakers trigger barge-in). Your own hotspot.
 - **Backup:** https://shesh-alpha.vercel.app. Browser voice, no photo reading (the sample buttons show the sample's values and say so), nothing saved on the server. Same rules, same replies.
 
@@ -43,6 +44,7 @@ The recorded shot list above is the Round 1 video (made with the earlier Sarvam 
 | 2:00 | **Judge challenge** at `/breaker.html`: "You are the AI. Lie as confidently as you like." Set the model to 0.99 "payment came" against "paise nahi aaye" → Shesh asks instead. Run: 2,269 attacks, 0 wrong commitments outside 1 known limit, shown openly | A model may only propose; code decides. (On VAANI the rules reader runs alone; the breaker is how we show a model could be added without handing it the decision.) |
 | 2:10 | **"Try to make it lie"**: "poora paisa aa gaya" after the passbook showed nothing | Shesh questions it against the passbook |
 | 2:25 | **Hand a juror the mic**: "Talk about your PF in Hindi, English or Telugu." | Reply in their language, with the Hindi it was checked against underneath. Telugu lines are not yet reviewed by a native speaker: say so if asked. Other languages (Kannada, Tamil…) are not understood yet: Shesh asks again in Hindi. |
+| 2:35 | **Hand a juror a phone: "Dial +91 80642 72179."** They say हाँ, then their PF problem; Shesh reads it back on the call. | A real call, no app; same rules as the screen |
 | 2:45 | Case ladder: who reads it, when to move up; helper sheet | Close |
 
 **If something fails on stage:** a slow first reply → keep talking, it is loading the voice; no voice at all → the reply is on screen and the browser speaks it; the link is down → Vercel backup, same flow.

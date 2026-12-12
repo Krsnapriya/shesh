@@ -9,3 +9,5 @@ services:
       VAANI_URL: ${VAANI_URL:-}
       DAILY_LIMIT: ${DAILY_LIMIT:-2500}
       IP_DAILY_LIMIT: ${IP_DAILY_LIMIT:-800}
+      # Optional: Indian phone calls through a Sarvam voice agent (docs/CALLS.md). Off when unset.
+      SARVAM_TOOL_TOKEN: ${SARVAM_TOOL_TOKEN:-}

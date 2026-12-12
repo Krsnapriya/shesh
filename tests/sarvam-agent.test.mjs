@@ -68,3 +68,14 @@ test('an OTP or account number said on the call is never repeated back', async (
     assert.ok(!/482913/.test(r[1].say));
   });
 });
+
+test('the shape Sarvam really sends: interaction_id + the agent\'s `utterance`, no transcript (12 Dec 2026 dashboard)', async () => {
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    const turn = async (u) => { const r = await call(port, { interaction_id: 'live-shape-1', utterance: u }); assert.equal(r.status, 200); return r.json(); };
+    const a = await turn('हाँ'); assert.match(a.say, /अपने शब्दों में/); assert.equal(a.end_call, false);
+    const b = await turn('मेरा PF क्लेम settled दिखा रहा है पर पैसा अभी तक खाते में नहीं आया'); assert.match(b.say, /सही समझी/);
+    const c = await turn('हाँ सही, मेरा OTP 482913 है'); assert.doesNotMatch(c.say, /482913/);
+    const d = await turn('बंद करो'); assert.equal(d.end_call, true);
+    const e = await call(port, { utterance: 'हाँ' }); assert.equal(e.status, 400);   // Sarvam's dashboard "Send" has no call id
+  });
+});

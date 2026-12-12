@@ -5,6 +5,8 @@
 **When the system says “Settled,” but the person isn’t.**
 India Runs on Voice · Scaler × Wispr Flow · Round 2 · Civic Services
 
+**☎ Call Shesh from any phone in India: +91 80642 72179** (a real number; a Sarvam voice agent carries the call, Shesh's rules decide every reply: [docs/CALLS.md](docs/CALLS.md)).
+
 **Live (full: VAANI voice, document reading, phone calls):** runs on the team's Mac behind a Cloudflare tunnel; the address changes when the Mac restarts it (`tools/shesh-service.sh url`). **Always-on backup:** https://shesh-alpha.vercel.app (browser voice, no document reading) · **Not an official government app.** Fictional data only.
 
 An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing they can identify. The grievance reply just repeats “settled.” Shesh is a voice-first companion for that moment: the worker talks in their own language, Shesh works out what they *mean*, asks only the question that changes the next step, and hands them a follow-up they control.
@@ -26,6 +28,7 @@ An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing the
 | **Before the portal opens** | Most workers get stuck before filing: the OTP goes only to the Aadhaar-linked mobile, the UAN is unknown or not activated, the password is forgotten, the SIM changed, there are two UANs. Say “OTP nahi aata” or “UAN nahi pata” at any point: Shesh answers from EPFO's own booklet (Q3–Q40) and every helper sheet starts with this check. Mobile and Aadhaar numbers are hidden even when you say “number”. |
 | **Telugu, end to end** | A Telugu speaker can tell the story, answer yes/no, plan nominees (“భార్య మరియు ఇద్దరు పిల్లలు”) and reach every route with the rules reader alone. Words not yet native-reviewed. |
 | **Voice filing, on a phone call** | `/call.html`: Shesh calls a fictional member from the demo registry (or the member calls Shesh), understands the problem, matches the caller to the profile with one question (birth year; never a UAN, and never "identity verified"), then **fills the complaint form by voice**: each field is read back, and a "no" is followed by the caller's own correction. Only after a final yes is it filed on a **simulated grievance portal** (labelled demo, not EPFO) with a DEMO-GRV number. Real calls need Twilio. [public/filing.js](public/filing.js), [docs/CALLS.md](docs/CALLS.md) |
+| **A real helpline number** | **+91 80642 72179**, answered 24×7 by a Sarvam voice agent whose only job is to be Shesh's voice: on every turn it calls Shesh's `shesh_turn` tool, and Shesh's rules (the same MeaningLock, read-backs and checked English/Telugu lines as the web) decide the reply. Consent first (the greeting says Sarvam keeps a recording, a transcript and a call summary in India), OTPs never repeated, "बंद करो" ends the call. Sarvam's model relays the caller's words and speaks Shesh's text; that it does so word for word is instructed and tested, not guaranteed. |
 | **Tracked to resolution** | A call ends with a case only after the caller confirms Shesh's read-back and agrees to send it. A demo officer console (`/authority.html`) acts on the case; a callback (simulated, or by phone with the number re-entered by the help desk) asks the citizen whether the money arrived; on a call, 1/2 on the keypad also answer. The case closes only when six checks hold (identity by officer, meaning, consent, resolution fits, independent evidence, citizen confirms), recorded in a hash-chained ledger; "not received" reopens it. [docs/RESOLUTION.md](docs/RESOLUTION.md) |
 | **Officer console and member records** | `/authority.html`: the officer accepts, investigates, records action and returns a resolution; the portal's status is read off the same case ledger. **Member records** list every case filed for each fictional member. The officer **picks what Shesh says on the callback** from fixed lines in Hindi and Telugu ("credited on [date]", "re-sent, expect it within N working days", "we need one more detail"); nothing typed is spoken, and the case still closes only when the caller confirms the money arrived. A **document check** attaches the caller's passbook photo: it is read on the server and matched to the claim, and only a clear EPF/EPFO match becomes independent evidence. On the Mac demo the ledger is kept, encrypted, across restarts. Measured VAANI limits: [docs/VAANI.md](docs/VAANI.md) |
 | **Who it serves** | Checked group by group against the brief, gaps included: [docs/USERS.md](docs/USERS.md) |
@@ -41,11 +44,13 @@ phone / browser mic ─► /api/transcribe ─► VAANI SraVaani (self-hosted)  
                                    │ Hindi / Telugu reply, facts, case
                  /api/speak ────► VAANI DhVaani (self-hosted), cached per sentence
 document ─► /api/read-* ─► Tesseract OCR + rules on the server ─► fields to confirm by voice
+phone ─► +91 80642 72179 ─► Sarvam voice agent (its ASR, model, voice) ─► tool shesh_turn ─► POST /api/sarvam/turn
+                                   (bearer token) ─► same turn() + MeaningLock ─► {say, end_call} ─► spoken by Sarvam
 end of call ─► voice filing (public/filing.js) ─► case ledger (hash-chained) ─► simulated portal stages
            ─► officer console ─► callback ─► ResolutionLock (six checks) ─► member records
 ```
 
-Providers: `SPEECH_PROVIDER=vaani` (self-hosted), optional Google Gemini if an operator sets `GEMINI_API_KEY`, `SHESH_MOCK=1` for tests, or none (browser voice + rules reader). No key is ever sent to the browser.
+Providers: phone calls in India through a Sarvam voice agent (`SARVAM_TOOL_TOKEN`, off when unset), `SPEECH_PROVIDER=vaani` (self-hosted), optional Google Gemini if an operator sets `GEMINI_API_KEY`, `SHESH_MOCK=1` for tests, or none (browser voice + rules reader). No key is ever sent to the browser.
 
 ## Run it
 
@@ -88,7 +93,7 @@ providers/vaani.mjs     self-hosted VAANI speech
 public/speech-text.js   text → natural spoken Hindi (amounts, dates, acronyms)
 server.mjs              zero-dependency server: speech providers, document reader, cases, calls
 tools/                  VAANI launcher and warm-up, provider check, field check, sample screenshot source
-deck/                   pitch deck (HTML source + PDF)
+deck/                   finale deck (Shesh_Finale_Deck.pdf/.pptx, source deck/finale/build.js) + earlier decks
 ```
 
 Not affiliated with EPFO or the Government of India. No bank access, OTP collection, payment verification or automatic filing.
