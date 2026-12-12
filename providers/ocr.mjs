@@ -13,7 +13,8 @@ export const OCR_MODEL = 'Tesseract OCR + rules (on this machine)';
 
 function run(buf, args, timeoutMs = 30000) {
   return new Promise((ok, bad) => {
-    const p = spawn(BIN, ['stdin', 'stdout', ...args], { stdio: ['pipe', 'pipe', 'ignore'] });
+    // One OpenMP thread: several readers at once (tests, busy desks) otherwise starve each other on small machines.
+    const p = spawn(BIN, ['stdin', 'stdout', ...args], { stdio: ['pipe', 'pipe', 'ignore'], env: { ...process.env, OMP_THREAD_LIMIT: '1' } });
     const out = []; const t = setTimeout(() => { p.kill('SIGKILL'); bad(Object.assign(new Error('Reading the document took too long'), { status: 504 })); }, timeoutMs);
     p.stdout.on('data', (d) => out.push(d));
     p.on('error', (e) => { clearTimeout(t); bad(Object.assign(new Error(`Document reader unavailable: ${e.message}`), { status: 501 })); });
