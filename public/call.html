@@ -31,7 +31,7 @@
     <p class="note">Each caller line is a synthetic voice squeezed to 8 kHz phone audio before speech recognition, so Shesh hears roughly what a phone line carries.</p>
     <details class="real">
       <summary>Call a real phone (help desk only)</summary>
-      <p class="note" id="realNote">Shesh rings the number, says it is a fictional demo, and continues only if the person presses 1. Recordings are deleted from Twilio after transcription. The person answers as the fictional member shown above.</p>
+      <p class="note" id="realNote">Shesh rings the number, says it is a fictional demo, and continues only if the person presses 1. Answers are transcribed once, then deleted (Twilio recordings are deleted from Twilio; Exotel audio is never stored). The person answers as the fictional member shown above.</p>
       <form id="realForm" class="row" autocomplete="off">
         <label>Phone number <input id="realNumber" inputmode="tel" placeholder="98765 43210" required/></label>
         <label>Help-desk PIN <input id="realPin" type="password" required/></label>

@@ -149,6 +149,7 @@ async function fixedLines() {
     for (const k of Object.keys(DETAILS)) lines.push([M.detail(k), lang], [M.detailAgain(k), lang]);
     lines.push([M.detailDone, lang]);
     for (let i = 0; i < 21; i++) lines.push([M.credited(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10)), lang]);
+    lines.push([L.intro.replace(/Twilio/g, 'Exotel'), lang]);   // the same line on an Exotel call
     lines.push([L.intro, lang], [L.open('SH-000000-000000'), lang], [L.readback.received, lang], [L.readback.not_received, lang], [L.again, lang], [L.closed, lang], [L.reopened, lang], [L.human, lang]);
   }
   const seen = new Set();

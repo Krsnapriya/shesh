@@ -74,3 +74,52 @@ out as its last four characters. Incoming calls (`/api/call/incoming`, Twilio-si
 handoff, with a per-caller daily limit; the caller's number is never stored. A callback after the officer's
 resolution is started by the help desk, which re-enters the number (it was never kept). During yes/no questions the
 caller can also press 1 or 2. See [RESOLUTION.md](RESOLUTION.md).
+
+## Exotel: calls to Indian numbers
+
+Twilio cannot reliably call Indian mobiles from an Indian number, so Shesh can also place and take calls through
+**Exotel**. The same call engine runs (`channels/call.mjs`): the same press-1 consent, questions, voice filing, officer
+callback, PIN, allowed-numbers list and daily caps. Only the transport changes (`channels/exotel.mjs`):
+
+- Exotel's **Voicebot applet** streams the caller's audio to Shesh over a WebSocket (`/api/exotel/stream`) and plays
+  what Shesh streams back. Shesh decides when the caller has finished speaking (about 0.9 s of quiet, 25 s at most;
+  `#` also ends an answer) and reads the keypad from the stream.
+- Each answer is held in memory for its one transcription and then dropped. Shesh never stores the phone number.
+- The consent line names Exotel instead of Twilio on these calls.
+- **Mac/tunnel only.** A WebSocket needs a long-running server; the Vercel backup cannot take Exotel calls.
+
+### What you set up (Claude does not)
+
+1. An Exotel account with business KYC, and an **ExoPhone** (Exotel's Indian number). Ask Exotel to enable
+   Voicebot/streaming on the account if the applet is not in your App Bazaar.
+2. A call flow in App Bazaar: **Voicebot** applet, then Hangup. Note the flow's App ID.
+   **Turn Exotel's own call recording off** in the flow: the consent line tells callers recordings are deleted.
+3. `~/shesh-vaani/exotel.env` (`chmod 600`; never committed):
+
+   ```sh
+   CALL_PROVIDER=exotel            # the help desk's call buttons use Exotel
+   EXOTEL_ACCOUNT_SID=...
+   EXOTEL_API_KEY=...
+   EXOTEL_API_TOKEN=...
+   EXOTEL_API_HOST=api.exotel.com  # the API host your Exotel dashboard shows (it differs by region)
+   EXOTEL_CALLER_ID=...            # your ExoPhone
+   EXOTEL_APP_ID=...               # the flow with the Voicebot applet
+   EXOTEL_STREAM_USER=shesh
+   EXOTEL_STREAM_PASS=...          # 16+ random characters: only Exotel's applet may open the stream
+   CALL_PIN=...                    # 8+ characters, for the help desk
+   CALL_ALLOWED_NUMBERS=+91...,+91...
+   ```
+
+4. Restart the service (`tools/shesh-service.sh restart`). It writes the applet URL, with the stream password and
+   the new tunnel address in it, to `~/shesh-vaani/exotel-applet-url.txt`. Paste it into the Voicebot applet's URL
+   field. **The quick tunnel's address changes on every restart, so this step repeats after every restart**, unless
+   you move to a named Cloudflare tunnel with a fixed address.
+
+Incoming calls to the ExoPhone go through the same flow; Shesh answers them as the fictional inbound caller
+(`INBOUND_PERSONA`), limited per caller and per day.
+
+### Tested without an account
+
+`tests/exotel.test.mjs` plays Exotel against the server: the start, media, dtmf, mark and stop messages, a full
+call to a filed complaint, a callback confirmed on the keypad, consent refused, a wrong stream password refused.
+No phone has rung through Exotel yet: that needs your account.

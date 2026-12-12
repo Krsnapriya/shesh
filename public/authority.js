@@ -212,4 +212,4 @@ try {
   const ci = await (await fetch('/api/call/info')).json(); phoneReady = !!ci.ready;
 } catch { phoneReady = false; }
 $('#cbPhone').disabled = !phoneReady;
-if (!phoneReady) $('#cbPhoneNote').textContent = 'Real calls are off on this server (needs a Twilio account; see docs/CALLS.md). Use the simulated callback above.';
+if (!phoneReady) $('#cbPhoneNote').textContent = 'Real calls are off on this server (needs a Twilio or Exotel account; see docs/CALLS.md). Use the simulated callback above.';

@@ -40,7 +40,7 @@ const digitWord = (c, lang) => c === '0' ? ZERO[lang] : lang === 'hi-IN' ? HI_DI
 // (public/meaninglock.js) and Twilio. DhVaani drops Latin words, so they are spelled as people say them.
 // [Hindi, Telugu]; Kannada uses the Telugu spelling moved to Kannada letters.
 export const SPOKEN_WORDS = Object.freeze({
-  twilio: ['ट्विलियो', 'ట్విలియో'], bank: ['बैंक', 'బ్యాంక్'], of: ['ऑफ़', 'ఆఫ్'], and: ['एंड', 'అండ్'], india: ['इंडिया', 'ఇండియా'],
+  twilio: ['ट्विलियो', 'ట్విలియో'], exotel: ['एक्सोटेल', 'ఎక్సోటెల్'], bank: ['बैंक', 'బ్యాంక్'], of: ['ऑफ़', 'ఆఫ్'], and: ['एंड', 'అండ్'], india: ['इंडिया', 'ఇండియా'],
   indian: ['इंडियन', 'ఇండియన్'], union: ['यूनियन', 'యూనియన్'], canara: ['केनरा', 'కెనరా'], punjab: ['पंजाब', 'పంజాబ్'],
   national: ['नेशनल', 'నేషనల్'], baroda: ['बड़ौदा', 'బరోడా'], state: ['स्टेट', 'స్టేట్'], syndicate: ['सिंडिकेट', 'సిండికేట్'],
   andhra: ['आंध्रा', 'ఆంధ్రా'], corporation: ['कॉर्पोरेशन', 'కార్పొరేషన్'], allahabad: ['इलाहाबाद', 'అలహాబాద్'],

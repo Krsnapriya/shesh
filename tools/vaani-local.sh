@@ -69,6 +69,18 @@ if [ "$TUNNEL" = 1 ]; then
     [ "$(stat -f %Lp "$TW")" = 600 ] || { echo "$TW must be readable only by you: chmod 600 $TW" >&2; exit 1; }
     set -a; . "$TW"; set +a
   fi
+  # Exotel (Indian numbers), the same way: $VAANI_HOME/exotel.env, filled in by you, chmod 600, never committed.
+  EX="$VAANI_HOME/exotel.env"
+  if [ -f "$EX" ]; then
+    [ "$(stat -f %Lp "$EX")" = 600 ] || { echo "$EX must be readable only by you: chmod 600 $EX" >&2; exit 1; }
+    set -a; . "$EX"; set +a
+    # The Voicebot applet's URL holds the stream password and the tunnel address, so it changes on every start:
+    # written to a private file for you to paste into the Exotel flow, never printed.
+    if [ -n "${EXOTEL_STREAM_USER:-}" ] && [ -n "${EXOTEL_STREAM_PASS:-}" ]; then
+      (umask 077; node -e 'const e=encodeURIComponent;console.log(`wss://${e(process.env.EXOTEL_STREAM_USER)}:${e(process.env.EXOTEL_STREAM_PASS)}@${process.argv[1].replace(/^https:\/\//,"")}/api/exotel/stream?sample-rate=8000`)' "$URL" > "$VAANI_HOME/exotel-applet-url.txt")
+      echo "Exotel: new Voicebot applet URL in $VAANI_HOME/exotel-applet-url.txt (paste it into your Exotel flow)"
+    fi
+  fi
   # Cases and member history persist across restarts in $VAANI_HOME/state (encrypted with a key kept there, chmod 600).
   # Delete that folder to start from an empty demo.
   ST="$VAANI_HOME/state"; mkdir -p "$ST"; chmod 700 "$ST"
