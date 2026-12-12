@@ -48,6 +48,10 @@ jobs:
           curl -fsS http://localhost:3000/filing.js >/dev/null
           curl -fsS http://localhost:3000/meaninglock.js >/dev/null
           curl -fsS http://localhost:3000/speech-text.js >/dev/null
+          # The judges' path: Alpine's Tesseract, running as the node user, reads the fictional sample screenshot.
+          printf '{"image":"data:image/png;base64,%s"}' "$(base64 -w0 public/sample-screenshot.png)" > /tmp/doc-req.json
+          curl -fsS -X POST http://localhost:3000/api/read-document -H 'Content-Type: application/json' --data-binary @/tmp/doc-req.json | tee /tmp/doc.json; echo
+          grep -q '"amount":48500' /tmp/doc.json && grep -q '"claimId":"DEMO-PF-01"' /tmp/doc.json
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:3000/api/speak -H 'Content-Type: application/json' -d '{"text":"नमस्ते"}')" = "503"
           docker inspect --format '{{.State.Health.Status}}' shesh || true
           echo "Container serves the app with no keys configured."

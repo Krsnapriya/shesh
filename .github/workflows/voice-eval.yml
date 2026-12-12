@@ -4,7 +4,7 @@ name: Real-voice check (FLEURS Hindi)
 on:
   workflow_dispatch:
     inputs:
-      provider: { description: 'gemini or sarvam', default: 'gemini', required: true }
+      provider: { description: 'gemini (the only cloud provider; VAANI runs on the Mac, see docs/VAANI.md)', default: 'gemini', required: true }
       max_per_group: { description: 'clips with a negation, and as many without', default: '60', required: true }
 permissions: { contents: read }
 jobs:
@@ -28,9 +28,8 @@ jobs:
         env:
           SPEECH_PROVIDER: ${{ inputs.provider }}
           GEMINI_API_KEY: ${{ inputs.provider == 'gemini' && secrets.GEMINI_API_KEY || '' }}
-          SARVAM_API_KEY: ${{ inputs.provider == 'sarvam' && secrets.API_KEY || '' }}
         run: |
-          test -n "$GEMINI_API_KEY$SARVAM_API_KEY" || { echo "::error::No key for ${{ inputs.provider }}: add the repository secret first"; exit 1; }
+          test -n "$GEMINI_API_KEY" || { echo "::error::No key for ${{ inputs.provider }}: add the repository secret first"; exit 1; }
           PORT=3000 node server.mjs > server.log 2>&1 &
           sleep 3 && curl -sf localhost:3000/api/capabilities
       - name: Run the check
