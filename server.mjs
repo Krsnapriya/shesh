@@ -283,9 +283,11 @@ export async function handler(req,res){
       const twiml=x=>{res.writeHead(200,{'Content-Type':'text/xml; charset=utf-8','Cache-Control':'no-store'});return res.end(x);};
       const id=String(url.searchParams.get('id')||'');
       // CALL_PROVIDER=exotel: the help desk's call buttons place calls through Exotel instead of Twilio.
-      if(process.env.CALL_PROVIDER==='exotel'&&['/api/call/info','/api/call/start','/api/call/callback-start'].includes(url.pathname)){
+      if(process.env.CALL_PROVIDER==='exotel'&&['/api/call/info','/api/call/start','/api/call/callback-start','/api/call/log'].includes(url.pathname)){
         const X=await import('./channels/exotel.mjs');
         if(url.pathname==='/api/call/info')return json(res,200,{...K.callInfo(),...X.info()});
+        if(url.pathname==='/api/call/log'&&req.method==='POST'){ if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+          const b=await readJSON(req,4096);const r=await K.callLog(String(b.id||''),b.pin);return json(res,r.status,r.body); }
         if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
         if(X.isMock()&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Exotel calls are not set up on this server (the operator fills in exotel.env).'});
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});

@@ -107,6 +107,7 @@ async function phoneCalls() {
     understand: async () => null, providerInfo: () => ({ name: 'VAANI', provider: 'vaani' }),
   };
   for (const l of ['hi-IN', 'te-IN']) await services.speakText(K.WAIT_LINES[l], l);   // "one moment" while a new line renders
+  await K.onIncoming({}, services, { carrier: 'exotel' });   // the intro as an Exotel call says it (no Polly fallback there)
   let rec = 0; const answer = (id, said) => K.onTurn(id, { RecordingUrl: 'mock://' + encodeURIComponent(said), RecordingSid: 'RE' + rec++ }, services);
   const scripts = {
     ramesh: ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव', 'उन्नीस सौ चौरासी', 'नहीं, कंपनी का नाम बदल गया है', 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', 'हाँ', 'हाँ', 'हाँ', 'हाँ', 'हाँ'],

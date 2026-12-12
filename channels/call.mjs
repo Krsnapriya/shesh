@@ -57,7 +57,8 @@ export function normalizeNumber(raw) {
 }
 const mask = n => n ? n.slice(0, 3) + '•••••' + n.slice(-2) : '';
 export function pinOk(pin) {
-  const want = process.env.CALL_PIN || (MOCK ? 'demo' : '');
+  // 'demo' only when no carrier at all is set up (tests, the simulator); a real Exotel-only server needs CALL_PIN.
+  const want = process.env.CALL_PIN || (MOCK && (process.env.CALL_MOCK === '1' || !process.env.EXOTEL_ACCOUNT_SID) ? 'demo' : '');
   if (!want) return false;
   const a = createHash('sha256').update(String(pin || '')).digest(), b = createHash('sha256').update(want).digest();
   return timingSafeEqual(a, b);
@@ -245,7 +246,7 @@ export async function onIncoming(params, services, opts = {}) {
   const p = PERSONAS[process.env.INBOUND_PERSONA] || PERSONAS.ramesh;
   const id = randomBytes(12).toString('base64url');
   await store.saveAny('call', id, { id, persona: p.id, direction: 'inbound', status: 'ringing', log: [], misses: 0, turns: 0, to: 'incoming caller', started: new Date().toISOString(), ...(opts.carrier ? { carrier: opts.carrier } : {}) }, CALL_TTL);
-  if (MOCK) outbox.push({ type: 'incoming', id });
+  if (MOCK && !opts.carrier) outbox.push({ type: 'incoming', id });
   if (opts.onId) opts.onId(id);
   return onVoice(id, services);
 }
@@ -381,7 +382,7 @@ export async function onTurn(id, params, services) {
   // Time per stage, so the first real call reports real numbers (Twilio hangs up on webhooks slower than 15 s).
   const t2 = Date.now(); st.timing = tm;
   const x = await reply(st, o, services);
-  tm.speakMs = Date.now() - t2; tm.totalMs = Date.now() - t0; if (!MOCK) console.log('call-timing', JSON.stringify(tm)); await store.saveAny('call', st.id, st, CALL_TTL);
+  tm.speakMs = Date.now() - t2; tm.totalMs = Date.now() - t0; if (!MOCK || (st.carrier && process.env.CALL_MOCK !== '1')) console.log('call-timing', JSON.stringify(tm)); await store.saveAny('call', st.id, st, CALL_TTL);
   return x;
 }
 

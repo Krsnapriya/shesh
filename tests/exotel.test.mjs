@@ -167,3 +167,26 @@ test('Exotel stream over a real socket: Basic credentials required; a call start
     ok.sock.destroy();
   } finally { srv.kill(); }
 });
+
+test('Exotel-only server (no Twilio, not mock): the console\'s call log works, "demo" is not a PIN, Twilio webhooks stay shut', async () => {
+  const port = await new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', SHESH_OCR: '0', SHESH_SINGLE_PROCESS: '1', CALL_PROVIDER: 'exotel',
+    EXOTEL_ACCOUNT_SID: 'test-sid', EXOTEL_API_KEY: 'k', EXOTEL_API_TOKEN: 't', EXOTEL_CALLER_ID: '08000000000', EXOTEL_APP_ID: '1', EXOTEL_STREAM_USER: 'exo', EXOTEL_STREAM_PASS: 'a-long-test-secret-123',
+    CALL_PIN: 'helpdesk-pin-1', CALL_ALLOWED_NUMBERS: '+919876543210', PUBLIC_ORIGIN: 'https://example.invalid' };
+  for (const k of ['CALL_MOCK', 'SHESH_MOCK', 'TWILIO_ACCOUNT_SID']) delete env[k];
+  const srv = spawn(process.execPath, ['server.mjs'], { cwd: root, env, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/healthz`)).ok) break; } catch { /* starting */ } await new Promise(r => setTimeout(r, 100)); }
+    const post = (path, body) => fetch(`http://127.0.0.1:${port}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const info = await (await fetch(`http://127.0.0.1:${port}/api/call/info`)).json();
+    assert.equal(info.carrier, 'exotel'); assert.equal(info.mock, false);
+    assert.equal((await post('/api/call/log', { id: 'nope', pin: 'helpdesk-pin-1' })).status, 404);
+    await new Promise(r => setTimeout(r, 1100));
+    assert.equal((await post('/api/call/log', { id: 'nope', pin: 'demo' })).status, 403);
+    // A number off the allowed list is refused before anything is sent to Exotel.
+    assert.equal((await post('/api/call/start', { persona: 'ramesh', to: '9000000000', pin: 'helpdesk-pin-1' })).status, 403);
+    // Twilio's webhooks are unsigned-capable only in its mock: still shut on this server.
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/call/turn?id=x`, { method: 'POST', body: 'Digits=1' })).status, 503);
+  } finally { srv.kill(); }
+});
