@@ -116,7 +116,7 @@ test('call: audio links are signed and expire; a forged link gets nothing', asyn
   const v = await K.onVoice(body.id, services);
   const url = new URL(v.match(/<Play>([^<]+)<\/Play>/)[1].replace(/&amp;/g, '&'));
   assert.ok(await K.audioFor(url.searchParams, services));
-  const forged = new URLSearchParams(url.searchParams); forged.set('s', 'x' + forged.get('s').slice(1));
+  const forged = new URLSearchParams(url.searchParams); const s0 = forged.get('s'); forged.set('s', (s0[0] === 'x' ? 'y' : 'x') + s0.slice(1));   // always a different signature
   assert.equal(await K.audioFor(forged, services), null);
   const expired = new URLSearchParams(url.searchParams); expired.set('e', '1000');
   assert.equal(await K.audioFor(expired, services), null);
