@@ -70,7 +70,7 @@ export function transcribe(audio: Blob, lang = 'auto') {
 }
 
 export function speak(text: string, lang?: string, speaker?: string) {
-  return postJson<{ audio: string; codec: string }>('/api/speak', { text, lang, speaker }, 30_000)
+  return postJson<{ audio: string; codec: string }>('/api/speak', { text, lang, speaker }, 45_000)
 }
 
 export function understand(body: Record<string, unknown>) {

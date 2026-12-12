@@ -304,17 +304,11 @@ export function useVoice(handlers: Handlers) {
         const jobs = opts.spoken.map((t) => api.speak(t, speechLangFor(opts.lang)).catch(() => null))
         let played = 0
         for (let i = 0; i < jobs.length; i++) {
-          // A sentence the server cannot voice in time (busy, or not cached yet) is said by the browser's voice, so no
-          // sentence is skipped in silence. The first one waits longest; later ones were rendering meanwhile.
-          const wait = i === 0 ? 9000 : 6000
-          const res = await Promise.race([jobs[i], new Promise<null>((r) => setTimeout(() => r(null), wait))])
+          // One voice for the whole conversation: a slow sentence is waited for (its text is already on screen), never
+          // handed to the browser's voice. Only if the server voices nothing at all does the browser speak the reply.
+          const res = await jobs[i]
           if (token !== speakToken.current) return 'interrupted'
-          if (!res) {
-            const one = await speakBrowser(token, { ...opts, spoken: [opts.spoken[i]], onSentence: () => opts.onSentence(i) })
-            if (one === 'interrupted' || token !== speakToken.current) return 'interrupted'
-            played++
-            continue
-          }
+          if (!res) continue
           opts.onSentence(i)
           played++
           const audio = new Audio(`data:audio/${res.codec || 'mpeg'};base64,${res.audio}`)
