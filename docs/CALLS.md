@@ -82,12 +82,14 @@ rented from Sarvam (Individual KYC is offered). Sarvam runs the whole call: its 
 and its voice. Shesh's server cannot dictate the words directly, so the agent calls one HTTPS tool on **every caller
 turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /api/sarvam/turn`):
 
-- Shesh reads the caller's words itself from the call transcript, so the agent's model cannot reword them on the way in.
+- Sarvam's tool settings offer the call's **Interaction ID** but not the transcript, so the agent's model passes the
+  caller's last words in an `utterance` field it fills in ("copied exactly as heard"). **It could reword them on the way
+  in as well as on the way out**; Shesh's read-back ("मैं सही समझी?") is what catches a wrong understanding.
 - Nothing is read or kept before a spoken yes to the consent line, which says plainly that **Sarvam keeps a recording
   and a transcript in India** (Sarvam's docs show no setting to turn recording off).
 - Replies are Shesh's: the same rules, read-backs and checked English/Telugu lines as the web. OTPs and account
   numbers are removed before anything else sees them.
-- **What this cannot guarantee:** that Sarvam's model says Shesh's text word for word. Every reply Shesh decided is kept
+- **What this cannot guarantee:** that Sarvam's model passes the caller's words, or says Shesh's text, word for word. Every reply Shesh decided is kept
   for 2 hours (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
 - Mac/tunnel only, like Exotel: the tool's address changes on every restart (`~/shesh-vaani/sarvam-tool-url.txt`).
 
@@ -104,9 +106,11 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    > the text and end the call. If the tool fails, say only: "एक पल, फिर से बोलिए।"
 4. **Tool** (Build → Tools → API tool): name `shesh_turn`; When: During conversation; Method POST; URL: the line in
    `~/shesh-vaani/sarvam-tool-url.txt`; Auth: Bearer token = the line in `~/shesh-vaani/sarvam-tool.token`;
-   body JSON with the call-context variables **Interaction ID** and **Call Transcript**:
-   `{"interaction_id": <Interaction ID>, "transcript": <Call Transcript>}`; Response template: `{{say}}`;
-   Max wait 10 s; If it fails: "एक पल, फिर से बोलिए।". Sarvam calls from `4.213.167.70` and `35.154.84.150`.
+   Body: `interaction_id` = Agent variable **Interaction ID** (scroll the list; its search box does not find it);
+   `utterance` = Let the agent decide, described as "The caller's last words, copied exactly as heard, in the caller's
+   own language and script. Do not translate, summarise, correct or add anything."; Token: Create new secret, paste
+   the token; press Send once so the reply's fields appear, then Response: `Say exactly, word for word: @say`;
+   Max wait 15 s; If it fails: "एक पल, फिर से बोलिए।". Sarvam calls from `4.213.167.70` and `35.154.84.150`.
 5. Outbound calls: Deploy → Campaigns (a CSV with the numbers to call). Test by calling your own number first.
 6. After every restart of the Mac service, paste the new address from `sarvam-tool-url.txt` into the tool's URL.
 
