@@ -5,7 +5,7 @@
 **When the system says “Settled,” but the person isn’t.**
 India Runs on Voice · Scaler × Wispr Flow · Round 2 · Civic Services
 
-**Live:** https://shesh-alpha.vercel.app · **Not an official government app.** Fictional data only.
+**Live (full: VAANI voice, document reading, phone calls):** runs on the team's Mac behind a Cloudflare tunnel; the address changes when the Mac restarts it (`tools/shesh-service.sh url`). **Always-on backup:** https://shesh-alpha.vercel.app (browser voice, no document reading) · **Not an official government app.** Fictional data only.
 
 An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing they can identify. The grievance reply just repeats “settled.” Shesh is a voice-first companion for that moment: the worker talks in their own language, Shesh works out what they *mean*, asks only the question that changes the next step, and hands them a follow-up they control.
 
@@ -52,6 +52,7 @@ Providers: `SPEECH_PROVIDER=vaani` (self-hosted), optional Google Gemini if an o
 ```bash
 docker compose up                  # one command; no keys or .env needed (browser voice + rules reader)
 tools/vaani-local.sh --tunnel      # the full demo on a Mac: VAANI speech, document reading, phone calls
+tools/shesh-service.sh install     # the same, as a login agent: starts at login, restarts if anything stops
 # or: npm start  (Node 20+, zero npm dependencies; document reading needs `tesseract` installed)
 ```
 

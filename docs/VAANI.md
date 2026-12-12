@@ -80,3 +80,20 @@ Findings from the run:
 - The reference voice is DhVaani's own bundled synthetic sample, not a recording of a real person.
 - The `.nemo` is your private fine-tune; it is not uploaded anywhere. The voice cache (`~/shesh-vaani/cache`) and any
   audio are never committed.
+
+## Running it as the main deployment (12 Dec 2026)
+
+`tools/shesh-service.sh install` writes `~/Library/LaunchAgents/com.shesh.vaani.plist`, which runs
+`tools/vaani-local.sh --service` at login and again whenever it exits. In service mode the launcher clears its own
+leftover processes, keeps the Mac from idle sleep while serving (`caffeinate -ims`; a closed lid on battery still
+sleeps), writes the public address to `~/shesh-vaani/public-url.txt`, shows a notification with it, and exits as soon
+as any part (ASR, voice, Shesh, tunnel) stops, so launchd restarts all of them (measured: about a minute, new address).
+`status`, `url`, `restart` and `uninstall` do what they say.
+
+- The address is a Cloudflare **quick tunnel**: it changes on every start, and Cloudflare offers quick tunnels for
+  testing, without an uptime promise. A fixed address needs a Cloudflare account and a domain (named tunnel).
+- The model is read from `~/shesh-vaani/models/` (a hard link to the file in Downloads: macOS does not let a
+  background agent read `~/Downloads`).
+- The Mac server sends the same security headers as Vercel (CSP, frame, referrer, permissions, nosniff) on every
+  response, and HSTS behind the tunnel.
+- Cases and member history survive restarts (`~/shesh-vaani/state`).

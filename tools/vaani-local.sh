@@ -4,6 +4,10 @@
 #   tools/vaani-local.sh            start all three (Ctrl-C stops them)
 #   tools/vaani-local.sh --tunnel   also give Shesh a public https address (Cloudflare quick tunnel), for a phone or a
 #                                   judge's browser, and for Twilio's webhooks. The address changes on every start.
+#   tools/vaani-local.sh --service  what the login agent runs (tools/shesh-service.sh install): --tunnel, plus it
+#                                   clears its own leftovers, keeps the Mac awake while serving, writes the address
+#                                   to ~/shesh-vaani/public-url.txt, shows a notification, and exits if any part stops
+#                                   so launchd starts everything again.
 #   VAANI_HOME=… NEMO=… PORTALS=… tools/vaani-local.sh
 #
 # Defaults: models and Python environments in ~/shesh-vaani (venv-nemo, venv-tts, dhvaani, ref/, cache/), the
@@ -11,18 +15,33 @@
 set -euo pipefail
 VAANI_HOME="${VAANI_HOME:-$HOME/shesh-vaani}"
 PORTALS="${PORTALS:-$HOME/shesh-portals}"
+# The model is read from ~/shesh-vaani/models if it is there (a background agent cannot read ~/Downloads on macOS).
+NEMO_HOME="$VAANI_HOME/models/SraVaani_Shesh_finetuned.nemo"
+[ -e "$NEMO_HOME" ] && NEMO="${NEMO:-$NEMO_HOME}"
 NEMO="${NEMO:-$HOME/Downloads/SraVaani_Shesh_finetuned.nemo}"
 SHESH_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-3000}"
 # One random key per run, shared by Shesh and both VAANI processes; never written to disk.
 KEY="${VAANI_KEY:-$(openssl rand -hex 24)}"
-TUNNEL=0; [ "${1:-}" = "--tunnel" ] && TUNNEL=1
+TUNNEL=0; SERVICE=0
+[ "${1:-}" = "--tunnel" ] && TUNNEL=1
+[ "${1:-}" = "--service" ] && TUNNEL=1 && SERVICE=1
 
 for f in "$VAANI_HOME/venv-nemo/bin/python" "$VAANI_HOME/venv-tts/bin/python" "$VAANI_HOME/dhvaani/dhvaani.py" "$VAANI_HOME/ref/ref24.wav" "$VAANI_HOME/ref/ref.txt" "$PORTALS/vaani_service/app.py" "$NEMO"; do
   [ -e "$f" ] || { echo "missing: $f" >&2; exit 1; }
 done
 command -v ffmpeg >/dev/null || { echo "ffmpeg is required (brew install ffmpeg)" >&2; exit 1; }
 mkdir -p "$VAANI_HOME/cache" "$VAANI_HOME/logs"
+if [ "$SERVICE" = 1 ]; then
+  # Leftovers of an earlier run that ended without cleaning up (only Shesh's own processes, matched by command line).
+  pkill -f "uvicorn app:app --host 127.0.0.1 --port 876[56]" 2>/dev/null || true
+  pkill -f "cloudflared tunnel --no-autoupdate --url http://127.0.0.1:$PORT" 2>/dev/null || true
+  for pid in $(lsof -ti "tcp:$PORT" -sTCP:LISTEN 2>/dev/null); do
+    [ "$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p')" = "$SHESH_DIR" ] && kill "$pid" 2>/dev/null || true
+  done
+  sleep 2
+  rm -f "$VAANI_HOME/public-url.txt"
+fi
 pids=()
 cleanup() { kill "${pids[@]}" 2>/dev/null || true; }
 trap cleanup EXIT INT TERM
@@ -70,6 +89,7 @@ fi
 env SPEECH_PROVIDER=vaani VAANI_ASR_URL=http://127.0.0.1:8766 VAANI_TTS_URL=http://127.0.0.1:8765 VAANI_KEY="$KEY" PORT="$PORT" HOST=127.0.0.1 "${EXTRA[@]}" \
   node server.mjs > "$VAANI_HOME/logs/shesh.log" 2>&1 & pids+=($!)
 for i in $(seq 1 30); do curl -fs "127.0.0.1:$PORT/healthz" >/dev/null && break; sleep 1; done
+[ "$SERVICE" = 1 ] && { caffeinate -ims -w $$ & pids+=($!); }   # no idle sleep while serving (a closed lid on battery still sleeps)
 # Load both models now (the .nemo takes ~40 s, DhVaani ~5 s), so the first caller does not wait for it.
 tmpw="$(mktemp -t shesh-probe).wav"; ffmpeg -hide_banner -loglevel error -y -f lavfi -i "sine=frequency=300:duration=1" -ar 8000 -ac 1 "$tmpw"
 curl -s -m 180 -o /dev/null -X POST "127.0.0.1:8766/transcribe?lang=hi-IN" -H "X-Vaani-Key: $KEY" --data-binary @"$tmpw" || true; rm -f "$tmpw"
@@ -80,4 +100,12 @@ if [ "$TUNNEL" = 1 ]; then
   echo "  For real calls, point your Twilio number's incoming webhook at $URL/api/call/incoming yourself."
 fi
 echo "Logs: $VAANI_HOME/logs. First warm-up (renders the demo's lines, ~20–30 min once): SHESH=http://localhost:$PORT node tools/vaani-warm.mjs"
-wait
+if [ "$TUNNEL" = 1 ]; then
+  (umask 077; printf '%s\n' "$URL" > "$VAANI_HOME/public-url.txt")
+  [ "$SERVICE" = 1 ] && osascript -e "display notification \"$URL\" with title \"Shesh is live\" subtitle \"New public address (also in ~/shesh-vaani/public-url.txt)\"" 2>/dev/null || true
+fi
+# Stay up while every part is up. If one stops, exit (the trap stops the rest): under launchd, everything restarts.
+while :; do
+  for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null || { echo "$(date '+%F %T') a part of Shesh stopped (pid $p); stopping the rest" >&2; exit 1; }; done
+  sleep 5
+done
