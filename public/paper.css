@@ -103,3 +103,59 @@ a.pill{box-shadow:3px 3px 0 var(--ink)}a.pill:hover{background:var(--muted)}
 .ledger li{font-family:var(--mono);font-size:12px;margin:2px 0;word-break:break-word}
 
 @media (max-width:640px){.call-panel{padding:20px 18px}.call-panel h2 .num{font-size:40px}.bar-mid{display:none}.transcript li{max-width:100%}}
+
+/* Phone call desk: three columns that fit one laptop screen; each column scrolls on its own. */
+.desk{display:grid;grid-template-columns:minmax(280px,1fr) minmax(320px,1.25fr) minmax(300px,1.1fr);gap:18px;max-width:1440px;margin:0 auto;padding:18px 20px;height:calc(100dvh - var(--bar-h,118px));min-height:560px}
+.desk-col{background:var(--card);border:1.5px solid var(--ink);border-radius:6px;box-shadow:5px 5px 0 var(--ink);padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px;min-height:0}
+.desk-h{font-family:var(--serif);font-weight:600;font-size:22px;letter-spacing:-.02em;margin:0;display:flex;align-items:baseline;gap:10px;position:sticky;top:-16px;background:var(--card);padding:4px 0 8px;border-bottom:1.5px solid var(--ink);z-index:1}
+.desk-h .num{font-weight:900;color:transparent;-webkit-text-stroke:1.2px var(--ink);font-size:26px}
+.desk-h small{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-ink);font-weight:600}
+.desk .call-grid{grid-template-columns:1fr;gap:10px}
+.desk .persona{padding:10px 12px}
+.desk .persona p{display:none}
+.desk .transcript{flex:1;margin:0;max-height:none}
+.member-card{border:1.5px dashed var(--ink);border-radius:5px;padding:10px 12px;font-size:13px;display:grid;grid-template-columns:auto 1fr;gap:3px 12px;background:#fff}
+.member-card dt{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-ink);padding-top:2px}
+.member-card dd{margin:0;font-weight:600}
+.member-card .mc-h{grid-column:1/-1;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--warn);font-weight:700}
+details.real{border-top:1.5px solid rgba(23,20,15,.15);padding-top:8px}
+details.real summary{cursor:pointer;font-weight:600}
+.idline{font-family:var(--mono);font-size:12px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:5px;background:#fff}
+.idline.ok{border-color:var(--sage);color:var(--sage)}.idline.bad{border-color:var(--warn);color:var(--warn)}
+.form-fields{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.form-fields li{border:1.5px solid rgba(23,20,15,.25);border-radius:5px;padding:9px 11px;background:#fff;display:grid;grid-template-columns:1fr auto;gap:2px 10px;transition:border-color .2s,box-shadow .2s}
+.form-fields .lbl{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-ink)}
+.form-fields .val{grid-column:1/2;font-weight:600}
+.form-fields .src{grid-column:1/2;font-size:11px;color:var(--muted-ink)}
+.form-fields .fix{grid-column:1/-1;font-size:13px;color:var(--warn)}
+.form-fields .st{grid-row:1/3;grid-column:2;align-self:center;font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 7px;border-radius:4px;border:1.5px solid currentColor;white-space:nowrap}
+.form-fields li.asking{border-color:var(--marigold);box-shadow:3px 3px 0 var(--marigold)}
+.form-fields li.asking .st{color:var(--marigold)}
+.form-fields li.confirmed{border-color:var(--sage)}.form-fields li.confirmed .st{color:var(--sage)}
+.form-fields li.corrected .st,.form-fields li.disputed .st{color:var(--warn)}.form-fields li.corrected,.form-fields li.disputed{border-color:var(--warn)}
+.form-fields li.rejected{border-color:var(--sindoor)}.form-fields li.rejected .st{color:var(--sindoor)}
+.form-fields li.pending .st{color:var(--muted-ink)}
+.portal{border:1.5px solid var(--ink);border-radius:6px;padding:12px 14px;background:#fff;box-shadow:4px 4px 0 var(--sage)}
+.portal-h{margin:0;font-weight:700}.portal-h small{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--warn);margin-left:6px}
+.grv{font-family:var(--mono);font-size:15px;font-weight:700;margin:6px 0}
+.stages{list-style:none;margin:6px 0;padding:0;display:grid;gap:4px;font-size:13px}
+.stages li{display:flex;gap:8px;align-items:baseline;color:var(--muted-ink)}
+.stages li::before{content:"○";font-family:var(--mono)}
+.stages li.done{color:var(--ink);font-weight:600}.stages li.done::before{content:"●";color:var(--sage)}
+.stages li.reopened{color:var(--sindoor);font-weight:700}.stages li.reopened::before{content:"!";color:var(--sindoor)}
+.stages time{font-family:var(--mono);font-size:11px;color:var(--muted-ink);font-weight:400;margin-left:auto}
+@media (max-width:1100px){.desk{grid-template-columns:1fr;height:auto}.desk-col{max-height:none;overflow:visible}.desk .transcript{max-height:60vh;overflow:auto}}
+/* Officer console: list on the left, the open case on the right. */
+.desk2{grid-template-columns:minmax(340px,1fr) minmax(460px,1.6fr)}
+.tabs{display:flex;gap:6px}
+.tabs [role=tab]{font:inherit;font-weight:600;font-size:14px;background:var(--card);border:1.5px solid var(--ink);border-radius:5px;padding:7px 12px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+.tabs [role=tab][aria-selected="true"]{background:var(--marigold)}
+.cases tbody tr.on{background:var(--muted)}
+.split{display:grid;grid-template-columns:minmax(200px,1fr) 1.3fr;gap:12px;align-items:start}
+.members{display:grid;gap:10px}
+.members article{border:1.5px solid var(--ink);border-radius:5px;padding:10px 12px;background:#fff}
+.members h4{margin:0 0 4px;font-family:var(--serif);font-size:18px}
+.members .meta{font-size:12px;color:var(--muted-ink)}
+.members ol{margin:8px 0 0;padding-left:18px;font-size:13px}
+.members button{font:inherit;font-size:13px;background:none;border:0;padding:0;text-decoration:underline;text-decoration-color:var(--marigold);text-decoration-thickness:2px;cursor:pointer}
+@media (max-width:1100px){.split{grid-template-columns:1fr}}

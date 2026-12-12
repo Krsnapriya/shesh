@@ -24,12 +24,22 @@ function open(raw) {
   return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'));
 }
 
-function memoryBackend() {
+// SHESH_DATA_FILE: the in-memory store is also written to this file (values are sealed as above, so with SESSION_KEY
+// they are encrypted on disk), so one long-running server (the Mac demo) keeps its cases and member history across
+// restarts. Written atomically, at most once a second.
+function memoryBackend(file = process.env.SHESH_DATA_FILE) {
   const m = new Map();
-  return { kind: 'memory',
+  let fs = null, timer = null;
+  if (file) {
+    fs = process.getBuiltinModule('node:fs');
+    try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) if (v.exp > Date.now()) m.set(k, v); } catch { /* first start */ }
+  }
+  const persist = () => { if (!fs || timer) return; timer = setTimeout(() => { timer = null; const tmp = file + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries([...m].filter(([k]) => !k.startsWith('t:')))), { mode: 0o600 }); fs.renameSync(tmp, file); }, 1000); timer.unref?.(); };
+  return { kind: file ? 'file' : 'memory',
     async get(k) { const v = m.get(k); if (!v) return null; if (v.exp < Date.now()) { m.delete(k); return null; } return v.raw; },
-    async set(k, raw, ttlSec) { m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); },
-    async del(k) { m.delete(k); } };
+    async set(k, raw, ttlSec) { m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); if (!k.startsWith('t:')) persist(); },
+    async del(k) { m.delete(k); persist(); } };
 }
 function upstashBackend(url, token) {
   const call = async cmd => { const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };

@@ -54,7 +54,8 @@ async function browserCall(pid) {
   const { newConversation, startDocument, turn } = await import('../public/conversation.js');
   const { gateTranslate, toSpoken } = await import('../public/speech-text.js');
   const { READBACK_PHRASES } = await import('../public/readback-i18n.js');
-  const { startHandoff, handoffStep } = await import('../public/resolution.js');
+  const { startFiling, filingStep } = await import('../public/filing.js');
+  const { personaFilingAnswer } = await import('../public/personas.js');
   const p = PERSONAS[pid]; const log = []; const call = { persona: pid, turns: [], reachedCase: false };
   const sheshSays = async hindi => {
     // Same path as call.js: fixed read-back phrases where they exist, else Hindi (VAANI has no live translation).
@@ -82,13 +83,13 @@ async function browserCall(pid) {
   }
   if (conv.activeCase) {
     call.reachedCase = true;
-    let { h, say } = startHandoff({ record: p.record, summary: conv.activeCase.summary, lang: p.lang });
-    await speak(h.lang === 'hi-IN' ? toSpoken(say) : say, h.lang);
-    for (const ans of ({ 'hi-IN': ['हाँ, सही है', 'हाँ, भेज दो'], 'te-IN': ['అవును, సరిగ్గా ఉంది', 'అవును, పంపండి'] })[h.lang]) {
-      const heard = await callerSays(ans); const r = handoffStep(h, heard.transcript || ''); h = r.h;
-      call.turns.push({ said: ans, heard: heard.transcript, phase: 'handoff:' + h.phase });
-      if (r.say) await speak(h.lang === 'hi-IN' ? toSpoken(r.say) : r.say, h.lang);
-      if (r.done) { call.handoffSubmitted = r.submitted; break; }
+    let { f, say } = startFiling({ member: p.member, record: p.record, summary: conv.activeCase.summary, lang: p.lang });
+    await speak(f.lang === 'hi-IN' ? toSpoken(say) : say, f.lang);
+    for (let i = 0; i < 24; i++) {
+      const ans = personaFilingAnswer(p, f); const heard = await callerSays(ans); const r = filingStep(f, heard.transcript || ''); f = r.f;
+      call.turns.push({ said: ans, heard: heard.transcript, phase: 'filing:' + f.phase });
+      if (r.say) await speak(f.lang === 'hi-IN' ? toSpoken(r.say) : r.say, f.lang);
+      if (r.done) { call.filed = r.filed; break; }
     }
   }
   call.log = log; report.calls.push(call);
@@ -108,8 +109,8 @@ async function phoneCalls() {
   for (const l of ['hi-IN', 'te-IN']) await services.speakText(K.WAIT_LINES[l], l);   // "one moment" while a new line renders
   let rec = 0; const answer = (id, said) => K.onTurn(id, { RecordingUrl: 'mock://' + encodeURIComponent(said), RecordingSid: 'RE' + rec++ }, services);
   const scripts = {
-    ramesh: ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव', 'हाँ', 'हाँ'],
-    lakshmi: ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు', 'అవును', 'అవును'],
+    ramesh: ['हाँ, सही है', 'शिकायत बंद हो गई, पर मेरे पैसे अभी तक नहीं आए', 'हाँ', 'कल एक पेमेंट आया था, पर पता नहीं PF था या सैलरी', 'हाँ, बना दो', 'सिंडिकेट बैंक', 'आर के यादव', 'रमेश कुमार यादव', 'उन्नीस सौ चौरासी', 'नहीं, कंपनी का नाम बदल गया है', 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', 'हाँ', 'हाँ', 'हाँ', 'हाँ', 'हाँ'],
+    lakshmi: ['అవును, సరిగ్గా ఉంది', 'డబ్బులు ఇంకా రాలేదు', 'అవును', 'లేదు, ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'ఆంధ్రా బ్యాంక్, నాన్నతో జాయింట్ ఖాతా', 'లక్ష్మి పి', 'తెలియదు', 'ఒకటి తొమ్మిది తొమ్మిది ఒకటి', 'అవును', 'అవును', 'అవును', 'అవును', 'అవును'],
   };
   for (const [pid, script] of Object.entries(scripts)) {
     const { body } = await K.startCall({ persona: pid, to: '9876543210', pin: 'demo' }, services);
@@ -127,13 +128,19 @@ async function phoneCalls() {
 }
 
 async function fixedLines() {
-  const { CALLBACK_LINES, startHandoff, handoffStep } = await import('../public/resolution.js');
+  const { CALLBACK_LINES } = await import('../public/resolution.js');
+  const { startFiling, filingStep } = await import('../public/filing.js');
+  const { PERSONAS } = await import('../public/personas.js');
   const { toSpoken, speechChunks } = await import('../public/speech-text.js');
   const lines = [];
   for (const lang of ['hi-IN', 'te-IN']) {
-    for (const status of ['Settled', 'Settled But Returned', 'Rejected']) {
-      const s0 = startHandoff({ record: { status }, lang }); lines.push([s0.say, lang]);
-      for (const path of [['?'], ['no'], ['yes'], ['yes', '?'], ['yes', 'no'], ['?', '?']]) { let h = s0.h, r; for (const x of path) { r = handoffStep(h, x); h = r.h; } if (r.say) lines.push([r.say, lang]); }
+    // Every fixed line of voice filing (public/filing.js) for this language's fictional member, on the main paths.
+    const p = Object.values(PERSONAS).find(x => x.lang === lang); const year = String(p.member.birthYear);
+    const yes = lang === 'te-IN' ? 'అవును' : 'हाँ', no = lang === 'te-IN' ? 'కాదు' : 'नहीं';
+    const paths = [[year, yes, yes, yes, yes, yes], [year, no, 'x', yes], [year, no, 'x', no], ['1900', '1901', yes, no], [year, '?', '?'], [year, yes, yes, yes, no], [year, yes, yes, yes, yes, no]];
+    for (const summary of [{}, { amountReceived: 18200, claimAmount: p.record.amount, origin: 'pf' }]) for (const path of paths) {
+      let { f, say } = startFiling({ member: p.member, record: p.record, summary, lang }); lines.push([say, lang]);
+      for (const x of path) { const r = filingStep(f, x); f = r.f; if (r.say) lines.push([r.say, lang]); if (r.done) break; }
     }
     const L = CALLBACK_LINES[lang];
     lines.push([L.intro, lang], [L.open('SH-000000-000000'), lang], [L.readback.received, lang], [L.readback.not_received, lang], [L.again, lang], [L.closed, lang], [L.reopened, lang], [L.human, lang]);

@@ -9,10 +9,18 @@ async function post(path, body) {
 }
 const toast = m => { $('#dHeadline').textContent = m; };
 
-const SCRIPTS = {   // what the fictional caller says at the end of the intake call
-  ramesh: { yes: ['हाँ', 'हाँ'], wrong: ['नहीं'], unclear: ['हम्म', 'क्या?'] },
-  lakshmi: { yes: ['అవును', 'అవును'], wrong: ['కాదు'], unclear: ['ఏమిటి?', 'హా?'] },
-};
+const Y = { ramesh: 'हाँ', lakshmi: 'అవును' }, N = { ramesh: 'नहीं', lakshmi: 'కాదు' }, YEAR = { ramesh: 'उन्नीस सौ चौरासी', lakshmi: 'ఒకటి తొమ్మిది తొమ్మిది ఒకటి' };
+const FIX = { ramesh: 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', lakshmi: 'కంపెనీ పేరు ఇప్పుడు డెమో హెల్త్ కేర్' };
+// What the fictional caller says while Shesh fills the form (public/filing.js): year, member, claim, bank, problem, consent.
+const SCRIPTS = Object.fromEntries(['ramesh', 'lakshmi'].map(p => [p, {
+  yes: [YEAR[p], Y[p], Y[p], Y[p], Y[p], Y[p]],
+  correct: [YEAR[p], N[p], FIX[p], Y[p], Y[p], Y[p], Y[p], Y[p]],
+  nomatch: ['1975', '1976', Y[p], Y[p]],
+  wrong: [YEAR[p], Y[p], Y[p], Y[p], N[p]],
+  unclear: ['हम्म', 'क्या?', 'हम्म'],
+}]));
+const STATUS_TEXT = { pending: 'not asked', confirmed: '✓ confirmed', corrected: '✎ corrected by caller', disputed: '⚠ caller disputes', rejected: '✗ wrong' };
+const LABEL = { member: 'Member', claim: 'Claim', bank: 'Bank account', problem: 'Problem', received: 'Amount received' };
 const CALLBACK = { received: { 'hi-IN': ['हाँ, आज आ गए', 'हाँ'], 'te-IN': ['అవును, ఈరోజు వచ్చాయి', 'అవును'] },
   not_received: { 'hi-IN': ['नहीं, अभी तक नहीं आए', 'हाँ'], 'te-IN': ['ఇంకా రాలేదు', 'అవును'] },
   unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] } };
@@ -24,17 +32,36 @@ async function loadList() {
   const j = await post('/api/cases/list', { pin });
   $('#counts').textContent = Object.entries(j.counts).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · ');
   const rows = j.cases.map(c => {
-    const tr = el('tr', { tabindex: '0', 'data-id': c.id },
-      el('td', {}, c.id), el('td', {}, c.issue), el('td', {}, el('span', { class: `tag ${c.headline.id}` }, c.headline.text)), el('td', {}, c.lang), el('td', {}, c.chainOk ? `✓ ${c.seq} events` : '✗ broken'));
+    const tr = el('tr', { tabindex: '0', 'data-id': c.id, class: current?.case.id === c.id ? 'on' : '' },
+      el('td', {}, `DEMO-GRV-${c.id.replace(/^SH-/, '')}`, el('br'), el('small', { class: 'note' }, `${c.lang} · ${c.chainOk ? `✓ ${c.seq} events` : '✗ chain broken'}`)), el('td', {}, c.issue), el('td', {}, el('span', { class: `tag ${c.headline.id}` }, c.headline.text)));
     tr.onclick = () => openCase(c.id); tr.onkeydown = e => { if (e.key === 'Enter') openCase(c.id); };
     return tr;
   });
-  $('#caseRows').replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { colspan: '5', class: 'note' }, 'No cases yet. Run an intake above.'))]));
+  $('#caseRows').replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { colspan: '3', class: 'note' }, 'No cases yet. File one from the Phone call page.'))]));
 }
 
+function renderMemberAndForm(v) {
+  const m = v.member, f = v.case.form;
+  const dl = $('#dMember');
+  if (m) {
+    const kv = [['Name', m.name], ['Employer', m.establishment], ['UAN', m.uanMasked], ['Mobile', m.mobileMasked], ['Bank', m.bank], ['Registry match', f?.identityMatch ? 'matched (demo check)' : 'not matched']];
+    dl.replaceChildren(el('p', { class: 'mc-h' }, 'Demo member registry · fictional'), ...kv.flatMap(([k, x]) => [el('dt', {}, k), el('dd', {}, x)]));
+  } else dl.replaceChildren(el('p', { class: 'mc-h' }, 'No registry profile on this case'));
+  $('#dForm').replaceChildren(...(f ? Object.entries(f.fields).map(([k, st]) => el('li', { class: st }, el('span', { class: 'lbl' }, LABEL[k] || k), el('span', { class: 'st' }, STATUS_TEXT[st] || st),
+    el('span', { class: 'src' }, k === 'problem' || k === 'received' ? 'said on the call' : 'from the registry, read back')))
+    : [el('li', {}, el('span', { class: 'src' }, 'This case was opened before voice filing existed.'))]));
+}
+function renderPortal(v) {
+  $('#dGrv').textContent = v.grievanceNo ? `${v.grievanceNo} · Shesh case ${v.case.id}` : 'Not filed';
+  const st = v.portal.stages.map(s => el('li', { class: s.at ? 'done' : '' }, s.label, ...(s.at ? [el('time', {}, new Date(s.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))] : [])));
+  if (v.portal.reopened) st.push(el('li', { class: 'reopened' }, v.portal.current.label));
+  $('#dStages').replaceChildren(...st);
+}
 function render(v) {
-  current = v; $('#detail').hidden = false;
-  $('#dTitle').textContent = `Case ${v.case.id} · ${v.issueText}`;
+  current = v; $('#detail').hidden = false; $('#dEmpty').hidden = true;
+  $('#dTitle').replaceChildren(el('span', { class: 'num', 'aria-hidden': 'true' }, '02'), `${v.grievanceNo || v.case.id} · ${v.issueText}`);
+  renderPortal(v); renderMemberAndForm(v);
+  for (const tr of document.querySelectorAll('#caseRows tr')) tr.classList.toggle('on', tr.dataset.id === v.case.id);
   $('#dHeadline').replaceChildren(el('span', { class: `tag ${v.headline.id}` }, v.headline.text));
   $('#dChecks').replaceChildren(...Object.entries(CHECK_NAMES).map(([k, name]) => {
     const val = v.predicates[k]; const cls = val === true ? 't' : val === false ? 'f' : 'u';
@@ -56,7 +83,24 @@ function render(v) {
   $('#dEvents').replaceChildren(...v.events.map(e => el('li', {}, `#${e.seq} ${e.at.slice(0, 19).replace('T', ' ')} ${e.actor} · ${e.type} ${Object.keys(e.data || {}).length ? JSON.stringify(e.data) : ''} · ${e.hash.slice(0, 10)}…`)));
 }
 
-async function openCase(id) { try { render(await post('/api/cases/get', { id, pin })); $('#cbLog').replaceChildren(); $('#detail').scrollIntoView({ behavior: 'smooth' }); } catch (e) { alertBox(e.message); } }
+async function openCase(id) { try { render(await post('/api/cases/get', { id, pin })); $('#cbLog').replaceChildren(); $('#detail').parentElement.scrollTop = 0; } catch (e) { alertBox(e.message); } }
+
+async function loadMembers() {
+  const j = await post('/api/cases/members', { pin });
+  $('#memberList').replaceChildren(...j.members.map(m => el('article', {},
+    el('h4', {}, `${m.name} `, el('small', { class: 'note' }, '(fictional)')),
+    el('p', { class: 'meta' }, `${m.establishment} · UAN ${m.uanMasked} · ${m.mobileMasked} · ${m.bank}`),
+    el('p', { class: 'meta' }, `Claim ${m.claim.claimId}: ₹${Number(m.claim.amount).toLocaleString('en-IN')} · ${m.claim.status}`),
+    m.cases.length ? el('ol', {}, ...m.cases.map(c => { const b = el('button', { type: 'button' }, c.grievanceNo || c.id); b.onclick = () => { showTab('cases'); openCase(c.id); };
+      return el('li', {}, b, ` · ${c.issue} · ${c.portal?.label || c.headline.text} · opened ${new Date(c.opened).toLocaleDateString('en-IN')}`); }))
+      : el('p', { class: 'note' }, 'No complaints filed yet.'))));
+}
+function showTab(which) {
+  const cases = which === 'cases';
+  $('#tabCases').setAttribute('aria-selected', String(cases)); $('#tabMembers').setAttribute('aria-selected', String(!cases));
+  $('#paneCases').hidden = !cases; $('#paneMembers').hidden = cases;
+  if (!cases && pin) loadMembers().catch(e => alertBox(e.message));
+}
 function alertBox(m) { $('#demoNote').textContent = m; }
 
 async function act(type) {
@@ -86,7 +130,7 @@ async function intake() {
   const persona = $('#simPersona').value;
   try {
     const j = await post('/api/cases/intake-simulated', { persona, replies: SCRIPTS[persona][$('#simAnswer').value], pin: info?.demo ? undefined : ($('#cbDeskPin').value || undefined) });
-    showTranscript($('#intakeLog'), [...j.transcript, { who: 'shesh', text: j.submitted ? `→ Case ${j.caseId} opened.` : '→ Nothing was sent.' }]);
+    showTranscript($('#intakeLog'), [...j.transcript, { who: 'shesh', text: j.submitted ? `→ Filed as ${j.grievanceNo}.` : '→ Nothing was filed.' }]);
     if (pin) { await loadList(); if (j.submitted) await openCase(j.caseId); }
   } catch (e) { alertBox(e.message); }
 }
@@ -100,7 +144,12 @@ $('#phoneCb').onsubmit = async e => {
     $('#cbPhoneNote').textContent = `Calling ${r.to}… The answer appears in the ledger when the call ends; reopen the case to see it.`;
   } catch (x) { $('#cbPhoneNote').textContent = x.message; }
 };
-$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { await loadList(); alertBox(''); } catch (x) { alertBox(x.message); } };
+$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { await loadList(); alertBox(''); $('#pinForm').hidden = true; if (!$('#paneMembers').hidden) await loadMembers(); } catch (x) { alertBox(x.message); } };
+$('#tabCases').onclick = () => showTab('cases');
+$('#tabMembers').onclick = () => showTab('members');
+// The desk fills the screen below the header.
+const setBar = () => document.documentElement.style.setProperty('--bar-h', `${Math.ceil(document.querySelector('.bar').getBoundingClientRect().bottom)}px`);
+setBar(); addEventListener('resize', setBar);
 $('#simIntake').onclick = intake;
 $('#cbRun').onclick = callback;
 for (const b of document.querySelectorAll('[data-act]')) b.onclick = () => act(b.dataset.act);

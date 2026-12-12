@@ -11,53 +11,58 @@
 <body>
 <div class="ticker" aria-hidden="true"><div class="ticker-track"><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span><span>Settled ≠ received</span><span>Fictional demo</span><span>Not an official government app</span></div></div>
 <header class="bar">
-  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Phone call · help desk</small></span></a>
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Phone call · voice filing</small></span></a>
   <div class="bar-mid"></div>
   <div class="bar-right"><span id="mode" class="pill mode">…</span></div>
   <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./call.html" aria-current="page">Phone call</a><a href="./authority.html">Officer console</a></nav>
 </header>
-<main class="call-main">
-  <section class="call-intro">
-    <span class="kicker">Help desk · Voice</span>
-    <h1>Shesh calls the worker and asks the questions by voice.</h1>
-    <p>For a worker who never opens an app: a help desk (CSC operator, union desk, EPFO facilitation counter) starts a call, Shesh asks only what it needs, and the case and the helper sheet land on the desk’s screen. The two callers below are <b>fictional</b>; their claim records are made up.</p>
+<main class="desk">
+  <section class="desk-col" aria-labelledby="callerTitle">
+    <h2 id="callerTitle" class="desk-h"><span class="num" aria-hidden="true">01</span>Caller</h2>
+    <p class="note">Pick a <b>fictional</b> member from the demo registry. Shesh calls them, understands the problem, fills the complaint by voice, and files it only after they confirm every field.</p>
+    <div class="call-grid" aria-label="Choose a fictional caller">
+      <button type="button" class="persona" data-id="ramesh" aria-pressed="true"></button>
+      <button type="button" class="persona" data-id="lakshmi" aria-pressed="false"></button>
+    </div>
+    <div id="memberCard" class="member-card" aria-live="polite"></div>
+    <div class="row"><button type="button" id="simStart" class="primary-btn">▶ Start simulated call</button><button type="button" id="simStop" class="ghost-btn" disabled>Stop</button></div>
+    <div class="row"><label class="chk"><input type="checkbox" id="simAudio" checked/> play the audio</label>
+      <label class="chk"><input type="checkbox" id="simIncoming"/> the member calls Shesh</label></div>
+    <p class="note">Each caller line is a synthetic voice squeezed to 8 kHz phone audio before speech recognition, so Shesh hears roughly what a phone line carries.</p>
+    <details class="real">
+      <summary>Call a real phone (help desk only)</summary>
+      <p class="note" id="realNote">Shesh rings the number, says it is a fictional demo, and continues only if the person presses 1. Recordings are deleted from Twilio after transcription. The person answers as the fictional member shown above.</p>
+      <form id="realForm" class="row" autocomplete="off">
+        <label>Phone number <input id="realNumber" inputmode="tel" placeholder="98765 43210" required/></label>
+        <label>Help-desk PIN <input id="realPin" type="password" required/></label>
+        <button type="submit" class="primary-btn" id="realStart">☎ Call</button>
+      </form>
+      <p id="realStatus" class="status" role="status"></p>
+    </details>
   </section>
 
-  <section class="call-grid" aria-label="Choose a fictional caller">
-    <button type="button" class="persona" data-id="ramesh" aria-pressed="true"></button>
-    <button type="button" class="persona" data-id="lakshmi" aria-pressed="false"></button>
+  <section class="desk-col" aria-labelledby="liveTitle">
+    <h2 id="liveTitle" class="desk-h"><span class="num" aria-hidden="true">02</span>Live call</h2>
+    <ol id="transcript" class="transcript" aria-live="polite"><li class="sys">Start a call. Shesh's lines and the caller's appear here as they are spoken.</li></ol>
   </section>
 
-  <section class="call-panel" aria-labelledby="simTitle">
-    <h2 id="simTitle"><span class="num" aria-hidden="true">01</span>Simulated call <small>no phone needed</small></h2>
-    <p class="note">Each caller line is spoken by a <b>synthetic voice</b>, squeezed to <b>8 kHz phone audio</b>, and only then sent to speech recognition, so Shesh hears roughly what it would hear on a real phone line. Without a voice provider the lines go in as text, and the page says so.</p>
-    <div class="row"><button type="button" id="simStart" class="primary-btn">▶ Start simulated call</button><button type="button" id="simStop" class="ghost-btn" disabled>Stop</button>
-      <label class="chk"><input type="checkbox" id="simAudio" checked/> play the audio</label>
-      <label class="chk"><input type="checkbox" id="simIncoming"/> the worker calls Shesh (incoming)</label></div>
-    <p class="note">At the end Shesh reads the problem back and asks, separately, whether to send it to an officer. Two yeses open a case in the <a href="./authority.html">demo officer console</a>.</p>
-  </section>
-
-  <section class="call-panel" aria-labelledby="realTitle">
-    <h2 id="realTitle"><span class="num" aria-hidden="true">02</span>Call a real phone <small>help desk only</small></h2>
-    <p class="note" id="realNote">Shesh rings the number, says who is calling and that it is a fictional demo, and continues only if the person presses 1. Each answer is recorded by Twilio, transcribed once and then deleted from Twilio; Shesh never stores the phone number (Twilio’s own call log keeps it). Only numbers on the help desk’s allowed list can be called.</p>
-    <form id="realForm" class="row" autocomplete="off">
-      <label>Phone number <input id="realNumber" inputmode="tel" placeholder="98765 43210" required/></label>
-      <label>Help-desk PIN <input id="realPin" type="password" required/></label>
-      <button type="submit" class="primary-btn" id="realStart">☎ Call this number</button>
-    </form>
-    <p id="realStatus" class="status" role="status"></p>
-  </section>
-
-  <section class="call-panel" aria-labelledby="liveTitle">
-    <h2 id="liveTitle"><span class="num" aria-hidden="true">03</span>Live transcript</h2>
-    <ol id="transcript" class="transcript" aria-live="polite"></ol>
-  </section>
-
-  <section class="call-panel hidden" id="outPanel" aria-labelledby="outTitle">
-    <h2 id="outTitle"><span class="num" aria-hidden="true">04</span>What reached the help desk</h2>
-    <h3>Case steps</h3><ol id="outSteps"></ol>
-    <h3>Complaint text (for the grievance portal)</h3><textarea id="outDraft" readonly rows="6"></textarea>
-    <h3>Helper sheet</h3><textarea id="outSheet" readonly rows="12"></textarea>
+  <section class="desk-col" aria-labelledby="formTitle">
+    <h2 id="formTitle" class="desk-h"><span class="num" aria-hidden="true">03</span>Complaint form <small>filled by voice</small></h2>
+    <div id="identity" class="idline">Identity: waiting for the call</div>
+    <ol id="form" class="form-fields"></ol>
+    <div id="consentLine" class="idline hidden"></div>
+    <div id="portal" class="portal hidden" aria-live="polite">
+      <p class="portal-h">Simulated grievance portal <small>demo, not EPFO</small></p>
+      <p class="grv" id="grvNo"></p>
+      <ol id="stages" class="stages"></ol>
+      <div class="row"><button type="button" id="refresh" class="ghost-btn">Refresh status</button><a class="ghost-btn" href="./authority.html">Open in officer console →</a></div>
+    </div>
+    <details id="outPanel" class="real hidden">
+      <summary>What else reached the help desk</summary>
+      <h3>Case steps</h3><ol id="outSteps"></ol>
+      <h3>Complaint text</h3><textarea id="outDraft" readonly rows="6"></textarea>
+      <h3>Helper sheet</h3><textarea id="outSheet" readonly rows="10"></textarea>
+    </details>
   </section>
 </main>
 <script type="module" src="./call.js"></script>

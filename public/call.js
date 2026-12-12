@@ -2,13 +2,14 @@
 // The simulated call uses the same engine, the same personas and the same voice provider as the real one; the only
 // thing missing is the telephone network, so each caller line is resampled to 8 kHz before speech recognition.
 import { newConversation, startDocument, turn } from './conversation.js';
-import { PERSONAS, personaAnswer, callDone } from './personas.js';
+import { PERSONAS, personaAnswer, callDone, personaFilingAnswer } from './personas.js';
 import { buildLadder } from './casefile.js';
 import { caseSheet, sheetText } from './helpsheet.js';
 import { gateTranslate, toSpoken } from './speech-text.js';
 import { READBACK_PHRASES } from './readback-i18n.js';
 import { rupees, spokenDate } from './fixture.js';
-import { startHandoff, handoffStep } from './resolution.js';
+import { startFiling, filingStep, formView, grievanceNo } from './filing.js';
+import { foldCase, portalStages } from './resolution.js';
 
 const $ = s => document.querySelector(s);
 let persona = PERSONAS.ramesh; let caps = { configured: false }; let stopFlag = false; let running = false;
@@ -32,8 +33,69 @@ function renderPersonas() {
     const rec = document.createElement('span'); rec.className = 'rec';
     rec.textContent = `Record: ${rupees(p.record.amount)} · ${p.record.status} · ${spokenDate(p.record.settledDate)} · ${p.record.claimId}`;
     b.append(name, grp, who, rec);
-    b.onclick = () => { if (running) return; persona = p; for (const x of document.querySelectorAll('.persona')) x.setAttribute('aria-pressed', String(x === b)); };
+    b.onclick = () => { if (running) return; persona = p; for (const x of document.querySelectorAll('.persona')) x.setAttribute('aria-pressed', String(x === b)); renderMember(); resetForm(); };
   }
+  renderMember();
+}
+// The fictional registry entry, as the help desk sees it: masked numbers only. The birth year is shown because the
+// person answering a real demo call plays this member and has to know it.
+function renderMember() {
+  const m = persona.member; const el = $('#memberCard'); el.innerHTML = '';
+  const add = (k, v) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; el.append(dt, dd); };
+  const h = document.createElement('p'); h.className = 'mc-h'; h.textContent = 'Demo member registry · fictional'; el.append(h);
+  add('Name', m.name); add('Employer', m.establishment); add('UAN', m.uanMasked); add('Mobile', m.mobileMasked);
+  add('Bank', `${m.bankName} ····${m.bankLast4}`); add('Born', String(m.birthYear));
+  add('Claim', `${rupees(persona.record.amount)} · ${persona.record.status} · ${persona.record.claimId}`);
+}
+
+// ---------- the complaint form, filled live ----------
+const STATUS_TEXT = { pending: 'waiting', asking: 'asking…', confirmed: '✓ confirmed', corrected: '✎ corrected', disputed: '⚠ check', rejected: '✗ wrong' };
+const SOURCE_TEXT = { registry: 'from the demo registry, read back to the caller', call: 'from what the caller said on this call' };
+function resetForm() {
+  $('#form').innerHTML = ''; $('#identity').textContent = 'Identity: waiting for the call'; $('#identity').className = 'idline';
+  $('#consentLine').classList.add('hidden'); $('#portal').classList.add('hidden'); lastCase = null;
+}
+function renderForm(v, asking = null) {
+  if (!v) return;
+  const id = $('#identity');
+  id.textContent = { asking: 'Identity: matching the caller to the registry (birth year)…', matched: '✓ Matched to the fictional profile (demo check, not identity verification: the officer verifies)',
+    not_matched: '⚠ Not matched: no record details were read out. The officer verifies identity.', no_profile: 'No registry profile: only what the caller said is filed' }[v.identity];
+  id.className = 'idline ' + (v.identity === 'matched' ? 'ok' : v.identity === 'not_matched' ? 'bad' : '');
+  $('#form').innerHTML = '';
+  for (const f of v.fields) {
+    const st = f.key === asking && f.status === 'pending' ? 'asking' : f.status;
+    const li = document.createElement('li'); li.className = st;
+    const lbl = document.createElement('span'); lbl.className = 'lbl'; lbl.textContent = f.label;
+    const val = document.createElement('span'); val.className = 'val'; val.textContent = f.value || '—';
+    const src = document.createElement('span'); src.className = 'src'; src.textContent = SOURCE_TEXT[f.source];
+    const tag = document.createElement('span'); tag.className = 'st'; tag.textContent = STATUS_TEXT[st] || st;
+    li.append(lbl, tag, val, src);
+    if (f.correction) { const fix = document.createElement('span'); fix.className = 'fix'; fix.textContent = `Caller's correction (not verified): “${f.correction}”`; li.append(fix); }
+    $('#form').append(li);
+  }
+  const c = $('#consentLine');
+  if (v.phase === 'consent' || v.consent != null || v.outcome) {
+    c.classList.remove('hidden');
+    c.textContent = v.consent === true ? `✓ Consent to file · asks: ${v.action}` : v.outcome === 'declined' ? '✗ The caller said no: nothing filed' : v.outcome === 'unclear' ? '⚠ Answers unclear: nothing filed, the help desk calls back' : v.outcome === 'meaning_rejected' ? '✗ The problem was misunderstood: nothing filed' : `Asking consent to file · will ask: ${v.action}`;
+    c.className = 'idline ' + (v.consent === true ? 'ok' : v.outcome ? 'bad' : '');
+  } else c.classList.add('hidden');
+}
+const askingKey = f => (f.phase === 'field' || f.phase === 'correct' || f.phase === 'correct_check') ? f.fields[f.idx]?.key : null;
+
+// ---------- the demo portal ----------
+let lastCase = null; let officerPin = null;
+function renderPortal(caseId, view) {
+  $('#portal').classList.remove('hidden'); $('#grvNo').textContent = `${grievanceNo(caseId)} · Shesh case ${caseId}`;
+  const p = view?.portal || portalStages(foldCase([{ type: 'intake', actor: 'shesh', data: { caseId } }]));
+  const stages = view ? p.stages : p.stages.map((s, i) => ({ ...s, at: i === 0 ? new Date().toISOString() : null }));
+  $('#stages').innerHTML = '';
+  for (const s of stages) { const li = document.createElement('li'); li.className = s.at ? 'done' : ''; li.textContent = s.label; if (s.at) { const t = document.createElement('time'); t.textContent = new Date(s.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); li.append(t); } $('#stages').append(li); }
+  if (p.reopened) { const li = document.createElement('li'); li.className = 'reopened'; li.textContent = p.current.label; $('#stages').append(li); }
+}
+async function refreshPortal() {
+  if (!lastCase) return;
+  try { const v = await api('/api/cases/get', { id: lastCase, pin: officerPin || 'demo' }); renderPortal(lastCase, v); }
+  catch (e) { $('#grvNo').textContent += ` · status needs the officer console (${e.message})`; }
 }
 
 // ---------- transcript ----------
@@ -92,7 +154,7 @@ async function callerSays(text, asText = false) {
 }
 
 async function simulate() {
-  running = true; stopFlag = false; $('#simStart').disabled = true; $('#simStop').disabled = false; $('#transcript').innerHTML = ''; $('#outPanel').classList.add('hidden');
+  running = true; stopFlag = false; $('#simStart').disabled = true; $('#simStop').disabled = false; $('#transcript').innerHTML = ''; $('#outPanel').classList.add('hidden'); resetForm();
   try {
     line('sys', $('#simIncoming')?.checked ? `${persona.label} called the Shesh number (simulated incoming call) and pressed 1 to continue.` : `Simulated call to ${persona.label}. The caller pressed 1 to continue.`);
     const understand = caps.configured ? b => api('/api/understand', b).catch(() => null) : null;
@@ -111,40 +173,39 @@ async function simulate() {
     }
     if (conv.activeCase && !stopFlag) {
       showOutputs({ steps: buildLadder(conv.activeCase).map(r => r.title), draft: conv.session.draft || '', sheet: sheetText(caseSheet(conv.activeCase)) });
-      await handoff(conv.activeCase.summary);
+      await filing(conv.activeCase.summary);
       line('sys', `Call ended after ${n} answers.`);
     } else line('sys', stopFlag ? 'Call stopped.' : 'Call ended without a case.');
   } catch (e) { line('sys', 'Error: ' + e.message); }
   running = false; $('#simStart').disabled = false; $('#simStop').disabled = true;
 }
 
-// End of call: read the problem back, then ask consent to send it to an officer. The lines are fixed text in the
-// caller's language (never machine-translated). The server replays the caller's replies itself before opening a case.
-const HANDOFF_YES = { 'hi-IN': ['हाँ, सही है', 'हाँ, भेज दो'], 'te-IN': ['అవును, సరిగ్గా ఉంది', 'అవును, పంపండి'] };
+// End of call: Shesh fills the complaint form by voice (public/filing.js). Every line is fixed text in the caller's
+// language (never machine-translated); the form on the right fills as the caller confirms or corrects each field.
+// The server then replays the caller's replies itself before anything is filed: the browser cannot file on its own.
 async function sayFixed(text, lang) {
   line('shesh', text, 'fixed line, not machine-translated');
   if (caps.configured) { try { const a = await api('/api/speak', { text: lang === 'hi-IN' ? toSpoken(text) : text, lang }); await playB64(a.audio); } catch (e) { if (e.providerDown) caps.configured = false; } }
 }
-async function handoff(summary) {
-  let { h, say } = startHandoff({ record: persona.record, summary, lang: persona.lang });
-  await sayFixed(say, h.lang);
+async function filing(summary) {
+  let { f, say } = startFiling({ member: persona.member, record: persona.record, summary, lang: persona.lang });
+  renderForm(formView(f), askingKey(f));
+  await sayFixed(say, f.lang);
   const replies = [];
-  for (const said of HANDOFF_YES[h.lang] || HANDOFF_YES['hi-IN']) {
-    if (stopFlag) return;
-    const heard = await callerSays(said); const text = heard.transcript || ''; replies.push(text);
-    const r = handoffStep(h, text); h = r.h;
-    if (r.say) await sayFixed(r.say, h.lang);
+  for (let i = 0; i < 24 && !stopFlag; i++) {
+    const heard = await callerSays(personaFilingAnswer(persona, f)); const text = heard.transcript || ''; replies.push(text);
+    const r = filingStep(f, text); f = r.f; renderForm(formView(f), askingKey(f));
+    if (r.say) await sayFixed(r.say, f.lang);
     if (r.done) break;
   }
+  if (stopFlag) return;
   try {
     const j = await api('/api/cases/intake-simulated', { persona: persona.id, replies, summary, pin: $('#realPin')?.value || undefined });
     if (j.submitted) {
-      const last = j.transcript.at(-1); if (last?.who === 'shesh' && last.text) await sayFixed(last.text, h.lang);
-      const el = document.createElement('li'); el.className = 'sys';
-      el.append(`Case ${j.caseId} sent to the `, Object.assign(document.createElement('a'), { href: './authority.html', textContent: 'demo officer console' }), ' (PIN: demo).');
-      $('#transcript').append(el);
-    } else line('sys', 'Nothing was sent to an officer.');
-  } catch (e) { line('sys', 'Could not open the case: ' + e.message); }
+      const last = j.transcript.at(-1); if (last?.who === 'shesh' && last.text) await sayFixed(last.text, f.lang);
+      lastCase = j.caseId; renderPortal(j.caseId, null); line('sys', `Filed on the simulated portal as ${j.grievanceNo}. The officer console now has it.`);
+    } else line('sys', 'Nothing was filed.');
+  } catch (e) { line('sys', 'Could not file: ' + e.message); }
 }
 
 // ---------- real call ----------
@@ -154,7 +215,7 @@ async function realCall(ev) {
   const pin = $('#realPin').value; $('#realStatus').textContent = 'Placing the call…';
   try {
     const r = await api('/api/call/start', { persona: persona.id, to: $('#realNumber').value, pin });
-    $('#realNumber').value = ''; $('#transcript').innerHTML = ''; $('#outPanel').classList.add('hidden');
+    $('#realNumber').value = ''; $('#transcript').innerHTML = ''; $('#outPanel').classList.add('hidden'); resetForm();
     $('#realStatus').textContent = `Calling ${r.to} as ${persona.label}…`;
     let shown = 0;
     poll = setInterval(async () => {
@@ -164,6 +225,8 @@ async function realCall(ev) {
         shown = l.log.length;
         $('#realStatus').textContent = `Call ${l.status.replace(/_/g, ' ')} · ${r.to}` + (l.recordingNotDeleted ? ' · WARNING: a recording could not be deleted from Twilio' : '');
         if (l.outputs) showOutputs(l.outputs);
+        if (l.form) renderForm(l.form);
+        if (l.caseRef && lastCase !== l.caseRef) { lastCase = l.caseRef; renderPortal(l.caseRef, null); }
         if (['done', 'stopped', 'no_answer', 'hung_up', 'declined', 'busy', 'no-answer', 'failed', 'canceled'].includes(l.status)) clearInterval(poll);
       } catch (e) { $('#realStatus').textContent = e.message; clearInterval(poll); }
     }, 2000);
@@ -174,10 +237,15 @@ async function realCall(ev) {
 renderPersonas();
 $('#simStart').onclick = simulate;
 $('#simStop').onclick = () => { stopFlag = true; };
+$('#refresh').onclick = refreshPortal;
+// The desk fills the screen below the header, whatever the header's height.
+const setBar = () => document.documentElement.style.setProperty('--bar-h', `${Math.ceil(document.querySelector('.bar').getBoundingClientRect().bottom)}px`);
+setBar(); addEventListener('resize', setBar);
 $('#realForm').onsubmit = realCall;
 try { caps = await (await fetch('/api/capabilities')).json(); } catch { /* offline */ }
 $('#mode').textContent = caps.configured ? `${caps.providerName || 'voice'} live` : 'no voice provider';
 $('#mode').classList.toggle('live', !!caps.configured);
+try { const ci = await (await fetch('/api/cases/info')).json(); if (!ci.demo) $('#refresh').hidden = true; } catch { /* ignore */ }
 try {
   const info = await (await fetch('/api/call/info')).json();
   if (!info.ready && !info.mock) $('#realStatus').textContent = 'Phone calls are not fully set up on this server yet.';

@@ -50,7 +50,11 @@ if [ "$TUNNEL" = 1 ]; then
     [ "$(stat -f %Lp "$TW")" = 600 ] || { echo "$TW must be readable only by you: chmod 600 $TW" >&2; exit 1; }
     set -a; . "$TW"; set +a
   fi
-  EXTRA=(PUBLIC_ORIGIN="$URL" TRUST_CF_IP=1 SHESH_SINGLE_PROCESS=1 SESSION_KEY="${SESSION_KEY:-$(openssl rand -hex 24)}" PHONE_SALT="${PHONE_SALT:-$(openssl rand -hex 24)}")
+  # Cases and member history persist across restarts in $VAANI_HOME/state (encrypted with a key kept there, chmod 600).
+  # Delete that folder to start from an empty demo.
+  ST="$VAANI_HOME/state"; mkdir -p "$ST"; chmod 700 "$ST"
+  for f in session.key phone.salt; do [ -s "$ST/$f" ] || (umask 077; openssl rand -hex 24 > "$ST/$f"); done
+  EXTRA=(PUBLIC_ORIGIN="$URL" TRUST_CF_IP=1 SHESH_SINGLE_PROCESS=1 SESSION_KEY="${SESSION_KEY:-$(cat "$ST/session.key")}" PHONE_SALT="${PHONE_SALT:-$(cat "$ST/phone.salt")}" SHESH_DATA_FILE="$ST/shesh-data.json")
   unset CALL_MOCK
   # The tunnel address is new on every start, so the Twilio number's incoming-call webhook must follow it. Only when
   # twilio.env says TWILIO_SET_WEBHOOK=1. The credentials go to curl on stdin, not on its command line.
