@@ -36,6 +36,15 @@ const SIGN_KEY = createHash('sha256').update('shesh-call-audio|' + (process.env.
 const CALL_TTL = 3600;            // a call's state (transcript, case) lives one hour, then expires
 const MAX_TURNS = 24;
 export const outbox = [];         // fake Twilio only: calls placed and recordings deleted
+// Exotel streams the caller's audio instead of recording it (channels/exotel.mjs): each answer is kept here, in memory,
+// for its one transcription, then dropped, like a Twilio recording is fetched once and deleted.
+export const localRecordings = new Map();
+export function localRecording(bytes) {
+  const k = randomBytes(9).toString('base64url'); localRecordings.set(k, bytes);
+  setTimeout(() => localRecordings.delete(k), 120000).unref?.();
+  return { RecordingUrl: 'local://' + k, RecordingSid: 'LOCAL' + k };
+}
+const carrierName = st => st?.carrier === 'exotel' ? 'Exotel' : 'Twilio';   // named in the consent line the caller hears
 
 const allowed = () => String(process.env.CALL_ALLOWED_NUMBERS || '').split(',').map(s => normalizeNumber(s)).filter(Boolean);
 export function normalizeNumber(raw) {
@@ -71,6 +80,7 @@ async function twilio(path, init = {}) {
   return r.status === 204 ? null : r.json();
 }
 async function fetchRecording(url) {
+  if (String(url).startsWith('local://')) { const b = localRecordings.get(String(url).slice(8)); if (!b) throw Object.assign(new Error('Recording expired'), { status: 410 }); return { bytes: b, mime: 'audio/wav' }; }
   if (MOCK) { const said = decodeURIComponent(String(url).replace(/^mock:\/\//, '')); return { bytes: Buffer.from('MOCK:' + said), mime: 'audio/wav' }; }
   if (!/^https:\/\/api\.twilio\.com\//.test(url)) throw Object.assign(new Error('Unexpected recording host'), { status: 400 });
   // A recording can take a moment to become available after <Record> ends: retry briefly on 404.
@@ -80,6 +90,7 @@ async function fetchRecording(url) {
 }
 async function deleteRecording(recSid) {
   if (!recSid) return;
+  if (recSid.startsWith('LOCAL')) { localRecordings.delete(recSid.slice(5)); return; }
   if (MOCK) { outbox.push({ type: 'recording_deleted', sid: recSid }); return; }
   await twilio(`/Recordings/${encodeURIComponent(recSid)}.json`, { method: 'DELETE' });
 }
@@ -94,16 +105,19 @@ export function signatureOk(fullUrl, params, header) {
 }
 
 // ---------- starting a call ----------
-export async function startCall({ persona, to, pin }, services) {
+// opts (channels/exotel.mjs): { carrier, mock, ready, dial(number, id) → carrier call id }. Without opts: Twilio.
+export async function startCall({ persona, to, pin }, services, opts = {}) {
+  const MOCK_ = opts.mock ?? MOCK, ready = opts.ready || readiness;
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const p = PERSONAS[persona]; if (!p) return { status: 400, body: { error: 'Pick one of the two demo personas.' } };
   const number = normalizeNumber(to);
   if (!number) return { status: 400, body: { error: 'That does not look like a phone number.' } };
-  if (!MOCK && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS). Demo calls go only to numbers that agreed to receive them.' } };
-  if (!MOCK && !readiness().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: readiness().missing } };
+  if (!MOCK_ && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS). Demo calls go only to numbers that agreed to receive them.' } };
+  if (!MOCK_ && !ready().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: ready().missing } };
   if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return { status: 429, body: { error: 'Today’s demo-call limit is reached.' } };
   const id = randomBytes(12).toString('base64url');
-  await store.saveAny('call', id, { id, persona: p.id, status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  await store.saveAny('call', id, { id, persona: p.id, status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString(), ...(opts.carrier ? { carrier: opts.carrier } : {}) }, CALL_TTL);
+  if (opts.dial) { const sid = await opts.dial(number, id); const st = await store.loadAny('call', id); st.callSid = sid; await store.saveAny('call', id, st, CALL_TTL); return { status: 200, body: { id, to: mask(number), carrier: opts.carrier, ...(MOCK_ ? { mock: true } : {}) } }; }
   if (MOCK) { outbox.push({ type: 'call', id, to: mask(number) }); return { status: 200, body: { id, mock: true, to: mask(number) } }; }
   const form = new URLSearchParams({ To: number, From: process.env.TWILIO_FROM, Url: `${ORIGIN}/api/call/voice?id=${id}`, Method: 'POST',
     StatusCallback: `${ORIGIN}/api/call/status?id=${id}`, StatusCallbackMethod: 'POST', Timeout: '30', TimeLimit: '600' });
@@ -223,21 +237,23 @@ async function say(st, hindi, services) {
 /* Incoming call (Twilio webhook, signed). The caller's number is only used for a daily per-caller limit (HMAC'd by
  * store.mjs) and is never written to the call state. There is no lookup of the caller: every incoming call plays the
  * fictional demo record named by INBOUND_PERSONA, and the intro says it is a fictional demo before anything else. */
-export async function onIncoming(params, services) {
+export async function onIncoming(params, services, opts = {}) {
   const busy = `<Say language="hi-IN" voice="Polly.Aditi">माफ़ कीजिए, आज के डेमो कॉल पूरे हो गए। कल फिर से कॉल कीजिए।</Say>`;
   const from = String(params.From || '');
   if (from && await store.overSenderLimit(from, Number(process.env.CALL_CALLER_DAILY || 3))) return hangup([busy]);
   if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return hangup([busy]);
   const p = PERSONAS[process.env.INBOUND_PERSONA] || PERSONAS.ramesh;
   const id = randomBytes(12).toString('base64url');
-  await store.saveAny('call', id, { id, persona: p.id, direction: 'inbound', status: 'ringing', log: [], misses: 0, turns: 0, to: 'incoming caller', started: new Date().toISOString() }, CALL_TTL);
+  await store.saveAny('call', id, { id, persona: p.id, direction: 'inbound', status: 'ringing', log: [], misses: 0, turns: 0, to: 'incoming caller', started: new Date().toISOString(), ...(opts.carrier ? { carrier: opts.carrier } : {}) }, CALL_TTL);
   if (MOCK) outbox.push({ type: 'incoming', id });
+  if (opts.onId) opts.onId(id);
   return onVoice(id, services);
 }
 
 /* Real callback: the help desk re-enters the citizen's number (PIN, allowed list, daily cap, exactly like an intake
  * call). Shesh never kept the number from the first call, and keeps only the masked form of this one. */
-export async function startCallbackCall({ caseId, to, pin }, services) {
+export async function startCallbackCall({ caseId, to, pin }, services, opts = {}) {
+  const MOCK_ = opts.mock ?? MOCK, carrierReady = opts.ready || readiness;
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const number = normalizeNumber(to);
   if (!number) return { status: 400, body: { error: 'That does not look like a phone number.' } };
@@ -245,12 +261,13 @@ export async function startCallbackCall({ caseId, to, pin }, services) {
   if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const c = foldCase(events);
   const ready = callbackReady(c); if (!ready.ok) return { status: 409, body: { error: ready.error } };
-  if (!MOCK && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS).' } };
-  if (!MOCK && !readiness().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: readiness().missing } };
+  if (!MOCK_ && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS).' } };
+  if (!MOCK_ && !carrierReady().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: carrierReady().missing } };
   if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return { status: 429, body: { error: 'Today’s demo-call limit is reached.' } };
   const id = randomBytes(12).toString('base64url');
   const lang = CALLBACK_LINES[c.lang] ? c.lang : 'hi-IN';
-  await store.saveAny('call', id, { id, kind: 'callback', caseRef: c.id, lang, message: ready.message || null, persona: PERSONAS[c.persona] ? c.persona : (lang === 'te-IN' ? 'lakshmi' : 'ramesh'), status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  await store.saveAny('call', id, { id, kind: 'callback', caseRef: c.id, lang, message: ready.message || null, ...(opts.carrier ? { carrier: opts.carrier } : {}), persona: PERSONAS[c.persona] ? c.persona : (lang === 'te-IN' ? 'lakshmi' : 'ramesh'), status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  if (opts.dial) { const sid = await opts.dial(number, id); const st = await store.loadAny('call', id); st.callSid = sid; await store.saveAny('call', id, st, CALL_TTL); return { status: 200, body: { id, to: mask(number), carrier: opts.carrier, ...(MOCK_ ? { mock: true } : {}) } }; }
   if (MOCK) { outbox.push({ type: 'callback', id, caseId: c.id, to: mask(number) }); return { status: 200, body: { id, mock: true, to: mask(number) } }; }
   const form = new URLSearchParams({ To: number, From: process.env.TWILIO_FROM, Url: `${ORIGIN}/api/call/voice?id=${id}`, Method: 'POST',
     StatusCallback: `${ORIGIN}/api/call/status?id=${id}`, StatusCallbackMethod: 'POST', Timeout: '30', TimeLimit: '300' });
@@ -280,8 +297,9 @@ export async function onVoice(id, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
   st.status = 'answered';
   let v;
-  if (st.kind === 'callback') v = await sayFixed(st, (CALLBACK_LINES[st.lang] || CALLBACK_LINES['hi-IN']).intro, st.lang, services, CALLBACK_LINES['hi-IN'].intro);
-  else v = await say(st, INTRO.replace('{P}', services.providerInfo?.().name || 'VAANI'), services); await store.saveAny('call', id, st, CALL_TTL);
+  const named = t => t.replace(/Twilio/g, carrierName(st));
+  if (st.kind === 'callback') v = await sayFixed(st, named((CALLBACK_LINES[st.lang] || CALLBACK_LINES['hi-IN']).intro), st.lang, services, named(CALLBACK_LINES['hi-IN'].intro));
+  else v = await say(st, named(INTRO).replace('{P}', services.providerInfo?.().name || 'VAANI'), services); await store.saveAny('call', id, st, CALL_TTL);
   return xml([`<Gather numDigits="1" timeout="8" method="POST" action="${esc(`${ORIGIN}/api/call/consent?id=${id}`)}">${v}</Gather>`,
     `<Say language="hi-IN" voice="Polly.Aditi">कोई बटन नहीं दबाया गया। धन्यवाद।</Say>`, '<Hangup/>']);
 }

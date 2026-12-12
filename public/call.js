@@ -223,7 +223,7 @@ async function realCall(ev) {
         const l = await api('/api/call/log', { id: r.id, pin });
         for (const e of l.log.slice(shown)) line(e.who === 'shesh' ? 'shesh' : 'caller', e.text, e.who === 'caller' ? 'heard on the call (recording deleted)' : '');
         shown = l.log.length;
-        $('#realStatus').textContent = `Call ${l.status.replace(/_/g, ' ')} · ${r.to}` + (l.recordingNotDeleted ? ' · WARNING: a recording could not be deleted from Twilio' : '');
+        $('#realStatus').textContent = `Call ${l.status.replace(/_/g, ' ')} · ${r.to}` + (l.recordingNotDeleted ? ' · WARNING: a recording could not be deleted from the carrier' : '');
         if (l.outputs) showOutputs(l.outputs);
         if (l.form) renderForm(l.form);
         if (l.caseRef && lastCase !== l.caseRef) { lastCase = l.caseRef; renderPortal(l.caseRef, null); }
@@ -249,5 +249,5 @@ try { const ci = await (await fetch('/api/cases/info')).json(); if (!ci.demo) $(
 try {
   const info = await (await fetch('/api/call/info')).json();
   if (!info.ready && !info.mock) $('#realStatus').textContent = 'Phone calls are not fully set up on this server yet.';
-  if (info.mock) { $('#realStatus').textContent = 'No Twilio account on this server: real calls are switched off. The simulated call above uses the same engine.'; $('#realStart').disabled = true; }
+  if (info.mock) { $('#realStatus').textContent = 'No phone carrier (Twilio or Exotel) set up on this server: real calls are switched off. The simulated call above uses the same engine.'; $('#realStart').disabled = true; }
 } catch { /* ignore */ }

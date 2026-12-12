@@ -264,12 +264,37 @@ export async function handler(req,res){
       if(url.pathname==='/api/cases/callback-simulated')return send(await C.simulatedCallback(String(b.id||''),b.pin,b));
       return json(res,404,{error:'Not found'});
     }
+    // Exotel (Indian numbers): calls are placed here; the call itself runs over a WebSocket (upgrade below, channels/exotel.mjs).
+    if(url.pathname.startsWith('/api/exotel/')){
+      const X=await import('./channels/exotel.mjs'); const K=await callChannel();
+      if(url.pathname==='/api/exotel/info'&&req.method==='GET')return json(res,200,X.info());
+      if(url.pathname==='/api/exotel/status'&&req.method==='POST'){ const raw=(await readBody(req,64*1024)).toString('utf8'); let body={}; try{body=JSON.parse(raw);}catch{body=Object.fromEntries(new URLSearchParams(raw));}
+        const ok=await X.onStatus(String(url.searchParams.get('id')||''),url.searchParams.get('s'),body); return json(res,ok?200:403,{ok}); }
+      if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+      // Without an Exotel account the channel is a fake Exotel: only in tests and the local demo, never on a public server.
+      if(X.isMock()&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Exotel calls are not set up on this server (the operator fills in exotel.env).'});
+      if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const b=await readJSON(req,4096);
+      if(url.pathname==='/api/exotel/call'){const r=await X.startCall(b,services);return json(res,r.status,r.body);}
+      if(url.pathname==='/api/exotel/callback'){const r=await X.startCallbackCall(b,services);return json(res,r.status,r.body);}
+      if(url.pathname==='/api/exotel/log'){const r=await K.callLog(String(b.id||''),b.pin);return json(res,r.status,r.body);}
+      return json(res,404,{error:'Not found'});
+    }
     if(url.pathname.startsWith('/api/call/')){
       const K=await callChannel();
       const form=async()=>{ if(req.body&&typeof req.body==='object'&&!Buffer.isBuffer(req.body))return Object.fromEntries(Object.entries(req.body).map(([k,v])=>[k,String(v)]));
         return Object.fromEntries(new URLSearchParams((await readBody(req,64*1024)).toString('utf8'))); };
       const twiml=x=>{res.writeHead(200,{'Content-Type':'text/xml; charset=utf-8','Cache-Control':'no-store'});return res.end(x);};
       const id=String(url.searchParams.get('id')||'');
+      // CALL_PROVIDER=exotel: the help desk's call buttons place calls through Exotel instead of Twilio.
+      if(process.env.CALL_PROVIDER==='exotel'&&['/api/call/info','/api/call/start','/api/call/callback-start'].includes(url.pathname)){
+        const X=await import('./channels/exotel.mjs');
+        if(url.pathname==='/api/call/info')return json(res,200,{...K.callInfo(),...X.info()});
+        if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+        if(X.isMock()&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Exotel calls are not set up on this server (the operator fills in exotel.env).'});
+        if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        const b=await readJSON(req,4096);const r=url.pathname==='/api/call/start'?await X.startCall(b,services):await X.startCallbackCall(b,services);return json(res,r.status,r.body);
+      }
       if(url.pathname==='/api/call/info'&&req.method==='GET')return json(res,200,{...K.callInfo(),ready:!K.callInfo().mock&&K.readiness().ok});
       // Without a Twilio account the channel runs a fake Twilio: allowed only in tests and the local demo, never on a public server.
       if(K.callInfo().mock&&!MOCK&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Phone calls are not set up on this server (no Twilio account). Use the simulated call above.'});
@@ -376,5 +401,8 @@ export async function handler(req,res){
 export default handler;
 // Run as a normal server (Docker, npm start); on Vercel the same handler runs as a function (api/index.js).
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  createServer(handler).listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · ${PROVIDER_INFO.providerName}: ${key?'configured':'not configured (browser voice / typed demo)'}`));
+  const srv=createServer(handler);
+  // Exotel's Voicebot stream (a long-lived WebSocket): only on a long-running server like this one, never on Vercel.
+  srv.on('upgrade',(req,socket,head)=>{ import('./channels/exotel.mjs').then(X=>X.onUpgrade(req,socket,head,services)).catch(()=>socket.destroy()); });
+  srv.listen(port,process.env.HOST||'0.0.0.0',()=>console.log(`Shesh running at http://localhost:${port} · ${PROVIDER_INFO.providerName}: ${key?'configured':'not configured (browser voice / typed demo)'}`));
 }
