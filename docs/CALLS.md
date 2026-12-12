@@ -91,7 +91,11 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
   numbers are removed before anything else sees them.
 - **What this cannot guarantee:** that Sarvam's model passes the caller's words, or says Shesh's text, word for word. Every reply Shesh decided is kept
   for 2 hours (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
-- Mac/tunnel only, like Exotel: the tool's address changes on every restart (`~/shesh-vaani/sarvam-tool-url.txt`).
+- Hosted on Vercel: the tool's address is `https://shesh-alpha.vercel.app/api/sarvam/turn` and never changes. Vercel needs
+  `SARVAM_TOOL_TOKEN` (the same value as Sarvam's secret) and a shared store (Upstash Redis via Vercel → Storage; its
+  `KV_REST_API_URL`/`KV_REST_API_TOKEN` are accepted), or a call's second turn can land on an instance that never saw
+  the first. `node tools/sarvam-check.mjs` checks all of it with a three-turn test call. A Mac/tunnel host also works
+  (`node tools/sarvam-check.mjs <its address>`), but its address changes on every restart.
 
 ### What you set up at Sarvam (Claude does not)
 
@@ -104,8 +108,9 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    > tool's `say` text exactly, word for word, in the language it gives. Never add, drop, translate, summarise or
    > explain anything, never answer from your own knowledge, never ask your own questions. If `end_call` is true, say
    > the text and end the call. If the tool fails, say only: "एक पल, फिर से बोलिए।"
-4. **Tool** (Build → Tools → API tool): name `shesh_turn`; When: During conversation; Method POST; URL: the line in
-   `~/shesh-vaani/sarvam-tool-url.txt`; Auth: Bearer token = the line in `~/shesh-vaani/sarvam-tool.token`;
+4. **Tool** (Build → Tools → API tool): name `shesh_turn`; When: During conversation; Method POST; URL:
+   `https://shesh-alpha.vercel.app/api/sarvam/turn`; Auth: Bearer token = the line in `~/shesh-vaani/sarvam-tool.token`
+   (also set as `SARVAM_TOOL_TOKEN` in Vercel);
    Body: `interaction_id` = Agent variable **Interaction ID** (scroll the list; its search box does not find it);
    `utterance` = Let the agent decide, described as "The caller's last words, copied exactly as heard, in the caller's
    own language and script. Do not translate, summarise, correct or add anything."; Token: Create new secret, paste
@@ -119,9 +124,9 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    call after saying it. end_call: @end_call`. Sarvam also writes its own "Call summary" output variable (its model's
    summary, kept by Sarvam).
 5. Outbound calls: Deploy → Campaigns (a CSV with the numbers to call). Test by calling your own number first.
-6. After every restart of the Mac service: paste the new address from `sarvam-tool-url.txt` into the tool's URL,
-   **commit a new agent version**, then Deploy → Inbound calls → "Shesh PF helpline" → Pause to edit → choose that
-   version. Check with `node tools/sarvam-check.mjs` (it sends one test turn to the address and token on this Mac).
+6. Whenever the tool's URL changes (only if you move off Vercel): edit the tool, **commit a new agent version**, then
+   Deploy → Inbound calls → "Shesh PF helpline" → Pause to edit → choose that version. Check every morning with
+   `node tools/sarvam-check.mjs` (Vercel by default: token present, call state shared, a three-turn call holds).
 
 **Live since 12 Dec 2026:** +91 80642 72179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
 "Shesh PF helper" v1, every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the

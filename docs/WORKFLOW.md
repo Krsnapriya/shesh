@@ -234,8 +234,8 @@ sequenceDiagram
 ```
 
 Fails safe: no token or wrong token → 404/401, the agent says only "एक पल, फिर से बोलिए।"; state per call expires after
-2 hours; 60 turns at most. The tool address is the Mac's tunnel, so a service restart needs the new address pasted
-into the tool, a new agent version committed and the helpline pointed at it (docs/CALLS.md).
+2 hours; 60 turns at most. The tool lives on Vercel (`https://shesh-alpha.vercel.app/api/sarvam/turn`, a fixed address);
+call state is kept in Upstash Redis so every Vercel instance sees the same call (docs/CALLS.md).
 
 **The Twilio console call** (`/call.html`, help desk only):
 `channels/call.mjs` behind Twilio (`/api/call/*`). The Exotel version is on branch `uniform-ui`, not merged and not tried on a real phone.

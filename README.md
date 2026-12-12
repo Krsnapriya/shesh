@@ -7,7 +7,7 @@ India Runs on Voice · Scaler × Wispr Flow · Round 2 · Civic Services
 
 **☎ Call Shesh from any phone in India: +91 80642 72179** (a real number; a Sarvam voice agent carries the call, Shesh's rules decide every reply: [docs/CALLS.md](docs/CALLS.md)).
 
-**Live (full: VAANI voice, document reading, phone calls):** runs on the team's Mac behind a Cloudflare tunnel; the address changes when the Mac restarts it (`tools/shesh-service.sh url`). **Always-on backup:** https://shesh-alpha.vercel.app (browser voice, no document reading) · **Not an official government app.** Fictional data only.
+**Live: https://shesh-alpha.vercel.app** (Vercel, Mumbai): the web app (browser voice) and the phone line's tool at one address that never changes. **Code:** https://github.com/Krsnapriya/shesh. Self-hosted VAANI voice and photo reading run with `docker compose up` or on a Mac (`tools/vaani-local.sh --tunnel`) · **Not an official government app.** Fictional data only.
 
 An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing they can identify. The grievance reply just repeats “settled.” Shesh is a voice-first companion for that moment: the worker talks in their own language, Shesh works out what they *mean*, asks only the question that changes the next step, and hands them a follow-up they control.
 

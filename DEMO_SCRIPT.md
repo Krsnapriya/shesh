@@ -30,7 +30,7 @@ The recorded shot list above is the Round 1 video (made with the earlier Sarvam 
 **Setup, the morning of:**
 - Open the address in `~/shesh-vaani/public-url.txt` (it changes when the service restarts). `/api/capabilities` must say `"provider":"vaani"`.
 - Warm the voices once: `SHESH=<that address> node tools/vaani-warm.mjs` (Hindi demo lines, then `--languages` for English and Telugu). Cached lines play in under 0.2 s; a new sentence takes 3–6 s.
-- Phone line: `node tools/sarvam-check.mjs` must say OK (the Sarvam tool reaches this Mac with the right token). If the service restarted, follow docs/CALLS.md step 6 first.
+- Phone line: `node tools/sarvam-check.mjs` must say OK (Vercel has the token and the shared store; a three-turn test call holds). Then dial +91 80642 72179 once yourself.
 - Mac on power, lid open. Headphones (laptop speakers trigger barge-in). Your own hotspot.
 - **Backup:** https://shesh-alpha.vercel.app. Browser voice, no photo reading (the sample buttons show the sample's values and say so), nothing saved on the server. Same rules, same replies.
 

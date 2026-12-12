@@ -35,7 +35,7 @@ T(8.65, 3.3, 3.9, 0.4, '☎  Call Shesh now, any phone in India', { size: 14, bo
 T(8.65, 3.72, 3.9, 0.7, '+91 80642 72179', { font: HEAD, size: 32, bold: true, color: WHITE });
 T(8.65, 4.42, 3.9, 0.45, 'Say “हाँ”, then your PF problem. Real call, fictional story.', { size: 11.5, color: 'FBE9E7' });
 T(0.6, 5.35, 12.1, 1.2, [
-  [{ t: 'Web: ', b: true }, 'the Mac link (self-hosted VAANI voice, photo reading) · always-on backup ', { t: 'shesh-alpha.vercel.app', b: true }],
+  [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai): the web app and the phone line, one address that never changes'],
   [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 257 tests · CI'],
   [{ t: 'Shesh (शेष) means “what remains”. ', i: true }, 'Independent prototype, not affiliated with EPFO or the Government of India. Fictional data only.'],
 ], { size: 12.5, color: 'C9C5BC', para: 4 });
@@ -87,7 +87,7 @@ R(0.6, 4.4, 12.1, 2.35, { fill: CARD, rounded: true });
 T(0.8, 4.5, 5.7, 2.2, [
   [{ t: 'Three ways in, one brain', b: true, c: RED }],
   [{ t: 'Phone: ', b: true }, '+91 80642 72179, answered by a Sarvam voice agent that asks Shesh what to say on every turn.'],
-  [{ t: 'Web: ', b: true }, 'self-hosted VAANI speech and on-server photo reading; backup on Vercel with browser voice.'],
+  [{ t: 'Web: ', b: true }, 'shesh-alpha.vercel.app, browser voice, nothing to install; docker compose adds self-hosted VAANI voice and photo reading.'],
   [{ t: 'Help desk: ', b: true }, 'the officer console, a helper sheet for the OTP step, and voice filing on a call.'],
 ], { size: 12.5, color: INK, para: 5 });
 T(6.8, 4.5, 5.7, 2.2, [
@@ -141,7 +141,7 @@ const cols = [
   ['HOW PEOPLE REACH IT', 0.6, [['Phone · Sarvam agent', '+91 80642 72179, 24×7'], ['Browser', 'Next.js static UI, mic, hands-free'], ['Help-desk call console', 'Twilio channel (optional)'], ['WhatsApp / API', 'same controller (simulator-tested)']]],
   ['SERVER · server.mjs (zero dependencies)', 3.75, [['/api/sarvam/turn', 'bearer token · consent · 60 turns'], ['/api/transcribe · /api/speak', 'voice in, voice out, sentence cache'], ['/api/turn · /api/read-*', 'conversation · documents'], ['/api/cases (PIN)', 'officer console · rate limits, caps']]],
   ['ENGINE · public/*.js (shared, tested)', 6.9, [['conversation.js · meaninglock.js', 'turn() and the decision gate'], ['reconcile.js · diagnose.js', 'PassbookMatch · IFSC · names'], ['speech-text.js · casefile.js', 'checked replies · case ladder'], ['filing.js · resolution.js', 'voice filing · ResolutionLock']]],
-  ['RUNS ON · DATA', 10.05, [['VAANI (self-hosted)', 'SraVaani listens, DhVaani speaks'], ['Tesseract OCR', 'screenshots and passbooks'], ['Case ledger', 'hash-chained, kept 90 days'], ['Sarvam (phone only)', 'its ASR, model and voice']]],
+  ['RUNS ON · DATA', 10.05, [['Vercel (Mumbai)', 'web app + phone tool, fixed URL'], ['Upstash Redis', 'call state + case ledger, shared'], ['Sarvam (phone only)', 'its ASR, model and voice'], ['Self-host option', 'VAANI voice + Tesseract OCR']]],
 ];
 cols.forEach(([h, x, rows], ci) => {
   T(x, 1.3, 2.75, 0.5, h, { size: 11, bold: true, color: RED, valign: 'bottom' });
@@ -149,7 +149,7 @@ cols.forEach(([h, x, rows], ci) => {
   if (ci < 3) [0, 1, 2, 3].forEach(ri => arrow(x + 2.67, 2.275 + ri * 1.0, x + 3.13, 2.275 + ri * 1.0));
 });
 R(0.6, 6.0, 12.1, 0.85, { fill: INK, rounded: true });
-T(0.8, 6.05, 11.7, 0.75, [[{ t: 'Deploys: ', b: true, c: 'F0B3AC' }, 'the Mac (launchd + Cloudflare tunnel) = full stack · Vercel = always-on backup with browser voice · ', { t: 'docker compose up', b: true }, ' = main screen with no keys or .env · CI builds and smoke-tests the image']], { size: 12.5, color: WHITE, valign: 'middle' });
+T(0.8, 6.05, 11.7, 0.75, [[{ t: 'Deploys: ', b: true, c: 'F0B3AC' }, 'Vercel = the live web app and the phone line’s tool at one fixed address · ', { t: 'docker compose up', b: true }, ' = the same app anywhere, no keys or .env needed, plus self-hosted voice and photo reading · CI builds and smoke-tests the image']], { size: 12.5, color: WHITE, valign: 'middle' });
 
 // 6 · Phone
 slide(false, 'This is live now. Sarvam carries the call; Shesh decides the words. Be honest if asked: word for word is instructed and was held in tests, not guaranteed, and every decided reply is logged so it can be compared.');
@@ -209,25 +209,25 @@ kicker('THIRD-PARTY DEPENDENCIES · RISKS');
 title('Few dependencies, each with a fallback');
 TB(0.6, 1.3, [2.75, 1.75, 2.0, 2.0], [
   [{ t: 'Depends on', b: true }, { t: 'Used for', b: true }, { t: 'Cost (Dec 2026)', b: true }, { t: 'If it is down', b: true }],
-  ['Sarvam Voice Agents + a rented Indian number (Vobiz)', 'phone calls', 'from ₹3/min + monthly number rental', 'web and backup unaffected; Twilio console'],
-  ['VAANI: SraVaani + DhVaani (self-hosted)', 'web speech', '₹0 per call; one Mac', 'browser speech and voice'],
-  ['Tesseract OCR (self-hosted)', 'reading photos', '₹0', 'type the fields or paste the SMS'],
-  ['Cloudflare quick tunnel', 'public Mac link', 'free', 'Vercel backup'],
-  ['Vercel', 'always-on backup', 'free tier', 'any Docker host (compose file)'],
+  ['Sarvam Voice Agents + a rented Indian number (Vobiz)', 'phone calls (its ASR, model, voice)', 'from ₹3/min + monthly number rental', 'the web app; a Twilio channel is built'],
+  ['Vercel, Mumbai region', 'web app + phone tool, one fixed URL', 'free tier now; paid plan for a pilot', 'same image on any Docker host'],
+  ['Upstash Redis (via Vercel)', 'call state + cases, shared by instances', 'free tier', 'the agent says “एक पल, फिर से बोलिए।”'],
+  ['Browser speech (Chrome, Android)', 'web voice', '₹0', 'type instead'],
+  ['Self-host option: VAANI + Tesseract', 'Indic voice, photo reading', '₹0 per call; one machine', 'browser voice; type the fields'],
 ], { size: 11, header: true });
 R(9.35, 1.3, 3.35, 2.85, { fill: INK, rounded: true });
 T(9.5, 1.38, 3.1, 2.7, [
   [{ t: 'Cost of one case', b: true, c: 'F0B3AC' }],
   [{ t: '≈ ₹12', b: true, s: 26, f: HEAD }, ' for a 4-minute phone call at ₹3/min'],
-  [{ t: '₹0', b: true, s: 26, f: HEAD }, ' per web session on self-hosted VAANI (hardware and power only)'],
+  [{ t: '₹0', b: true, s: 26, f: HEAD }, ' per web session: browser voice on Vercel’s free tier'],
 ], { size: 12, color: WHITE, para: 5 });
 const risks = [
   ['Sarvam’s model rewords', 'Instruction + “Compliant” temperature; Shesh’s read-back makes the caller confirm; every decided reply logged.'],
-  ['Vendor or price change', 'Web speech is self-hosted; the phone layer is swappable (a Twilio channel is already built).'],
-  ['Voice licence', 'DhVaani is CC-BY-NC-4.0: a licensed voice before any paid use.'],
+  ['Vendor or price change', 'The phone layer is swappable (a Twilio channel is built); the web needs no paid voice vendor.'],
+  ['Hosting', 'Vercel at one fixed address, checked each morning by a 3-turn test call (tools/sarvam-check.mjs); same image on any Docker host.'],
   ['Data and trust', 'Consent first; OTPs redacted; nothing filed automatically; Sarvam keeps recordings, transcripts and summaries in India, and the greeting says so.'],
-  ['Link changes on restart', 'tools/sarvam-check.mjs each morning; a named tunnel or a VM before a pilot.'],
-  ['No real-user data yet', 'A consented pilot with one help desk measures it (slide 10).'],
+  ['Voice licence', 'DhVaani (self-host option) is CC-BY-NC-4.0: a licensed voice before any paid use.'],
+  ['No real users yet', 'Correct. Pilot: 100 consented cases with one help desk. We measure cause found, right first step, days to money, zero unsupported commitments.'],
 ];
 risks.forEach(([a, b], i) => {
   const x = 0.6 + (i % 3) * 4.07, y = 4.4 + Math.floor(i / 3) * 1.25;
@@ -271,7 +271,7 @@ gtm.forEach(([a, b], i) => {
   R(x, 1.4, 2.9, 1.75, { fill: '2C2A26', rounded: true });
   T(x + 0.12, 1.48, 2.66, 1.6, [[{ t: a, b: true, c: 'F0B3AC' }], [b]], { size: 11.5, color: WHITE, para: 3 });
 });
-const plan = [['Month 1', 'One Hyderabad union desk or labour NGO; 100 consented cases; named tunnel or VM.'], ['Months 2–3', '1,000 cases; native-reviewed lines in 4 languages; licensed voice.'], ['Months 4–6', 'Top 5 PF problems (rejections, KYC, transfers); CSC assisted mode.'], ['Months 6–12', 'A second scheme pack: pensions or PM-KISAN.']];
+const plan = [['Month 1', 'One Hyderabad union desk or labour NGO; 100 consented cases, measured.'], ['Months 2–3', '1,000 cases; native-reviewed lines in 4 languages; licensed voice.'], ['Months 4–6', 'Top 5 PF problems (rejections, KYC, transfers); CSC assisted mode.'], ['Months 6–12', 'A second scheme pack: pensions or PM-KISAN.']];
 plan.forEach(([a, b], i) => {
   const x = 0.6 + i * 3.08;
   R(x, 3.45, 2.9, 0.42, { fill: RED, rounded: true, text: a, size: 12, bold: true, color: WHITE, align: 'center', valign: 'middle' });

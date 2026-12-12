@@ -46,7 +46,8 @@ function upstashBackend(url, token) {
   const call = async cmd => { const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
   return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]) };
 }
-const backend = process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN ? upstashBackend(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN) : memoryBackend();
+const R_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, R_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+const backend = R_URL && R_TOKEN ? upstashBackend(R_URL, R_TOKEN) : memoryBackend();
 export const storeKind = backend.kind;
 // A real deployment must have shared storage (Vercel runs many instances), encryption and a secret phone key.
 export function productionReady() {

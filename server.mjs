@@ -9,6 +9,10 @@ import { PHASE_KINDS, COMMAND_KINDS } from './public/meaninglock.js';
 try{for(const line of (await readFile(new URL('./.env',import.meta.url),'utf8')).split(/\r?\n/)){const m=line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^['"]|['"]$/g,'');}}catch{}
 
 const root = resolve(fileURLToPath(new URL('./public/', import.meta.url)));
+// Vercel's Upstash integration names its variables KV_REST_API_URL / KV_REST_API_TOKEN: accept them as the shared store.
+if (!process.env.UPSTASH_REDIS_REST_URL && process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {
+  process.env.UPSTASH_REDIS_REST_URL = process.env.KV_REST_API_URL; process.env.UPSTASH_REDIS_REST_TOKEN = process.env.KV_REST_API_TOKEN;
+}
 const port = Number(process.env.PORT || 3000);
 // Speech and language provider. No paid cloud account is needed to run Shesh:
 //   SPEECH_PROVIDER=vaani  self-hosted VAANI speech (providers/vaani.mjs) at VAANI_URL, or VAANI_ASR_URL + VAANI_TTS_URL
@@ -323,7 +327,7 @@ export async function handler(req,res){
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
       return json(res,200,o);
     }
-    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),languages:LANGS});
+    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),phoneLine:{tool:(await import('./channels/sarvam-agent.mjs')).configured(),callState:(await import('./channels/store.mjs')).storeKind},languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
       if(!key&&!(url.pathname.startsWith('/api/read-')&&localDocs())){
