@@ -19,6 +19,7 @@ export const ACTORS = Object.freeze(['citizen', 'shesh', 'officer', 'callback'])
 // Which actor may record which event. The officer console cannot write what only the citizen can say, and vice versa.
 export const EVENT_RULES = Object.freeze({
   intake:              { actors: ['shesh'] },            // problem as understood, from the call
+  form_confirmed:      { actors: ['shesh'] },            // voice-filled complaint form: each field's status (public/filing.js); never values
   meaning_confirmed:   { actors: ['shesh'] },            // citizen said yes to the read-back of the problem
   consent:             { actors: ['shesh'] },            // citizen agreed the case can go for review
   submitted:           { actors: ['shesh'] },
@@ -51,7 +52,7 @@ export const and3 = (...xs) => xs.some(x => x === false) ? false : xs.every(x =>
 export function foldCase(events) {
   const c = {
     id: null, issue: null, lang: null, summary: null, record: null, milestones: {}, evidence: [], actions: [],
-    identity: { value: null, by: null }, meaning: null, consent: null,
+    identity: { value: null, by: null }, meaning: null, consent: null, form: null,
     resolution: null, callback: null, disputes: 0, lastEvent: null,
   };
   for (const e of events) {
@@ -60,6 +61,7 @@ export function foldCase(events) {
     const at = e.at, d = e.data || {};
     switch (e.type) {
       case 'intake': Object.assign(c, { id: d.caseId, issue: d.issue, lang: d.lang, summary: d.summary || null, record: d.record || null }); break;
+      case 'form_confirmed': c.form = { memberId: d.memberId || null, identityMatch: d.identityMatch ?? null, fields: d.fields || {} }; break;
       case 'meaning_confirmed': c.meaning = d.confirmed === true; break;
       case 'consent': c.consent = d.given === true; break;
       case 'submitted': c.milestones.submitted ??= at; break;
@@ -95,6 +97,11 @@ function check(c, e) {
   if (e.type === 'callback_result') {
     if (!c.milestones.authorityResolved) throw new Error('No resolution to call back about');
     if (!['received', 'not_received', 'unclear'].includes(d.outcome)) throw new Error('Callback outcome must be received, not_received or unclear');
+  }
+  if (e.type === 'form_confirmed') {
+    if (c.milestones.submitted) throw new Error('The form is filled before the case is filed');
+    const ok = ['confirmed', 'corrected', 'disputed', 'pending', 'rejected'];
+    if (!d.fields || typeof d.fields !== 'object' || Object.values(d.fields).some(v => !ok.includes(v))) throw new Error('Form fields carry a status only');
   }
   if (e.type === 'evidence' && !['document', 'officer', 'citizen'].includes(d.source)) throw new Error('Evidence needs a source: document, officer or citizen');
   if (e.type === 'evidence' && e.actor === 'shesh' && d.source === 'officer') throw new Error('Shesh cannot record officer evidence');
@@ -302,4 +309,22 @@ export function identityGuide(ans = {}) {
   if (!steps.length && ans.knowsUan === true) steps.push({ to: 'none', en: 'Citizen knows the UAN; the officer verifies identity directly. Shesh does not ask for it.', hi: 'ठीक है। पहचान की जाँच अधिकारी करेंगे; मुझे नंबर बताने की ज़रूरत नहीं है।' });
   if (!steps.length) steps.push({ to: 'help_desk', en: 'Answers unclear: the help desk talks to the citizen.', hi: 'हेल्प डेस्क आपसे बात करेगा।' });
   return { steps, verifiesIdentity: false, collects: [] };
+}
+
+/* The demo grievance portal (simulated, NOT EPFO): its status is read off the same case events, so the portal and
+ * ResolutionLock can never disagree. The last stage is Shesh's own: a portal "closed" is not the citizen's yes. */
+export function portalStages(c) {
+  const m = c.milestones || {};
+  const info = (c.actions || []).find(a => a.kind === 'info_requested');
+  const stages = [
+    { key: 'registered', label: 'Registered on the demo portal', at: m.submitted || null },
+    { key: 'examination', label: 'Under examination (officer accepted)', at: m.acknowledged || null },
+    ...(info ? [{ key: 'info', label: 'More information asked from the member', at: info.at }] : []),
+    { key: 'action', label: 'Action taken report', at: m.investigated || null },
+    { key: 'closed', label: 'Reply sent, grievance closed on the portal', at: m.authorityResolved || null },
+    { key: 'confirmed', label: 'Member confirmed on Shesh’s callback', at: m.citizenConfirmed || null },
+  ];
+  const reopened = c.disputes > 0 && !m.authorityResolved;
+  const current = reopened ? { key: 'reopened', label: 'Reopened: the member said the money still has not come' } : [...stages].reverse().find(s => s.at) || null;
+  return { stages, current, reopened };
 }

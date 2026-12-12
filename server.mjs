@@ -239,6 +239,7 @@ export async function handler(req,res){
       const b=await readJSON(req,16*1024); const send=r=>json(res,r.status,r.body);
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
+      if(url.pathname==='/api/cases/members')return send(await C.listMembers(b.pin));
       if(url.pathname==='/api/cases/get')return send(await C.getCase(String(b.id||''),b.pin));
       if(url.pathname==='/api/cases/act')return send(await C.officerAction(String(b.id||''),b.pin,b));
       if(url.pathname==='/api/cases/callback-simulated')return send(await C.simulatedCallback(String(b.id||''),b.pin,b));

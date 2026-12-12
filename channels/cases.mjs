@@ -3,7 +3,9 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as ledger from './ledger.mjs';
 import { PERSONAS } from '../public/personas.js';
-import { foldCase, predicates, headline, missing, startHandoff, handoffStep, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, submittedLine } from '../public/resolution.js';
+import { foldCase, predicates, headline, missing, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages } from '../public/resolution.js';
+import { startFiling, filingStep, formRecord, filedLine, grievanceNo } from '../public/filing.js';
+import { MEMBERS } from '../public/personas.js';
 
 const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
 const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'evidence', 'note'];
@@ -21,7 +23,9 @@ export const consoleInfo = () => ({ demo: MOCK || !process.env.OFFICER_PIN, open
 
 export function view(events) {
   const c = foldCase(events);
-  return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue };
+  const member = c.form?.memberId ? MEMBERS[c.form.memberId] || null : null;
+  return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue,
+    grievanceNo: c.milestones.submitted ? grievanceNo(c.id) : null, portal: portalStages(c), member: member && memberCard(member) };
 }
 
 // Only these summary fields reach the ledger: amounts, ISO dates and flags. Anything else (names, numbers, free text) is dropped.
@@ -35,11 +39,12 @@ export function cleanSummary(s) {
 }
 
 /* Record a case from a completed handoff. `origin` says where the record came from; it is never "government records". */
-export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null }) {
+export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null, form = null }) {
   const id = ledger.newCaseId();
   const recordData = record ? { amount: record.amount ?? null, status: record.status || null, settledDate: record.settledDate || null, claimRef: record.claimId || null, origin } : { origin };
   let seq = 0;
   await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: cleanSummary(summary), record: recordData } }, seq++);
+  if (form) await ledger.append(id, { actor: 'shesh', type: 'form_confirmed', data: form }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'meaning_confirmed', data: { confirmed: true, how: 'citizen said yes to the read-back of the problem' } }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'consent', data: { given: true, how: 'citizen said yes to sending the case for review' } }, seq++);
   const r = await ledger.append(id, { actor: 'shesh', type: 'submitted', data: {} }, seq++);
@@ -55,21 +60,39 @@ function deskPinOk(pin) {
   const h = s => createHash('sha256').update(String(s ?? '')).digest();
   return timingSafeEqual(h(pin), h(want));
 }
+// A filing runs about a dozen turns (match, four or five fields, a correction, consent): room for all of them.
+const MAX_FILING_REPLIES = 24;
 export async function simulatedIntake({ persona: pid, replies, summary, pin }) {
   if (!MOCK && !deskPinOk(pin)) return { status: 403, body: { error: 'On this server a simulated call needs the help-desk PIN (the one used for real calls).' } };
   const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
-  let { h, say } = startHandoff({ record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
-  for (const said of (replies || []).slice(0, 6)) {
+  let { f, say } = startFiling({ member: p.member, record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
+  for (const said of (replies || []).slice(0, MAX_FILING_REPLIES)) {
     transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
-    const r = handoffStep(h, said); h = r.h; if (r.say) transcript.push({ who: 'shesh', text: r.say });
+    const r = filingStep(f, said); f = r.f; if (r.say) transcript.push({ who: 'shesh', text: r.say });
     if (r.done) {
-      if (!r.submitted) return { status: 200, body: { submitted: false, transcript } };
-      const made = await createFromHandoff({ issue: h.issue, lang: p.lang, record: p.record, summary, origin: 'fictional persona record (simulated call)', persona: pid });
-      transcript.push({ who: 'shesh', text: submittedLine(made.id, h.lang) });
-      return { status: 200, body: { submitted: true, caseId: made.id, transcript } };
+      if (!r.filed) return { status: 200, body: { submitted: false, outcome: f.outcome, transcript } };
+      const made = await createFromHandoff({ issue: f.issue, lang: p.lang, record: p.record, summary, origin: 'fictional member record (simulated call)', persona: pid, form: formRecord(f) });
+      transcript.push({ who: 'shesh', text: filedLine(made.id, f.lang) });
+      return { status: 200, body: { submitted: true, caseId: made.id, grievanceNo: grievanceNo(made.id), transcript } };
     }
   }
-  return { status: 200, body: { submitted: false, transcript, waiting: h.phase } };
+  return { status: 200, body: { submitted: false, transcript, waiting: f.phase } };
+}
+
+// The member card shown to the officer and the help desk: fictional profile, masked numbers only.
+export const memberCard = m => ({ id: m.id, name: m.name, employer: m.employer, establishment: m.establishment, uanMasked: m.uanMasked, mobileMasked: m.mobileMasked,
+  bank: `${m.bankName} ····${m.bankLast4}`, lang: m.lang, birthYear: m.birthYear, claim: m.record, fictional: true });
+
+/* Member records: the demo registry and, per member, every case filed for them (folded from the ledger). Officer PIN. */
+export async function listMembers(pin) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const byMember = {};
+  for (const id of (await ledger.list()).slice(0, 300)) {
+    const ev = await ledger.read(id); if (!ev.length) continue;
+    const v = view(ev); const mid = v.case.form?.memberId || ev[0].data?.persona; if (!mid) continue;
+    (byMember[mid] ||= []).push({ id, grievanceNo: v.grievanceNo, issue: v.issueText, headline: v.headline, portal: v.portal.current, opened: ev[0].at, updated: ev[ev.length - 1].at, R: v.predicates.R });
+  }
+  return { status: 200, body: { members: Object.values(MEMBERS).map(m => ({ ...memberCard(m), cases: byMember[m.id] || [] })) } };
 }
 
 export async function getCase(id, pin) {
@@ -107,7 +130,7 @@ export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
   const c = foldCase(events);
   if (!c.milestones.authorityResolved) return { status: 409, body: { error: 'No resolution to call back about yet.' } };
   let { cb, say } = startCallback(id, c.lang); const transcript = [{ who: 'shesh', text: say }]; let event = null;
-  for (const said of (replies || []).slice(0, 6)) {
+  for (const said of (replies || []).slice(0, 8)) {
     transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
     const r = callbackStep(cb, said); cb = r.cb; if (r.say) transcript.push({ who: 'shesh', text: r.say });
     if (r.event) { event = r.event; break; }
@@ -126,3 +149,4 @@ export const CALLBACK_SCRIPTS = Object.freeze({
   unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] },
 });
 export { issueOf };
+export { startFiling, filingStep };

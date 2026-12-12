@@ -21,11 +21,12 @@ import { buildLadder } from '../public/casefile.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
-import { startHandoff, handoffStep, submittedLine, startCallback, callbackStep, keypadReply, CALLBACK_LINES, foldCase } from '../public/resolution.js';
+import { startCallback, callbackStep, keypadReply, CALLBACK_LINES, foldCase } from '../public/resolution.js';
 import * as ledger from './ledger.mjs';
 // Handoff lines are fixed per language (public/resolution.js): spoken as written, never machine-translated.
 async function sayFixed(st, text, lang, services, hindi) { st.log.push({ who: 'shesh', text, lang, fixed: true }); return voice(text, lang, services, hindi || text); }
 import { createFromHandoff } from './cases.mjs';
+import { startFiling, filingStep, filingWantsYesNo, filedLine, formView, formRecord, grievanceNo } from '../public/filing.js';
 
 const SID = process.env.TWILIO_ACCOUNT_SID || '';
 const TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
@@ -314,13 +315,14 @@ async function reply(st, o, services) {
     if (e.type === 'sheet' && e.kind !== 'case') { const sh = e.kind === 'enomination' ? enominationSheet(e.plan) : e.kind === 'death' ? deathClaimSheet() : e.kind === 'login' ? loginSheet(e.topic) : null; if (sh) (st.sheets ||= []).push(sheetText(sh)); }
   }
   st.turns++;
-  // Before hanging up: read the problem back and ask whether it may go to an officer (ResolutionLock's M and A).
-  if (callDone(st.conv) && !st.handoff && !st.handoffDone && st.turns < MAX_TURNS) {
-    const p = PERSONAS[st.persona];
-    const hs = startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: p.lang });
-    st.handoff = hs.h; verbs.push(await sayFixed(st, hs.say, hs.h.lang, services, startHandoff({ record: p.record, summary: st.conv.activeCase?.summary, lang: 'hi-IN' }).say));
+  // Before hanging up: fill the complaint form by voice, every field confirmed by the caller, then ask to file it
+  // (public/filing.js; ResolutionLock's M and A come from the problem field and the consent question).
+  if (callDone(st.conv) && !st.filing && !st.filingDone && st.turns < MAX_TURNS) {
+    const p = PERSONAS[st.persona]; const summary = st.conv.activeCase?.summary;
+    const fs = startFiling({ member: p.member, record: p.record, summary, lang: p.lang });
+    st.filing = fs.f; verbs.push(await sayFixed(st, fs.say, fs.f.lang, services, startFiling({ member: p.member, record: p.record, summary, lang: 'hi-IN' }).say));
     await store.saveAny('call', st.id, st, CALL_TTL);
-    return xml([...verbs, listen(st.id, '12#')]);
+    return xml([...verbs, listen(st.id, filingWantsYesNo(st.filing) ? '12#' : '#')]);
   }
   if (callDone(st.conv) || st.turns >= MAX_TURNS) {
     st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
@@ -335,8 +337,8 @@ async function reply(st, o, services) {
 export async function onTurn(id, params, services) {
   const st = await store.loadAny('call', id); if (!st || (!st.conv && !st.cb)) return hangup();
   const p = PERSONAS[st.persona];
-  const yesNo = st.handoff || st.cb;
-  const key = yesNo ? keypadReply(params.Digits, st.handoff || st.cb) : '';
+  const yesNo = (st.filing && filingWantsYesNo(st.filing)) || st.cb;
+  const key = yesNo ? keypadReply(params.Digits, st.filing || st.cb) : '';
   let heard = { transcript: '' }; const t0 = Date.now(); const tm = {};
   try {
     if (params.RecordingUrl && !key) {
@@ -347,15 +349,15 @@ export async function onTurn(id, params, services) {
     // Deleted whatever happens above: the transcript is all Shesh keeps.
     try { await deleteRecording(String(params.RecordingSid || '')); } catch (e) { console.error('call: recording not deleted', e?.message); st.recordingNotDeleted = true; }
   }
-  if (key) { st.log.push({ who: 'caller', text: `[pressed ${params.Digits}]` }); return st.cb ? callbackTurn(st, key, services) : handoffTurn(st, key, services); }
+  if (key) { st.log.push({ who: 'caller', text: `[pressed ${params.Digits}]` }); return st.cb ? callbackTurn(st, key, services) : filingTurn(st, key, services); }
   const text = sanitize(String(heard.transcript || '')).text.trim();
   // Silence or noise during a yes/no question counts as an unclear answer (twice → a person takes over).
-  if (!text && yesNo) return st.cb ? callbackTurn(st, '', services) : handoffTurn(st, '', services);
+  if (!text && (st.filing || st.cb)) return st.cb ? callbackTurn(st, '', services) : filingTurn(st, '', services);
   if (!text) return reprompt(st, services, 'आवाज़ साफ नहीं आई। एक बार फिर बोलिए।');
   st.misses = 0; st.log.push({ who: 'caller', text });
   if (isStop(text)) { st.status = 'stopped'; const v = await say(st, 'ठीक है, कॉल बंद कर रही हूँ। धन्यवाद।', services); await store.saveAny('call', id, st, CALL_TTL); return hangup([v]); }
   if (st.cb) return callbackTurn(st, text, services);
-  if (st.handoff) return handoffTurn(st, text, services);
+  if (st.filing) return filingTurn(st, text, services);
   const t1 = Date.now();
   const o = await turn(st.conv, text, { understand: services.understand, lang: heard.language_code || null, prob: heard.language_probability ?? 1 });
   st.conv = o.conv; tm.understandMs = Date.now() - t1;
@@ -366,25 +368,25 @@ export async function onTurn(id, params, services) {
   return x;
 }
 
-async function handoffTurn(st, text, services) {
-  const hindi = handoffStep({ ...st.handoff, lang: 'hi-IN' }, text);   // Hindi twin, for the provider-down fallback voice
-  const r = handoffStep(st.handoff, text); st.handoff = r.h;
-  if (!r.done) { const v = await sayFixed(st, r.say, r.h.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id, '12#')]); }
-  st.handoff = null; st.handoffDone = true; st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
+async function filingTurn(st, text, services) {
+  const hindi = filingStep({ ...st.filing, lang: 'hi-IN' }, text);   // Hindi twin, for the provider-down fallback voice
+  const r = filingStep(st.filing, text); st.filing = r.f;
+  if (!r.done) { const v = await sayFixed(st, r.say, r.f.lang, services, hindi.say); await store.saveAny('call', st.id, st, CALL_TTL); return xml([v, listen(st.id, filingWantsYesNo(r.f) ? '12#' : '#')]); }
+  st.filing = null; st.filingDone = true; st.form = formView(r.f); st.status = 'done'; st.outputs = outputs(st.conv, st.sheets);
   let line = r.say, lineHi = hindi.say;
-  if (r.submitted) {
+  if (r.filed) {
     const p = PERSONAS[st.persona];
-    const made = await createFromHandoff({ issue: r.h.issue, lang: p.lang, record: p.record, summary: st.conv.activeCase?.summary, origin: 'fictional persona record (phone call)', persona: p.id });
-    st.caseRef = made.id; if (st.outputs) st.outputs.authorityCase = made.id; line = submittedLine(made.id, r.h.lang); lineHi = submittedLine(made.id, 'hi-IN');
+    const made = await createFromHandoff({ issue: r.f.issue, lang: p.lang, record: p.record, summary: st.conv.activeCase?.summary, origin: 'fictional member record (phone call)', persona: p.id, form: formRecord(r.f) });
+    st.caseRef = made.id; st.grievanceNo = grievanceNo(made.id); if (st.outputs) st.outputs.authorityCase = made.id; line = filedLine(made.id, r.f.lang); lineHi = filedLine(made.id, 'hi-IN');
   }
-  const v = await sayFixed(st, line, r.h.lang, services, lineHi); await store.saveAny('call', st.id, st, CALL_TTL);
+  const v = await sayFixed(st, line, r.f.lang, services, lineHi); await store.saveAny('call', st.id, st, CALL_TTL);
   return hangup([v]);
 }
 
 export async function onNoInput(id, services) {
   const st = await store.loadAny('call', id); if (!st) return hangup();
   if (st.cb) return callbackTurn(st, '', services);
-  if (st.handoff) return handoffTurn(st, '', services);
+  if (st.filing) return filingTurn(st, '', services);
   return reprompt(st, services, 'मुझे आपकी आवाज़ नहीं आई। ' + (st.conv?.session?.lastReply || 'जवाब बोलिए।'));
 }
 async function reprompt(st, services, hindi) {
@@ -411,5 +413,5 @@ function outputs(conv, extra = []) {
 export async function callLog(id, pin) {
   if (!pinOk(pin)) return { status: 403, body: { error: 'Wrong help-desk PIN.' } };
   const st = await store.loadAny('call', id); if (!st) return { status: 404, body: { error: 'Call not found or expired.' } };
-  return { status: 200, body: { status: st.status, direction: st.direction || 'outbound', kind: st.kind || 'intake', caseRef: st.caseRef || null, callbackResult: st.callbackResult || null, persona: st.persona, to: st.to, log: st.log, outputs: st.kind === 'callback' ? null : (st.outputs || outputs(st.conv, st.sheets || [])), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
+  return { status: 200, body: { status: st.status, direction: st.direction || 'outbound', kind: st.kind || 'intake', caseRef: st.caseRef || null, grievanceNo: st.grievanceNo || null, form: st.filing ? formView(st.filing) : st.form || null, callbackResult: st.callbackResult || null, persona: st.persona, to: st.to, log: st.log, outputs: st.kind === 'callback' ? null : (st.outputs || outputs(st.conv, st.sheets || [])), recordingNotDeleted: !!st.recordingNotDeleted, timing: st.timing || null } };
 }

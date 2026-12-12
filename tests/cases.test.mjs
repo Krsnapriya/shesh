@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 process.env.CALL_MOCK = '1'; process.env.SESSION_KEY = 'test-key'; process.env.PHONE_SALT = 'test-salt';
 const C = await import('../channels/cases.mjs');
 
-const intake = async (persona = 'ramesh', replies = ['हाँ', 'हाँ']) => (await C.simulatedIntake({ persona, replies })).body;
+// Filing replies (public/filing.js): birth year, then member, claim, bank, problem and consent all confirmed.
+const FR = ['उन्नीस सौ चौरासी', 'हाँ', 'हाँ', 'हाँ', 'हाँ', 'हाँ'], FL = ['ఒకటి తొమ్మిది తొమ్మిది ఒకటి', 'అవును', 'అవును', 'అవును', 'అవును', 'అవును'];
+const intake = async (persona = 'ramesh', replies = FR) => (await C.simulatedIntake({ persona, replies })).body;
 const act = async (id, type, data = {}, pin = 'demo') => C.officerAction(id, pin, { type, data });
 // A port the OS says is free right now (a random pick could collide with another test file's server).
 const freePort = async () => { const net = await import('node:net'); return new Promise(res => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); }); };
@@ -13,8 +15,8 @@ test('simulated intake: the server replays the replies itself; a wrong read-back
   assert.equal((await intake('ramesh', ['नहीं'])).submitted, false);
   assert.equal((await intake('ramesh', ['हाँ', 'नहीं'])).submitted, false);
   assert.equal((await intake('ramesh', ['हाँ नहीं', 'हम्म'])).submitted, false, 'mixed answers never count as yes');
-  assert.equal((await intake('lakshmi', ['అవును', 'అవును'])).submitted, true);
-  assert.equal((await C.simulatedIntake({ persona: 'nobody', replies: ['हाँ', 'हाँ'] })).status, 400);
+  assert.equal((await intake('lakshmi', FL)).submitted, true);
+  assert.equal((await C.simulatedIntake({ persona: 'nobody', replies: FR })).status, 400);
   // The client cannot smuggle in a "confirmed" flag: only replies are read.
   assert.equal((await C.simulatedIntake({ persona: 'ramesh', replies: [], confirmed: true, consent: true })).body.submitted, false);
 });
@@ -28,7 +30,7 @@ test('officer console: PIN required; the officer cannot write what only the citi
   assert.equal((await act(caseId, 'resolution_returned', { kind: 'payment_reprocessed' })).status, 422, 'not accepted yet');
   const v = (await C.getCase(caseId, 'demo')).body;
   assert.equal(v.headline.id, 'submitted'); assert.equal(v.chain.ok, true);
-  assert.equal(v.case.record.origin, 'fictional persona record (simulated call)', 'the record is never presented as government data');
+  assert.equal(v.case.record.origin, 'fictional member record (simulated call)', 'the record is never presented as government data');
   assert.ok(v.missing.some(m => m.k === 'I' && /Shesh never verifies identity/.test(m.text)));
   // Stale writer
   assert.equal((await C.officerAction(caseId, 'demo', { type: 'accepted', expectedSeq: 1 })).status, 409);
@@ -47,7 +49,7 @@ test('end to end, money arrives: closed only after identity, independent evidenc
 });
 
 test('end to end, money still not received: the authority closed it, the citizen reopens it', async () => {
-  const { caseId } = await intake('lakshmi', ['అవును', 'అవును']);
+  const { caseId } = await intake('lakshmi', FL);
   await act(caseId, 'accepted'); await act(caseId, 'resolution_returned', { kind: 'bank_details_corrected_and_paid' });
   const cb = (await C.simulatedCallback(caseId, 'demo', { replies: C.CALLBACK_SCRIPTS.not_received['te-IN'] })).body;
   assert.equal(cb.headline.id, 'disputed'); assert.equal(cb.predicates.R, false); assert.match(cb.transcript.at(-1).text, /దీన్ని మూసివేయరు/);
@@ -74,14 +76,14 @@ test('HTTP: console reads need the officer PIN, writes need POST, simulated inta
     assert.equal((await fetch(`http://127.0.0.1:${port}/api/cases/list`)).status, 405);
     const post = (p, b) => fetch(`http://127.0.0.1:${port}${p}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
     assert.equal((await post('/api/cases/list', { pin: 'x' })).status, 403);
-    const made = await (await post('/api/cases/intake-simulated', { persona: 'ramesh', replies: ['हाँ', 'हाँ'] })).json();
+    const made = await (await post('/api/cases/intake-simulated', { persona: 'ramesh', replies: FR })).json();
     assert.equal(made.submitted, true);
     assert.equal((await post('/api/cases/get', { id: made.caseId, pin: 'demo' })).status, 200);
   } finally { app.kill(); }
 });
 
 test('simulated intake stores only amount, date and flag fields of a client summary', async () => {
-  const r = (await C.simulatedIntake({ persona: 'ramesh', replies: ['हाँ', 'हाँ'], summary: { claimAmount: 48500, name: 'Real Person', uan: '100200300400', settledDate: '2026-11-10', origin: 'pf; drop table', nonreceipt: true } })).body;
+  const r = (await C.simulatedIntake({ persona: 'ramesh', replies: FR, summary: { claimAmount: 48500, name: 'Real Person', uan: '100200300400', settledDate: '2026-11-10', origin: 'pf; drop table', nonreceipt: true } })).body;
   const v = (await C.getCase(r.caseId, 'demo')).body;
   const s = v.events[0].data.summary;
   assert.deepEqual(Object.keys(s).sort(), ['amountReceived', 'claimAmount', 'disposedDate', 'nonreceipt', 'origin', 'paymentObserved', 'settledDate']);
@@ -96,7 +98,7 @@ test('on a server with Twilio, simulated intake needs the help-desk PIN; console
   const app = spawn(process.execPath, ['server.mjs'], { env, stdio: 'ignore' });
   try {
     for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/healthz`); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
-    const intake = pin => fetch(`http://127.0.0.1:${port}/api/cases/intake-simulated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ persona: 'ramesh', replies: ['हाँ', 'हाँ'], pin }) });
+    const intake = pin => fetch(`http://127.0.0.1:${port}/api/cases/intake-simulated`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ persona: 'ramesh', replies: FR, pin }) });
     assert.equal((await intake()).status, 403, 'no PIN');
     assert.equal((await intake('wrong-pin-123')).status, 403, 'wrong PIN');
     const ok = await (await intake('desk-pin-1234')).json();
@@ -104,4 +106,34 @@ test('on a server with Twilio, simulated intake needs the help-desk PIN; console
     const info = await (await fetch(`http://127.0.0.1:${port}/api/cases/info`)).json();
     assert.equal(info.open, false, 'no OFFICER_PIN on a Twilio server: console closed');
   } finally { app.kill(); }
+});
+
+test('voice filing: identity match, one correction, the form reaches the ledger as statuses only; no match reads no record', async () => {
+  const r = await intake('ramesh', ['उन्नीस सौ चौरासी', 'नहीं, कंपनी का नाम बदल गया है', 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', 'हाँ', 'हाँ', 'हाँ', 'हाँ', 'हाँ']);
+  assert.equal(r.submitted, true); assert.match(r.grievanceNo, /^DEMO-GRV-/);
+  const v = (await C.getCase(r.caseId, 'demo')).body;
+  assert.deepEqual(v.case.form, { memberId: 'ramesh', identityMatch: true, fields: { member: 'corrected', claim: 'confirmed', bank: 'confirmed', problem: 'confirmed' } });
+  assert.doesNotMatch(JSON.stringify(v.events), /गणेश|Ramesh|रमेश|4410/, 'no names, corrections or account digits in the ledger');
+  assert.equal(v.case.identity.value, null, 'a registry match is not identity verification');
+  assert.equal(v.portal.current.key, 'registered'); assert.equal(v.member.uanMasked, 'XXXXXXXX4821');
+  // Wrong birth year twice: nothing from the record is read out; the problem and consent can still be filed.
+  const t = await intake('ramesh', ['1990', '1991', 'हाँ', 'हाँ']);
+  assert.equal(t.submitted, true);
+  const said = t.transcript.filter(x => x.who === 'shesh').map(x => x.text).join(' ');
+  assert.doesNotMatch(said, /48,500|सिंडिकेट|रमेश|4 4 1 0/, 'an unmatched caller hears none of the record');
+  assert.equal((await C.getCase(t.caseId, 'demo')).body.case.form.identityMatch, false);
+  // "No" to the problem read-back: nothing is filed.
+  assert.equal((await intake('ramesh', ['उन्नीस सौ चौरासी', 'हाँ', 'हाँ', 'हाँ', 'नहीं'])).submitted, false);
+});
+
+test('portal status follows the case events; member records list every case of a member', async () => {
+  const { caseId } = await intake();
+  await act(caseId, 'accepted'); await act(caseId, 'action_recorded', { kind: 'payment_traced', text: 'traced' });
+  let v = (await C.getCase(caseId, 'demo')).body; assert.equal(v.portal.current.key, 'action');
+  await act(caseId, 'resolution_returned', { kind: 'payment_reprocessed' });
+  v = (await C.getCase(caseId, 'demo')).body; assert.equal(v.portal.current.key, 'closed');
+  assert.equal((await C.listMembers('x')).status, 403);
+  const m = (await C.listMembers('demo')).body.members.find(x => x.id === 'ramesh');
+  assert.ok(m.cases.some(c => c.id === caseId && c.grievanceNo === v.grievanceNo));
+  assert.doesNotMatch(JSON.stringify(m), /\b\d{10}\b/, 'no full phone or account numbers');
 });
