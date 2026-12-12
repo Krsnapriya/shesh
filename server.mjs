@@ -210,9 +210,14 @@ const CALL_TTS=PROVIDER==='vaani'?{budgetMs:Number(process.env.VAANI_CALL_BUDGET
 export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText:(t,l,s)=>speakText(t,l,s,CALL_TTS), translateText:(...a)=>translateText(...a),
   providerInfo:()=>({...PROVIDER_INFO,configured:!!key}), understand:b=>gem?understand(b):Promise.resolve(null), readDocument:d=>readDocument(d), readStatement:d=>readStatement(d), readEpfo:d=>readEpfo(d) };
 
+const SECURITY_HEADERS={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP};
 export async function handler(req,res){
   // Behind a Cloudflare tunnel (tools/vaani-local.sh --tunnel) the client address is in CF-Connecting-IP; X-Forwarded-For's first entry can be set by the client there.
   const ip=String((process.env.TRUST_CF_IP==='1'&&req.headers['cf-connecting-ip'])||req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
+  // The same security headers on every response, as vercel.json gives every path on Vercel (pages, API, 404). HSTS
+  // only when served over HTTPS through a proxy we trust (the Cloudflare tunnel), as Vercel adds it on its own domain.
+  for(const [k,v] of Object.entries(SECURITY_HEADERS))res.setHeader(k,v);
+  if(process.env.TRUST_CF_IP==='1'&&/^https:/.test(process.env.PUBLIC_ORIGIN||''))res.setHeader('Strict-Transport-Security','max-age=63072000');
   try {
     const url = new URL(req.url||'/',`http://${req.headers.host||'localhost'}`);
     if(url.pathname==='/healthz')return json(res,200,{ok:true});

@@ -54,7 +54,9 @@ if (at < 0) throw new Error('sonner stylesheet not found: check the version');
 let i = at + '__insertCSS('.length + 1, lit = '"';
 for (; i < sonnerSrc.length; i++) { lit += sonnerSrc[i]; if (sonnerSrc[i] === '\\') { lit += sonnerSrc[++i]; continue; } if (sonnerSrc[i] === '"') break; }
 const sonnerCss = JSON.parse(lit);
-const styleHashes = [sha(sonnerCss), ...[...styleElHashes].sort()];
+// sonner appends its <style> element empty and fills it right after: the browser checks both moments, so the empty
+// string's hash is allowed too (an empty stylesheet does nothing). Without it every page logs a CSP error.
+const styleHashes = [sha(sonnerCss), sha(''), ...[...styleElHashes].sort()];
 
 const csp = [
   "default-src 'self'",
