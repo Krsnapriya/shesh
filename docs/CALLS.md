@@ -111,6 +111,13 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    own language and script. Do not translate, summarise, correct or add anything."; Token: Create new secret, paste
    the token; press Send once so the reply's fields appear, then Response: `Say exactly, word for word: @say`;
    Max wait 15 s; If it fails: "एक पल, फिर से बोलिए।". Sarvam calls from `4.213.167.70` and `35.154.84.150`.
+   After changing the greeting, open **Translations** and put the exact consent line in the Hindi, English and Telugu
+   rows (male and female): Sarvam's regenerate rewords the Hindi and leaves Hindi text in the English row; a stale
+   translation makes calls open with Sarvam's default greeting. Settings: a female Hindi voice (Shesh speaks as a woman;
+   tested with "Aparna - Support Agent"), Model temperature **Compliant**, starting language Hindi.
+   Response template used: `Say exactly, word for word: @say` / `Then wait for the caller. If end_call is true, end the
+   call after saying it. end_call: @end_call`. Sarvam also writes its own "Call summary" output variable (its model's
+   summary, kept by Sarvam).
 5. Outbound calls: Deploy → Campaigns (a CSV with the numbers to call). Test by calling your own number first.
 6. After every restart of the Mac service, paste the new address from `sarvam-tool-url.txt` into the tool's URL.
 
@@ -118,4 +125,5 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
 
 `tests/sarvam-agent.test.mjs` plays the tool against the server: no token → off, wrong token refused, consent first,
 a "no" keeps nothing and ends the call, whole calls in Hindi, English and Telugu, "बंद करो" ends the call, an OTP is
-never repeated. No phone has rung through Sarvam yet.
+never repeated. Sarvam's Test agent → Chat ran a whole call on 12 Dec 2026: consent, a settled-but-not-received complaint read back
+word for word, an OTP not repeated, "बंद करो" ended the call. No phone has rung through Sarvam yet (needs a rented number).
