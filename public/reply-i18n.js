@@ -37,9 +37,18 @@ for (const [lang, table] of Object.entries(PHRASES)) {
 }
 
 /* A Hindi sentence → its key and the parts lifted out of it. Quoted text (“…”) stays in the key as it is. */
+// A day said in words before a month ("बारह नवंबर") is the same fact as "12 नवंबर": written as digits for the lookup
+// and for the number check, so the translation keeps the date.
+const DAY_WORDS = ['एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस',
+  'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस', 'तीस', 'इकतीस'];
+const DAY_ALT = { 'पांच': 5, 'छः': 6, 'छे': 6, 'पन्द्रह': 15, 'अठ्ठाईस': 28, 'अट्ठाइस': 28 };
+const DAY_NUM = Object.fromEntries([...DAY_WORDS.map((w, i) => [w, i + 1]), ...Object.entries(DAY_ALT)]);
+const DAY_RX = new RegExp(`(?<![${DEV}])(${Object.keys(DAY_NUM).join('|')})(?=\\s+(?:${[...MONTHS_HI, ...Object.keys(MONTH_ALT)].join('|')})(?![${DEV}]))`, 'g');
+export const dayDigits = s => String(s).replace(DAY_RX, w => String(DAY_NUM[w]));
+
 export function templ(s) {
   const v = { id: [], n: [], l: [], m: [], r: [] };
-  const t = String(s).trim().replace(/SH[ -]?\d{6}[ -][A-Z0-9]{4}/g, x => { v.id.push(x); return '⟨#⟩'; })
+  const t = dayDigits(String(s).trim()).replace(/SH[ -]?\d{6}[ -][A-Z0-9]{4}/g, x => { v.id.push(x); return '⟨#⟩'; })
     // Characters read one by one (a UTR) are one value. A private-use mark keeps them safe from the passes below.
     .replace(/(?<![A-Za-z0-9])(?:(?:[A-Za-z0-9] ){4,}[A-Za-z0-9]|[A-Z][A-Za-z0-9]*(?:\/[A-Za-z0-9]+)+)(?![A-Za-z0-9])/g, x => { v.l.push(x); return '\uE000' + String.fromCharCode(0xE100 + v.l.length); })
     .split(/(“[^”]*”)/).map(part => part.startsWith('“') ? part : part

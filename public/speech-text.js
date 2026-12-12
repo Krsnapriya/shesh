@@ -1,4 +1,4 @@
-import { fixedReply } from './reply-i18n.js';
+import { fixedReply, dayDigits } from './reply-i18n.js';
 // Turns on-screen text into text that sounds natural when spoken.
 // Display text keeps symbols (₹48,500, “Settled”, UTR); speech gets words a person would actually say.
 
@@ -120,7 +120,7 @@ export async function gateTranslate(hindi, target, translate, phrases = {}) {
   { const { text: locked, vals } = protectFacts(hindi); const fixed = phrases[target]?.[locked]; if (fixed) return { text: restoreFacts(fixed, vals), lang: target, checked: true, reviewed: true }; }
   // Every sentence the conversation says has a fixed English and Telugu line (public/reply-i18n.js): used first, so
   // no live translation is needed (VAANI has none) and nothing unchecked is spoken.
-  { const fixed = fixedReply(hindi, target); if (fixed && sameFacts(fixed, hindi)) return { text: fixed, lang: target, checked: true, reviewed: true, fixed: true }; }
+  { const fixed = fixedReply(hindi, target); if (fixed && sameFacts(fixed, dayDigits(hindi))) return { text: fixed, lang: target, checked: true, reviewed: true, fixed: true }; }
   try {
     const t1 = await translate(hindi, target);
     if (t1 && sameFacts(t1, hindi)) return { text: t1, lang: target, checked: true };

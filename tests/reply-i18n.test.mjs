@@ -112,3 +112,11 @@ test('every English and Telugu shortcut chip is understood where it is shown, an
   assert.equal(M.classifyUtterance('not all of it came', 'amount').amount ?? null, null);
   assert.equal(M.classifyUtterance('all of it came', 'amount').amount, -1);
 });
+
+test('a day said in words ("बारह नवंबर") keeps its date in English and Telugu', async () => {
+  const s = 'स्क्रीनशॉट में ₹48,500 का क्लेम 10 नवंबर 2026 को ‘Settled’ दिख रहा है। शिकायत बारह नवंबर को बंद हुई। सही पढ़ा?';
+  const none = async () => { throw new Error('no live translation'); };
+  const en = await gateTranslate(s, 'en-IN', none), te = await gateTranslate(s, 'te-IN', none);
+  assert.equal(en.lang, 'en-IN'); assert.match(en.text, /closed on 12 November\./);
+  assert.equal(te.lang, 'te-IN'); assert.match(te.text, /12 నవంబర్\u200cన ముగిసింది/);
+});

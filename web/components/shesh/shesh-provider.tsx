@@ -278,10 +278,11 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'log', entry: { id: uid('log'), role: 'shesh', text: shown } })
       if (lang === 'hi-IN' && voiceRef.current) {
         // The English subtitle is shown only if it carries exactly the same facts.
-        api
-          .translate(hindi, 'en-IN', 'hi-IN')
-          .then((j) => {
-            if (my === sayToken.current && j.text && E.speech.sameFacts(j.text, hindi)) dispatch({ type: 'subtitle', subtitle: j.text })
+        // From the checked English lines first; the translation service only for a sentence that has none.
+        E.speech
+          .gateTranslate(hindi, 'en-IN', (t, tg) => api.translate(t, tg, 'hi-IN').then((j) => j.text))
+          .then((g) => {
+            if (my === sayToken.current && g.lang === 'en-IN' && g.text) dispatch({ type: 'subtitle', subtitle: g.text })
           })
           .catch(() => {})
       }

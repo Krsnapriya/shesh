@@ -166,7 +166,7 @@ async function languageLines() {
   const { PHRASES, fixedReply } = await import('../public/reply-i18n.js');
   const { toSpoken } = await import('../public/speech-text.js');
   const C = await import('../public/conversation.js');
-  const { SAMPLE_READS } = await import('../public/fixture.js');
+  const { SAMPLE_READS, DEMO_DATE } = await import('../public/fixture.js');
   const split = t => t.split(/(?<=[।.!?])\s+/).map(x => x.trim()).filter(Boolean);
   const spoken = (t, lang) => lang === 'te-IN' ? t.replace(/[“”"‘’*_#]/g, '') : toSpoken(t);
   const todo = new Map();
@@ -175,16 +175,18 @@ async function languageLines() {
   const flows = [['startDocument', ['yes', 'My PF claim says settled but I did not get any money', 'yes', 'no payment came', 'yes make the complaint', 'State Bank of India', 'Ramesh Kumar Yadav', 'R K Yadav']],
     ['startDocument', ['అవును', 'నా పీఎఫ్ డబ్బులు ఇంకా రాలేదు', 'అవును', 'ఏ పేమెంట్ రాలేదు', 'అవును, మెసేజ్ తయారు చేయండి', 'Syndicate Bank', 'Ramesh Kumar Yadav', 'Ramesh Kumar Yadav']],
     ['addStatement', ['yes', 'yes']], ['addLedger', ['yes', 'yes']], [null, ['My PF claim says settled but I did not get any money', 'yes', 'I got a payment yesterday', "I don't know", 'yes']]];
-  for (const lang of ['en-IN', 'te-IN']) for (const [start, lines] of flows) {
-    let conv = C.newConversation({ lang: 'auto', today: new Date().toISOString().slice(0, 10) }); const outs = [];
+  // Hindi too: the sample screenshot, passbooks and two-ledger replies are the first things a visitor hears.
+  for (const lang of ['hi-IN', 'en-IN', 'te-IN']) for (const [start, lines] of flows) {
+    // Same date as the web app (fixture DEMO_DATE), so dates in the replies match what visitors hear.
+    let conv = C.newConversation({ lang: lang === 'hi-IN' ? 'hi-IN' : 'auto', today: DEMO_DATE }); const outs = [];
     if (start === 'startDocument') outs.push(C.startDocument(conv, { ...SAMPLE_READS.document, source: 'sample' }));
     if (start === 'addStatement') outs.push(C.addStatement(conv, SAMPLE_READS.passbook1.transactions));
     if (start === 'addLedger') outs.push(C.addLedger(conv, SAMPLE_READS.epfo.payouts, SAMPLE_READS.passbook2.transactions));
     if (outs[0]) conv = outs[0].conv;
     for (const l of lines) { const o = await C.turn(conv, l, { understand: async () => null }); conv = o.conv; outs.push(o); }
-    for (const o of outs) { const t = fixedReply(o.replies.filter(Boolean).join(' '), lang); if (t) add(t, lang); }
+    for (const o of outs) { const h = o.replies.filter(Boolean).join(' '); const t = lang === 'hi-IN' ? h : fixedReply(h, lang); if (t) add(t, lang); }
   }
-  console.log(`languages: ${todo.size} English and Telugu sentences`);
+  console.log(`languages: ${todo.size} Hindi, English and Telugu sentences`);
   for (const [text, lang] of todo.values()) { try { await speak(text, lang); } catch (e) { console.error('not rendered:', e.message); } }
 }
 if (all || args.has('--languages')) await languageLines();
