@@ -115,3 +115,19 @@ the EPFO facilitation counter. It never collects a number and never sets I.
 - The resolution `FITS` table is our reading of which actions address which problem; an EPFO officer may disagree.
 - Storage: without Upstash (`UPSTASH_REDIS_REST_URL`/`TOKEN`) cases live in one server instance's memory. On Vercel
   they disappear when the instance is recycled and may not appear on another instance.
+
+## Callback messages and the document check (12 Dec 2026)
+
+**What Shesh says on the callback is chosen by the officer, never typed.** `callback_message` (officer-only event) is one of:
+
+| Choice | Slot (checked) | Allowed when | What the caller can answer |
+|---|---|---|---|
+| Credited on [date] | an ISO date, not in the future | a resolution that pays (`PAYMENT_RESOLUTIONS`) | arrived → read-back → U true · not arrived → read-back → dispute, back to the officer |
+| Re-sent, expect it within N working days | N ∈ {3, 5, 7, 10, 15} | a resolution that pays | arrived → U true · not yet → read-back → `not_yet`: no dispute, Shesh may call again |
+| We need one more detail | one of 3 fixed documents (passbook front page, cancelled cheque, employer letter) | after the officer accepted | understood → `info_heard` (nothing about money recorded) · unclear twice → a person follows up |
+
+Dates and numbers are spoken as words; the amount is never said. The detail line tells the caller to show the document at the help desk and not to say any number on the phone. The console previews the exact Hindi/Telugu line before anything is set. Telugu lines are in `docs/native-review/resolution-te.csv` (not native-reviewed).
+
+**Document check.** `/api/cases/attach-passbook` (officer PIN): the server reads the passbook photo (Tesseract on the Mac/Docker, or a vision model), PassbookMatch compares it with the case's claim, and Shesh appends an `evidence` event with source `document`. Only `MATCH_FULL`, `MATCH_TDS` or `MATCH_SPLIT` (which require an EPF/EPFO description) become `credit_seen = true` (V). Any other verdict is recorded as `passbook_check` and never makes V false: a page without the credit supports the complaint but does not prove non-payment. The photo and the transactions are not stored; only the verdict, the matched credit and the page's date range. Synthetic photos: `public/sample-passbook-ramesh.png` (re-sent credit found), `public/sample-passbook-lakshmi.png` (no credit).
+
+Found while building it: the passbook reader took its Deposit column position from any word "CR", including "NEFT CR …" inside a row, so a PF credit could be read as a withdrawal. Columns now come from header lines only (test added).

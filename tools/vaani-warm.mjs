@@ -128,7 +128,7 @@ async function phoneCalls() {
 }
 
 async function fixedLines() {
-  const { CALLBACK_LINES } = await import('../public/resolution.js');
+  const { CALLBACK_LINES, MESSAGE_LINES, DETAILS, RESENT_DAYS } = await import('../public/resolution.js');
   const { startFiling, filingStep } = await import('../public/filing.js');
   const { PERSONAS } = await import('../public/personas.js');
   const { toSpoken, speechChunks } = await import('../public/speech-text.js');
@@ -143,6 +143,12 @@ async function fixedLines() {
       for (const x of path) { const r = filingStep(f, x); f = r.f; if (r.say) lines.push([r.say, lang]); if (r.done) break; }
     }
     const L = CALLBACK_LINES[lang];
+    // Officer-chosen callback messages: every fixed choice, and "credited on" for the last 21 days.
+    const M = MESSAGE_LINES[lang];
+    for (const d of RESENT_DAYS) lines.push([M.resent(d), lang], [M.notYet(d), lang]);
+    for (const k of Object.keys(DETAILS)) lines.push([M.detail(k), lang], [M.detailAgain(k), lang]);
+    lines.push([M.detailDone, lang]);
+    for (let i = 0; i < 21; i++) lines.push([M.credited(new Date(Date.now() - i * 864e5).toISOString().slice(0, 10)), lang]);
     lines.push([L.intro, lang], [L.open('SH-000000-000000'), lang], [L.readback.received, lang], [L.readback.not_received, lang], [L.again, lang], [L.closed, lang], [L.reopened, lang], [L.human, lang]);
   }
   const seen = new Set();

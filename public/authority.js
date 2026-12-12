@@ -1,4 +1,5 @@
 // Demo authority console. Every number shown is computed by the server from the hash-chained ledger.
+import { startCallback, callbackMessageEn, DETAILS, RESENT_DAYS } from './resolution.js';
 const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else n.setAttribute(k, v); } for (const k of kids) n.append(k?.nodeType ? k : document.createTextNode(String(k ?? ''))); return n; };
 let pin = '', current = null, info = null;
@@ -23,7 +24,11 @@ const STATUS_TEXT = { pending: 'not asked', confirmed: '✓ confirmed', correcte
 const LABEL = { member: 'Member', claim: 'Claim', bank: 'Bank account', problem: 'Problem', received: 'Amount received' };
 const CALLBACK = { received: { 'hi-IN': ['हाँ, आज आ गए', 'हाँ'], 'te-IN': ['అవును, ఈరోజు వచ్చాయి', 'అవును'] },
   not_received: { 'hi-IN': ['नहीं, अभी तक नहीं आए', 'हाँ'], 'te-IN': ['ఇంకా రాలేదు', 'అవును'] },
-  unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] } };
+  unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] },
+  understood: { 'hi-IN': ['हाँ, समझ गया'], 'te-IN': ['అవును, అర్థమైంది'] } };
+const VERDICT_TEXT = { MATCH_FULL: 'PF credit found: full amount', MATCH_TDS: 'PF credit found: amount after TDS', MATCH_SPLIT: 'PF paid in parts that add up',
+  LIKELY: 'Probably PF, but the passbook does not say EPFO', AMBIGUOUS: 'Something close arrived; not a clear match', PARTIAL: 'Only part of the amount arrived',
+  NOT_FOUND: 'No matching credit on this page', INSUFFICIENT: 'This page does not cover the dates needed' };
 const CHECK_NAMES = { I: 'Identity (officer)', M: 'Problem confirmed by citizen', A: 'Consent', G: 'Resolution fits the problem', V: 'Independent evidence', U: 'Citizen confirms outcome' };
 
 function showTranscript(ol, lines) { ol.replaceChildren(...lines.map(l => el('li', { class: l.who }, `${l.who === 'shesh' ? 'Shesh' : 'Caller'}: ${l.text}`))); }
@@ -74,10 +79,15 @@ function render(v) {
     ['Claim record', `${r.amount != null ? '₹' + Number(r.amount).toLocaleString('en-IN') : '—'} · ${r.status || '—'}${r.settledDate ? ' · ' + r.settledDate : ''}`, `source: ${r.origin || 'unknown'}`],
     ['Citizen says', v.issueText, 'source: citizen, confirmed by read-back'],
     ['Identity', v.case.identity.value === true ? 'Verified by demo officer' : 'Not verified', 'Shesh never verifies identity'],
-    ...v.case.evidence.map(e => ['Evidence', `${e.kind}: ${e.value}`, `source: ${e.source}`]),
+    ...v.case.evidence.map(e => e.verdict
+      ? ['Passbook check', `${VERDICT_TEXT[e.verdict] || e.verdict}${e.matched ? `: ₹${Number(e.matched.amount).toLocaleString('en-IN')} on ${e.matched.date}` : ''}`, `source: document (${e.coverage?.from || '?'} to ${e.coverage?.to || '?'})${e.kind === 'credit_seen' ? ' · counts as independent evidence (V)' : ' · does not change V'}`]
+      : ['Evidence', `${e.kind}: ${e.value}`, `source: ${e.source}`]),
     ...(v.case.resolution ? [['Authority resolution', `${v.case.resolution.kind.replace(/_/g, ' ')}${v.case.resolution.text ? ' — ' + v.case.resolution.text : ''}`, v.case.resolution.fits ? 'addresses the issue' : 'does NOT address the issue']] : []),
+    ...(v.case.callbackMessage ? [['Callback message', callbackMessageEn(v.case.callbackMessage).split(':')[0], 'set by the officer · fixed line']] : []),
+    ...(v.case.detailCallback ? [['Detail request', v.case.detailCallback.outcome === 'info_heard' ? 'Citizen heard and understood the request' : 'Not understood: help desk to follow up', 'callback']] : []),
     ...(v.case.callback ? [['Callback', v.case.callback.outcome.replace('_', ' '), v.case.callback.confirmedByReadback ? 'confirmed by read-back' : 'not confirmed']] : []),
   ];
+  renderMessage();
   $('#dFacts').replaceChildren(...facts.map(([a, b, c]) => el('div', {}, el('b', {}, a), el('div', {}, b), el('small', {}, c))));
   $('#dChain').textContent = v.chain.ok ? `hash chain verified · ${v.chain.length} events` : `CHAIN BROKEN at event ${v.chain.brokenAt}`;
   $('#dEvents').replaceChildren(...v.events.map(e => el('li', {}, `#${e.seq} ${e.at.slice(0, 19).replace('T', ' ')} ${e.actor} · ${e.type} ${Object.keys(e.data || {}).length ? JSON.stringify(e.data) : ''} · ${e.hash.slice(0, 10)}…`)));
@@ -111,9 +121,48 @@ async function act(type) {
   if (type === 'action_recorded') data.kind = 'corrective_action';
   if (type === 'info_requested') data.text = 'Please share the bank passbook page for the settlement date.';
   if (type === 'evidence') { data.kind = 'credit_seen'; data.value = $('#evValue').value === 'true'; }
+  if (type === 'callback_message') Object.assign(data, chosenMessage());
   try { render(await post('/api/cases/act', { id: current.case.id, pin, type, data, expectedSeq: current.events.length })); await loadList(); }
   catch (e) { toast(e.message); }
 }
+
+// ---------- callback message: the officer picks; the exact words are previewed before anything is spoken ----------
+function chosenMessage() {
+  const kind = $('#cmKind').value;
+  return kind === 'credited' ? { kind, date: $('#cmDate').value } : kind === 'resent' ? { kind, days: Number($('#cmDays').value) } : { kind, detail: $('#cmDetail').value };
+}
+function renderMessage() {
+  const k = $('#cmKind').value;
+  $('#cmDate').hidden = k !== 'credited'; $('#cmDays').hidden = k !== 'resent'; $('#cmDetail').hidden = k !== 'need_detail';
+  if (!current) return;
+  const m = chosenMessage(), lang = current.case.lang === 'te-IN' ? 'te-IN' : 'hi-IN';
+  $('#cmNow').textContent = `Now set: ${callbackMessageEn(current.case.callbackMessage)}`;
+  const ok = m.kind !== 'credited' || /^\d{4}-\d{2}-\d{2}$/.test(m.date);
+  $('#cmPreview').replaceChildren(el('small', {}, `The caller will hear (${lang === 'te-IN' ? 'Telugu' : 'Hindi'}, fixed line):`), el('p', {}, ok ? startCallback(current.case.id, lang, m).say : 'Pick the date first.'),
+    el('small', {}, callbackMessageEn(m)));
+}
+// ---------- document check: the caller's passbook photo, read on the server; only the verdict is recorded ----------
+async function attachPassbook(dataUrl, label) {
+  if (!current) return;
+  $('#pbResult').replaceChildren(el('p', { class: 'note' }, `Reading ${label} on the server…`));
+  try {
+    const j = await post('/api/cases/attach-passbook', { id: current.case.id, pin, image: dataUrl, expectedSeq: current.events.length });
+    const c = j.check; render(j); await loadList();
+    $('#pbResult').replaceChildren(el('p', { class: `pb-verdict ${c.kind === 'credit_seen' ? 't' : 'u'}` }, VERDICT_TEXT[c.verdict] || c.verdict,
+      c.matched ? `: ₹${Number(c.matched.amount).toLocaleString('en-IN')} on ${c.matched.date}` : ''),
+      el('p', {}, c.explain), el('small', {}, `${c.rows} rows read by ${c.reader} · page ${c.coverage.from} to ${c.coverage.to} · ${c.kind === 'credit_seen' ? 'recorded as independent evidence (V = true)' : 'recorded as a check; V unchanged'}`));
+  } catch (e) { $('#pbResult').replaceChildren(el('p', { class: 'pb-verdict f' }, e.message)); }
+}
+const asDataUrl = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+$('#pbFile').onchange = async () => { const f = $('#pbFile').files[0]; if (f) await attachPassbook(await asDataUrl(f), f.name); $('#pbFile').value = ''; };
+$('#pbSample').onclick = async () => {
+  const id = current?.member?.id || current?.case?.form?.memberId; if (!id) { $('#pbResult').textContent = 'This case has no fictional member.'; return; }
+  const b = await (await fetch(`./sample-passbook-${id}.png`)).blob(); await attachPassbook(await asDataUrl(b), `the fictional passbook for ${current.member?.name || id}`);
+};
+for (const s of ['#cmKind', '#cmDate', '#cmDays', '#cmDetail']) $(s).addEventListener('input', renderMessage);
+$('#cmDays').replaceChildren(...RESENT_DAYS.map(d => el('option', { value: d }, `${d} working days`))); $('#cmDays').value = '7';
+$('#cmDetail').replaceChildren(...Object.entries(DETAILS).map(([k, d]) => el('option', { value: k }, d.en)));
+$('#cmDate').max = new Date().toISOString().slice(0, 10);
 
 async function callback() {
   if (!current) return;

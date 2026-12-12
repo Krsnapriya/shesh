@@ -3,12 +3,13 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as ledger from './ledger.mjs';
 import { PERSONAS } from '../public/personas.js';
-import { foldCase, predicates, headline, missing, startCallback, callbackStep, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages } from '../public/resolution.js';
+import { foldCase, predicates, headline, missing, startCallback, callbackStep, callbackReady, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages } from '../public/resolution.js';
+import { reconcile } from '../public/reconcile.js';
 import { startFiling, filingStep, formRecord, filedLine, grievanceNo } from '../public/filing.js';
 import { MEMBERS } from '../public/personas.js';
 
 const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
-const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'evidence', 'note'];
+const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'callback_message', 'evidence', 'note'];
 
 // Demo mode accepts "demo" and says so; a deployment needs OFFICER_PIN (8+ characters) or the console is closed.
 export function officerPinOk(pin) {
@@ -118,6 +119,11 @@ export async function officerAction(id, pin, { type, data, expectedSeq }) {
   if (!OFFICER_TYPES.includes(type)) return { status: 400, body: { error: 'The officer cannot record that.' } };
   const d = { ...(data || {}) };
   if (type === 'evidence') { d.source = 'officer'; d.kind = d.kind === 'credit_seen' ? 'credit_seen' : String(d.kind || 'note').slice(0, 40); }
+  if (type === 'callback_message') {   // only the fixed fields: nothing the officer types reaches the callback
+    const m = { kind: String(d.kind || '') };
+    if (m.kind === 'credited') m.date = String(d.date || ''); if (m.kind === 'resent') m.days = Number(d.days); if (m.kind === 'need_detail') m.detail = String(d.detail || '');
+    for (const k of Object.keys(d)) delete d[k]; Object.assign(d, m);
+  }
   for (const k of Object.keys(d)) if (typeof d[k] === 'string') d[k] = d[k].slice(0, 500);
   try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: 'demo officer (not EPFO)' } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events) }; }
   catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
@@ -128,8 +134,8 @@ export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
   if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const c = foldCase(events);
-  if (!c.milestones.authorityResolved) return { status: 409, body: { error: 'No resolution to call back about yet.' } };
-  let { cb, say } = startCallback(id, c.lang); const transcript = [{ who: 'shesh', text: say }]; let event = null;
+  const ready = callbackReady(c); if (!ready.ok) return { status: 409, body: { error: ready.error } };
+  let { cb, say } = startCallback(id, c.lang, ready.message); const transcript = [{ who: 'shesh', text: say }]; let event = null;
   for (const said of (replies || []).slice(0, 8)) {
     transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
     const r = callbackStep(cb, said); cb = r.cb; if (r.say) transcript.push({ who: 'shesh', text: r.say });
@@ -147,6 +153,31 @@ export const CALLBACK_SCRIPTS = Object.freeze({
   received: { 'hi-IN': ['हाँ, आज आ गए', 'हाँ'], 'te-IN': ['అవును, ఈరోజు వచ్చాయి', 'అవును'] },
   not_received: { 'hi-IN': ['नहीं, अभी तक नहीं आए', 'हाँ'], 'te-IN': ['ఇంకా రాలేదు', 'అవును'] },
   unclear: { 'hi-IN': ['हम्म', 'क्या?'], 'te-IN': ['ఏమిటి?', 'హా?'] },
+  understood: { 'hi-IN': ['हाँ, समझ गया'], 'te-IN': ['అవును, అర్థమైంది'] },
 });
+
+/* Document check: the help desk or officer attaches the citizen's bank passbook photo. The server reads it
+ * (providers/ocr.mjs or a vision model), PassbookMatch (public/reconcile.js) compares it with the claim, and the
+ * result becomes evidence. Conservative: only a clear match (EPF/EPFO description, amount and date fit) becomes
+ * "credit seen" (V); anything else is recorded as a check result that supports or questions the complaint. The image
+ * and the transactions are not stored: only the verdict, the matched credit and the page's date range. */
+export const MATCHED = Object.freeze(['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT']);
+export async function attachPassbook(id, pin, { transactions, reader, expectedSeq }) {
+  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const c = foldCase(events);
+  if (!c.milestones.submitted) return { status: 409, body: { error: 'The case has not been filed yet.' } };
+  if (!(c.record?.amount > 0) || !c.record?.settledDate) return { status: 422, body: { error: 'The case has no claim amount and settlement date to compare with.' } };
+  if (!Array.isArray(transactions) || !transactions.length) return { status: 422, body: { error: 'No transactions could be read from that photo. Try a clearer photo of the passbook page.' } };
+  const r = reconcile({ claim: { amount: c.record.amount, settledDate: c.record.settledDate }, transactions });
+  const hit = MATCHED.includes(r.verdict) ? (r.split ? { amount: r.split.parts.reduce((t, x) => t + x.credit, 0), date: r.split.parts.at(-1).date } : { amount: r.best.credit, date: r.best.date }) : null;
+  const data = {
+    kind: hit ? 'credit_seen' : 'passbook_check', value: hit ? true : r.verdict, source: 'document', verdict: r.verdict,
+    matched: hit, coverage: { from: r.coverage?.from || null, to: r.coverage?.to || null }, rows: transactions.length,
+    explain: String(r.explainEn || '').slice(0, 300), reader: String(reader || 'document reader').slice(0, 80), attachedBy: 'help desk (demo)',
+  };
+  try { const a = await ledger.append(id, { actor: 'shesh', type: 'evidence', data }, Number.isInteger(expectedSeq) ? expectedSeq : events.length); return { status: 200, body: { check: data, ...view(a.events) } }; }
+  catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
+}
 export { issueOf };
 export { startFiling, filingStep };

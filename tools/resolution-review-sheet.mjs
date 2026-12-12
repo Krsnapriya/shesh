@@ -2,7 +2,7 @@
 // Hindi twin and the English meaning it must keep, for one pass by a native Telugu speaker. Regenerate after edits:
 //   node tools/resolution-review-sheet.mjs
 import { writeFileSync } from 'node:fs';
-import { CALLBACK_LINES, startHandoff, handoffStep, submittedLine } from '../public/resolution.js';
+import { CALLBACK_LINES, MESSAGE_LINES, DETAILS, startHandoff, handoffStep, submittedLine } from '../public/resolution.js';
 
 const ID = 'SH-261211-AB12CD';
 const lines = [];
@@ -30,6 +30,18 @@ add('callback.again', 'Sorry, I did not understand. Has the money arrived? Say i
 add('callback.closed', 'Thank you. Your confirmation is recorded.', H.closed, T.closed);
 add('callback.reopened', 'I recorded that the money did not arrive. Your complaint goes back to the officer. It will not be closed.', H.reopened, T.reopened);
 add('callback.human', 'I could not understand, so I recorded nothing. A person will contact you.', H.human, T.human);
+
+// Officer-chosen callback messages (one checked slot each: a date, a number of working days, a fixed document).
+const MH = MESSAGE_LINES['hi-IN'], MT = MESSAGE_LINES['te-IN'];
+add('message.credited', 'The officer says the money was credited to your account on <11 December>. Has the money reached your account?', MH.credited('2026-12-11'), MT.credited('2026-12-11'));
+for (const d of [3, 5, 7, 10, 15]) add(`message.resent.${d}`, `The officer says the payment was sent again. The money should reach your account within ${d} working days. Has it arrived already?`, MH.resent(d), MT.resent(d));
+add('message.not_yet', 'Okay, I recorded that the money has not arrived yet. It should come within <7> working days; after that I will call again. The complaint will not be closed until the money arrives.', MH.notYet(7), MT.notYet(7));
+for (const k of Object.keys(DETAILS)) {
+  add(`message.detail.${k}`, `To take your complaint forward the officer needs one more document: ${DETAILS[k].en}. Please show it at the help desk. Do not say any number on the phone. Did you understand? Say yes or no.`, MH.detail(k), MT.detail(k));
+  add(`message.detail_again.${k}`, `I will say it again: the officer needs ${DETAILS[k].en}. Show it at the help desk. Understood? Press 1 for yes, 2 for no.`, MH.detailAgain(k), MT.detailAgain(k));
+}
+add('message.detail_done', 'Thank you. After you show it at the help desk, the officer will take your complaint forward.', MH.detailDone, MT.detailDone);
+for (let d = 1; d <= 31; d++) add(`message.date.${d}`, `December ${d} (date as spoken)`, MH.credited(`2026-12-${String(d).padStart(2, '0')}`).split(' आपके')[0], MT.credited(`2026-12-${String(d).padStart(2, '0')}`).split(' మీ ఖాతాలో')[0]);
 
 const q = s => `"${String(s).replace(/"/g, '""')}"`;
 const csv = ['key,english_meaning,hindi,telugu,reviewer_ok(yes/no),reviewer_fix,reviewer_note', ...lines.map(l => [l.key, l.en, l.hi, l.te, '', '', ''].map(q).join(','))].join('\n') + '\n';

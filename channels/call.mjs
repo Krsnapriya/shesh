@@ -21,7 +21,7 @@ import { buildLadder } from '../public/casefile.js';
 import { gateTranslate, toSpoken, speechChunks } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
-import { startCallback, callbackStep, keypadReply, CALLBACK_LINES, foldCase } from '../public/resolution.js';
+import { startCallback, callbackStep, callbackReady, keypadReply, CALLBACK_LINES, foldCase } from '../public/resolution.js';
 import * as ledger from './ledger.mjs';
 // Handoff lines are fixed per language (public/resolution.js): spoken as written, never machine-translated.
 async function sayFixed(st, text, lang, services, hindi) { st.log.push({ who: 'shesh', text, lang, fixed: true }); return voice(text, lang, services, hindi || text); }
@@ -244,14 +244,13 @@ export async function startCallbackCall({ caseId, to, pin }, services) {
   const events = await ledger.read(String(caseId || ''));
   if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const c = foldCase(events);
-  if (!c.milestones.authorityResolved) return { status: 409, body: { error: 'No resolution to call back about yet.' } };
-  if (c.callback && c.callback.outcome !== 'unclear') return { status: 409, body: { error: 'The citizen has already answered for this resolution.' } };
+  const ready = callbackReady(c); if (!ready.ok) return { status: 409, body: { error: ready.error } };
   if (!MOCK && !allowed().includes(number)) return { status: 403, body: { error: 'This number is not on the help desk’s allowed list (CALL_ALLOWED_NUMBERS).' } };
   if (!MOCK && !readiness().ok) return { status: 503, body: { error: 'Calling is not set up on this server.', missing: readiness().missing } };
   if (!(await store.countToday('calls', Number(process.env.CALL_DAILY_LIMIT || 20)))) return { status: 429, body: { error: 'Today’s demo-call limit is reached.' } };
   const id = randomBytes(12).toString('base64url');
   const lang = CALLBACK_LINES[c.lang] ? c.lang : 'hi-IN';
-  await store.saveAny('call', id, { id, kind: 'callback', caseRef: c.id, lang, persona: PERSONAS[c.persona] ? c.persona : (lang === 'te-IN' ? 'lakshmi' : 'ramesh'), status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
+  await store.saveAny('call', id, { id, kind: 'callback', caseRef: c.id, lang, message: ready.message || null, persona: PERSONAS[c.persona] ? c.persona : (lang === 'te-IN' ? 'lakshmi' : 'ramesh'), status: 'dialing', log: [], misses: 0, turns: 0, to: mask(number), started: new Date().toISOString() }, CALL_TTL);
   if (MOCK) { outbox.push({ type: 'callback', id, caseId: c.id, to: mask(number) }); return { status: 200, body: { id, mock: true, to: mask(number) } }; }
   const form = new URLSearchParams({ To: number, From: process.env.TWILIO_FROM, Url: `${ORIGIN}/api/call/voice?id=${id}`, Method: 'POST',
     StatusCallback: `${ORIGIN}/api/call/status?id=${id}`, StatusCallbackMethod: 'POST', Timeout: '30', TimeLimit: '300' });
@@ -292,8 +291,8 @@ export async function onConsent(id, params, services) {
   if (String(params.Digits || '') !== '1') { await store.forgetAny('call', id); return hangup([`<Say language="hi-IN" voice="Polly.Aditi">ठीक है। कुछ भी नहीं रखा गया। धन्यवाद।</Say>`]); }
   if (st.kind === 'callback') {
     st.consentAt = new Date().toISOString(); st.status = 'in_progress';
-    const s = startCallback(st.caseRef, st.lang); st.cb = s.cb;
-    const v = await sayFixed(st, s.say, s.cb.lang, services, startCallback(st.caseRef, 'hi-IN').say);
+    const s = startCallback(st.caseRef, st.lang, st.message); st.cb = s.cb;
+    const v = await sayFixed(st, s.say, s.cb.lang, services, startCallback(st.caseRef, 'hi-IN', st.message).say);
     await store.saveAny('call', id, st, CALL_TTL); return xml([v, listen(id, '12#')]);
   }
   const p = PERSONAS[st.persona];

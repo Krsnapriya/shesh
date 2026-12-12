@@ -105,12 +105,13 @@ export function parseStatementLines(lines) {
   bank = text.find((t) => /bank/i.test(t))?.replace(/[-–·].*$/, '').trim().slice(0, 60) || null;
   const tx = [];
   for (const ws of lines) {
-    for (const w of ws) {
+    const date = isoDate(ws.slice(0, 3).map((w) => w.text).join(' '));
+    // Column positions come from header lines only: a row's own "NEFT CR ..." must not move the Deposit column.
+    if (!date) for (const w of ws) {
       if (/^(withdrawal|withdrawals|debit|dr)\.?$/i.test(w.text)) debitX = w.left + w.width / 2;
       if (/^(deposit|deposits|credit|cr)\.?$/i.test(w.text)) creditX = w.left + w.width / 2;
       if (/^balance$/i.test(w.text)) balanceX = w.left + w.width / 2;
     }
-    const date = isoDate(ws.slice(0, 3).map((w) => w.text).join(' '));
     if (!date) continue;
     const money = ws.filter((w) => /^(₹|rs\.?)?\d{1,3}(,\d{2,3})*(\.\d{2})$|^\d+\.\d{2}$/i.test(w.text));
     const desc = ws.filter((w) => !money.includes(w) && !isoDate(w.text)).map((w) => w.text).join(' ').replace(/\d{9,18}/g, 'XXXX').slice(0, 90);

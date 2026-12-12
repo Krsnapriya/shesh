@@ -68,9 +68,25 @@
       <select id="evValue" aria-label="Payment evidence"><option value="true">Officer trace: credit reached the account</option><option value="false">Officer trace: no credit found</option></select>
       <button class="btn" data-act="evidence">Record payment evidence</button>
     </div>
+    <h3>Document check <small class="note">the caller's bank passbook photo, read on the server and matched to the claim; the photo is not kept</small></h3>
+    <div class="row">
+      <label class="btn" for="pbFile">Attach passbook photo</label><input type="file" id="pbFile" accept="image/png,image/jpeg,image/webp" hidden/>
+      <button class="btn" id="pbSample" type="button">Use this member's fictional passbook</button>
+    </div>
+    <div id="pbResult" class="pb-result" aria-live="polite"></div>
+    <h3>What Shesh says on the callback <small class="note">fixed lines in Hindi and Telugu; nothing typed here is spoken</small></h3>
+    <div class="row">
+      <select id="cmKind" aria-label="Callback message"><option value="credited">Credited on [date]</option><option value="resent">Re-sent, expect it within N working days</option><option value="need_detail">We need one more detail</option></select>
+      <input id="cmDate" type="date" aria-label="Date the money was credited"/>
+      <select id="cmDays" aria-label="Working days"></select>
+      <select id="cmDetail" aria-label="Detail needed"></select>
+      <button class="btn" data-act="callback_message">Set callback message</button>
+    </div>
+    <p class="note" id="cmNow"></p>
+    <blockquote class="cm-preview" id="cmPreview"></blockquote>
     <h3>Callback <small class="note">simulated; Shesh names the case, never the amount</small></h3>
     <div class="row">
-      <select id="cbScript" aria-label="Citizen's answer"><option value="received">Citizen: money arrived</option><option value="not_received">Citizen: still not received</option><option value="unclear">Citizen: unclear answers</option></select>
+      <select id="cbScript" aria-label="Citizen's answer"><option value="received">Citizen: money arrived</option><option value="not_received">Citizen: still not received</option><option value="understood">Citizen: understood the request</option><option value="unclear">Citizen: unclear answers</option></select>
       <button class="btn" id="cbRun" type="button">Call back</button>
     </div>
     <ol class="transcript" id="cbLog" aria-live="polite"></ol>

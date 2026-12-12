@@ -29,6 +29,7 @@ export const EVENT_RULES = Object.freeze({
   info_requested:      { actors: ['officer'] },
   action_recorded:     { actors: ['officer'] },
   resolution_returned: { actors: ['officer'] },
+  callback_message:    { actors: ['officer'] },            // what Shesh says on the callback: one of CALLBACK_MESSAGES, never free text
   callback_result:     { actors: ['callback'] },
   note:                { actors: ['shesh', 'officer'] },
 });
@@ -43,6 +44,33 @@ export const FITS = Object.freeze({
 });
 export const RESOLUTION_KINDS = Object.freeze([...new Set(Object.values(FITS).flat()), 'closed_without_action', 'documents_requested']);
 
+/* What the officer can ask Shesh to say on the callback. Fixed choices with one checked slot each (a date, a number of
+ * working days, or a document from a fixed list), so nothing the officer types is ever spoken. */
+export const PAYMENT_RESOLUTIONS = Object.freeze(['payment_reprocessed', 'payment_traced_credited', 'bank_details_corrected_and_paid', 'balance_paid', 'claim_reconsidered_and_paid']);
+export const RESENT_DAYS = Object.freeze([3, 5, 7, 10, 15]);
+export const DETAILS = Object.freeze({
+  passbook_front: { en: 'the front page of the bank passbook, showing the name and IFSC',
+    hi: 'आपकी बैंक पासबुक का पहला पन्ना, जिस पर आपका नाम और IFSC लिखा हो', te: 'మీ బ్యాంక్ పాస్‌బుక్ మొదటి పేజీ, మీ పేరు మరియు IFSC ఉన్న పేజీ' },
+  cancelled_cheque: { en: 'a cancelled cheque of the bank account',
+    hi: 'आपके बैंक खाते का एक कैंसल किया हुआ चेक', te: 'మీ బ్యాంక్ ఖాతా యొక్క క్యాన్సిల్ చేసిన చెక్కు' },
+  employer_letter: { en: 'a letter from the employer with the date of leaving',
+    hi: 'आपकी कंपनी का पत्र, जिसमें नौकरी छोड़ने की तारीख लिखी हो', te: 'మీరు ఉద్యోగం మానేసిన తేదీ ఉన్న మీ కంపెనీ లేఖ' },
+});
+export const CALLBACK_MESSAGES = Object.freeze({
+  credited:    { en: 'Credited on [date]', needs: 'resolution' },
+  resent:      { en: 'Re-sent, expect it within N working days', needs: 'resolution' },
+  need_detail: { en: 'We need one more detail', needs: 'accepted' },
+});
+const isoDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + 'T00:00:00Z'));
+// The English the officer console shows for a chosen message.
+export function callbackMessageEn(m) {
+  if (!m) return 'General: "the officer says action was taken; has the money arrived?"';
+  if (m.kind === 'credited') return `Credited on ${m.date}: "the officer says the money was credited on ${m.date}; has it arrived?"`;
+  if (m.kind === 'resent') return `Re-sent: "the payment was sent again and should arrive within ${m.days} working days; has it arrived yet?"`;
+  if (m.kind === 'need_detail') return `One more detail: "the officer needs ${DETAILS[m.detail]?.en}; please show it at the help desk"`;
+  return m.kind;
+}
+
 // Evidence of the outcome counts for V only if it does not rest on the citizen's word alone.
 export const INDEPENDENT_SOURCES = Object.freeze(['document', 'officer']);
 
@@ -53,7 +81,7 @@ export function foldCase(events) {
   const c = {
     id: null, issue: null, lang: null, summary: null, record: null, milestones: {}, evidence: [], actions: [],
     identity: { value: null, by: null }, meaning: null, consent: null, form: null,
-    resolution: null, callback: null, disputes: 0, lastEvent: null,
+    resolution: null, callback: null, callbackMessage: null, detailCallback: null, disputes: 0, lastEvent: null,
   };
   for (const e of events) {
     check(c, e);
@@ -69,12 +97,19 @@ export function foldCase(events) {
       case 'identity_verified': c.identity = { value: d.verified === true, by: 'officer', method: d.method || null }; break;
       case 'info_requested': c.actions.push({ at, kind: 'info_requested', text: d.text || '' }); break;
       case 'action_recorded': c.milestones.investigated ??= at; c.actions.push({ at, kind: d.kind, text: d.text || '' }); break;
-      case 'evidence': c.evidence.push({ at, kind: d.kind, value: d.value, source: d.source, by: e.actor }); break;
+      case 'evidence': c.evidence.push({ at, kind: d.kind, value: d.value, source: d.source, by: e.actor, ...(d.verdict ? { verdict: d.verdict, matched: d.matched || null, coverage: d.coverage || null, explain: d.explain || '' } : {}) }); break;
       case 'resolution_returned':
         c.resolution = { at, kind: d.kind, text: d.text || '', ref: d.ref || null, fits: (FITS[c.issue] || []).includes(d.kind) };
-        c.milestones.authorityResolved = at; delete c.milestones.citizenConfirmed; c.callback = null; break;
+        c.milestones.authorityResolved = at; delete c.milestones.citizenConfirmed; c.callback = null;
+        if (c.callbackMessage && c.callbackMessage.kind !== 'need_detail') c.callbackMessage = null;   // a new resolution needs its own message
+        break;
+      case 'callback_message':
+        c.callbackMessage = { at, kind: d.kind, date: d.date || null, days: d.days ?? null, detail: d.detail || null };
+        if (d.kind === 'need_detail') { c.actions.push({ at, kind: 'info_requested', text: DETAILS[d.detail].en }); c.detailCallback = null; }
+        break;
       case 'callback_result':
-        c.callback = { at, outcome: d.outcome, confirmedByReadback: d.confirmedByReadback === true };
+        if (c.callbackMessage?.kind === 'need_detail') { c.detailCallback = { at, outcome: d.outcome }; break; }   // about the detail, not the money
+        c.callback = { at, outcome: d.outcome, confirmedByReadback: d.confirmedByReadback === true, message: c.callbackMessage?.kind || null };
         if (d.outcome === 'received' && d.confirmedByReadback === true) c.milestones.citizenConfirmed = at;
         if (d.outcome === 'not_received' && d.confirmedByReadback === true) { c.disputes++; c.resolution = { ...c.resolution, disputed: true }; delete c.milestones.authorityResolved; }
         break;
@@ -94,9 +129,31 @@ function check(c, e) {
   if (['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.submitted) throw new Error('The case has not been submitted');
   if (['action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.acknowledged) throw new Error('Accept the case before acting on it');
   if (e.type === 'resolution_returned' && !RESOLUTION_KINDS.includes(d.kind)) throw new Error(`Unknown resolution kind: ${d.kind}`);
+  if (e.type === 'callback_message') {
+    const k = d.kind;
+    if (!CALLBACK_MESSAGES[k]) throw new Error('Callback message must be credited, resent or need_detail');
+    if (!c.milestones.acknowledged) throw new Error('Accept the case before planning a callback');
+    if (k !== 'need_detail') {
+      if (!c.milestones.authorityResolved || !c.resolution) throw new Error('Return a resolution before saying the money was paid or re-sent');
+      if (!PAYMENT_RESOLUTIONS.includes(c.resolution.kind)) throw new Error('This resolution does not pay anything, so the callback cannot say it was paid or re-sent');
+    }
+    if (k === 'credited') {
+      if (!isoDay(d.date)) throw new Error('Credited needs a date (YYYY-MM-DD)');
+      if (e.at && d.date > String(e.at).slice(0, 10)) throw new Error('The credit date cannot be in the future');
+      if (d.date < '2020-01-01') throw new Error('That credit date is too old');
+    }
+    if (k === 'resent' && !RESENT_DAYS.includes(d.days)) throw new Error(`Working days must be one of ${RESENT_DAYS.join(', ')}`);
+    if (k === 'need_detail' && !DETAILS[d.detail]) throw new Error(`Detail must be one of ${Object.keys(DETAILS).join(', ')}`);
+  }
   if (e.type === 'callback_result') {
-    if (!c.milestones.authorityResolved) throw new Error('No resolution to call back about');
-    if (!['received', 'not_received', 'unclear'].includes(d.outcome)) throw new Error('Callback outcome must be received, not_received or unclear');
+    const m = c.callbackMessage?.kind;
+    if (m === 'need_detail') {
+      if (!['info_heard', 'unclear'].includes(d.outcome)) throw new Error('A detail callback records only info_heard or unclear');
+    } else {
+      if (!c.milestones.authorityResolved) throw new Error('No resolution to call back about');
+      const ok = m === 'resent' ? ['received', 'not_yet', 'unclear'] : ['received', 'not_received', 'unclear'];
+      if (!ok.includes(d.outcome)) throw new Error(`Callback outcome must be ${ok.join(', ')}`);
+    }
   }
   if (e.type === 'form_confirmed') {
     if (c.milestones.submitted) throw new Error('The form is filled before the case is filed');
@@ -128,6 +185,7 @@ export function headline(c) {
   if (c.resolution?.disputed) return { id: 'disputed', text: 'Citizen says the problem is not fixed: back with the authority' };
   if (m.citizenConfirmed && p.V !== true) return { id: 'citizen_confirmed', text: 'Citizen confirms; not independently verified' };
   if (m.authorityResolved && c.resolution && !c.resolution.fits) return { id: 'resolution_mismatch', text: 'Authority closed it, but the resolution does not address the problem' };
+  if (m.authorityResolved && c.callback?.outcome === 'not_yet') return { id: 'awaiting_payment', text: `Payment re-sent; the citizen says it has not arrived yet (expected within ${c.callbackMessage?.days ?? '?'} working days)` };
   if (m.authorityResolved) return { id: 'authority_resolved', text: 'Authority reports a resolution; waiting for the citizen' };
   if (m.investigated) return { id: 'investigating', text: 'Authority is acting on it' };
   if (m.acknowledged) return { id: 'acknowledged', text: 'Accepted by the authority' };
@@ -193,6 +251,39 @@ export const CALLBACK_LINES = Object.freeze({
     intro: 'నమస్కారం, నేను శేష్, మీ పీఎఫ్ ఫిర్యాదు గురించి కాల్ చేస్తున్నాను. ఇది డెమో కాల్. మీ మాటలు అర్థం చేసుకోవడానికి మీ గొంతు Twilio కు, వాయిస్ సేవకు వెళ్తుంది. అర్థం అయిన వెంటనే రికార్డింగ్ తొలగిస్తాము. కొనసాగాలంటే 1 నొక్కండి. లేకపోతే ఫోన్ పెట్టేయండి.',
   },
 });
+/* The officer's chosen message (CALLBACK_MESSAGES) in words. Numbers are written as words so every voice says them the
+ * same way. Hindi written for this build; Telugu written for this build, NOT native-reviewed (docs/native-review). */
+const HI_NUM = ['', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस',
+  'इक्कीस', 'बाईस', 'तेईस', 'चौबीस', 'पच्चीस', 'छब्बीस', 'सत्ताईस', 'अट्ठाईस', 'उनतीस', 'तीस', 'इकतीस'];
+const HI_MONTH = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+const TE_NUM = { 3: 'మూడు', 5: 'ఐదు', 7: 'ఏడు', 10: 'పది', 15: 'పదిహేను' };
+const TE_ORD = ['', 'ఒకటో', 'రెండో', 'మూడో', 'నాలుగో', 'ఐదో', 'ఆరో', 'ఏడో', 'ఎనిమిదో', 'తొమ్మిదో', 'పదో', 'పదకొండో', 'పన్నెండో', 'పదమూడో', 'పద్నాలుగో', 'పదిహేనో',
+  'పదహారో', 'పదిహేడో', 'పద్దెనిమిదో', 'పందొమ్మిదో', 'ఇరవయ్యో', 'ఇరవై ఒకటో', 'ఇరవై రెండో', 'ఇరవై మూడో', 'ఇరవై నాలుగో', 'ఇరవై ఐదో', 'ఇరవై ఆరో', 'ఇరవై ఏడో',
+  'ఇరవై ఎనిమిదో', 'ఇరవై తొమ్మిదో', 'ముప్పయ్యో', 'ముప్పై ఒకటో'];
+const TE_MONTH = ['జనవరి', 'ఫిబ్రవరి', 'మార్చి', 'ఏప్రిల్', 'మే', 'జూన్', 'జూలై', 'ఆగస్టు', 'సెప్టెంబర్', 'అక్టోబర్', 'నవంబర్', 'డిసెంబర్'];
+const ymd = iso => { const [, m, d] = String(iso).split('-').map(Number); return { m: m - 1, d }; };
+export const spokenDate = (iso, lang) => { const { m, d } = ymd(iso); return lang === 'te-IN' ? `${TE_MONTH[m]} ${TE_ORD[d]} తేదీన` : `${HI_NUM[d]} ${HI_MONTH[m]} को`; };
+export const spokenDays = (n, lang) => lang === 'te-IN' ? TE_NUM[n] : HI_NUM[n];
+export const MESSAGE_LINES = Object.freeze({
+  'hi-IN': {
+    greet: id => `नमस्ते, मैं शेष हूँ, आपकी PF शिकायत के बारे में कॉल कर रही हूँ। शिकायत के आखिरी अक्षर: ${spellId(id)}।`,
+    credited: date => `अधिकारी ने बताया है कि पैसे ${spokenDate(date, 'hi-IN')} आपके खाते में जमा किए गए। क्या आपके खाते में पैसे आ गए हैं?`,
+    resent: days => `अधिकारी ने बताया है कि भुगतान दोबारा भेजा गया है। पैसे ${spokenDays(days, 'hi-IN')} कामकाजी दिनों में आपके खाते में आ जाने चाहिए। क्या पैसे आ चुके हैं?`,
+    notYet: days => `ठीक है, मैंने दर्ज किया कि पैसे अभी नहीं आए। पैसे ${spokenDays(days, 'hi-IN')} कामकाजी दिनों में आने चाहिए, उसके बाद मैं फिर फ़ोन करूँगी। जब तक पैसे नहीं आते, शिकायत बंद नहीं होगी।`,
+    detail: k => `अधिकारी को आपकी शिकायत आगे बढ़ाने के लिए एक और कागज़ चाहिए: ${DETAILS[k].hi}। इसे हेल्प डेस्क पर दिखाइए। फ़ोन पर कोई नंबर मत बोलिए। क्या आप समझ गए? हाँ या नहीं बोलिए।`,
+    detailAgain: k => `फिर से बताती हूँ: अधिकारी को ${DETAILS[k].hi} चाहिए। इसे हेल्प डेस्क पर दिखाइए। समझ गए? हाँ के लिए 1, नहीं के लिए 2 दबाइए।`,
+    detailDone: 'धन्यवाद। हेल्प डेस्क पर दिखाने के बाद अधिकारी आपकी शिकायत आगे बढ़ाएँगे।',
+  },
+  'te-IN': {
+    greet: id => `నమస్కారం, నేను శేష్. మీ పీఎఫ్ ఫిర్యాదు గురించి కాల్ చేస్తున్నాను. ఫిర్యాదు చివరి అక్షరాలు: ${spellId(id)}.`,
+    credited: date => `${spokenDate(date, 'te-IN')} మీ ఖాతాలో డబ్బులు జమ చేసినట్లు అధికారి చెప్పారు. మీ ఖాతాలోకి డబ్బులు వచ్చాయా?`,
+    resent: days => `చెల్లింపు మళ్ళీ పంపినట్లు అధికారి చెప్పారు. డబ్బులు ${spokenDays(days, 'te-IN')} పని దినాల్లో మీ ఖాతాలోకి రావాలి. డబ్బులు ఇప్పటికే వచ్చాయా?`,
+    notYet: days => `సరే, డబ్బులు ఇంకా రాలేదని నమోదు చేశాను. డబ్బులు ${spokenDays(days, 'te-IN')} పని దినాల్లో రావాలి, ఆ తర్వాత నేను మళ్ళీ ఫోన్ చేస్తాను. డబ్బులు వచ్చే వరకు ఫిర్యాదును మూసివేయరు.`,
+    detail: k => `మీ ఫిర్యాదు ముందుకు వెళ్ళడానికి అధికారికి ఇంకొక పత్రం కావాలి: ${DETAILS[k].te}. దీన్ని హెల్ప్ డెస్క్‌లో చూపించండి. ఫోన్‌లో ఏ నంబర్ చెప్పవద్దు. మీకు అర్థమైందా? అవును లేదా కాదు అని చెప్పండి.`,
+    detailAgain: k => `మళ్ళీ చెబుతున్నాను: అధికారికి ${DETAILS[k].te} కావాలి. దీన్ని హెల్ప్ డెస్క్‌లో చూపించండి. అర్థమైందా? అవును అయితే 1, కాదు అయితే 2 నొక్కండి.`,
+    detailDone: 'ధన్యవాదాలు. మీరు హెల్ప్ డెస్క్‌లో చూపించిన తర్వాత అధికారి మీ ఫిర్యాదును ముందుకు తీసుకెళ్తారు.',
+  },
+});
 // Case ids are read out letter by letter so a speech engine does not turn them into a number.
 export function spellId(id) { return String(id || '').replace(/[^A-Z0-9]/gi, '').slice(-4).split('').join(' '); }
 
@@ -200,18 +291,25 @@ export function spellId(id) { return String(id || '').replace(/[^A-Z0-9]/gi, '')
  * what Shesh says. Two unclear answers → nothing recorded, handed to a person. A "yes" is only accepted after a
  * read-back of the outcome, because a misheard "nahi" must never close a case. */
 export function callbackStep(cb, reply) {
-  const L = CALLBACK_LINES[cb.lang] || CALLBACK_LINES['hi-IN'];
+  const L = CALLBACK_LINES[cb.lang] || CALLBACK_LINES['hi-IN'], ML = MESSAGE_LINES[cb.lang] || MESSAGE_LINES['hi-IN'], m = cb.message || null;
+  if (cb.phase === 'ack') {   // "we need one more detail": nothing about money is asked or recorded
+    const y = hearYesNo(reply);
+    if (y === 'yes') return { cb: { ...cb, phase: 'done' }, say: ML.detailDone, event: { type: 'callback_result', data: { outcome: 'info_heard', confirmedByReadback: false } } };
+    if (cb.unclear >= 1) return { cb: { ...cb, phase: 'done' }, say: L.human, event: { type: 'callback_result', data: { outcome: 'unclear', confirmedByReadback: false } } };
+    return { cb: { ...cb, unclear: cb.unclear + 1 }, say: ML.detailAgain(m.detail) };
+  }
   if (cb.phase === 'ask') {
-    const o = hearOutcome(reply);
+    let o = hearOutcome(reply);
+    if (o === 'not_received' && m?.kind === 'resent') o = 'not_yet';   // expected to take a few days: not a dispute
     if (o === 'unclear') {
       if (cb.unclear >= 1) return { cb: { ...cb, phase: 'done' }, say: L.human, event: { type: 'callback_result', data: { outcome: 'unclear', confirmedByReadback: false } } };
       return { cb: { ...cb, unclear: cb.unclear + 1 }, say: L.again };
     }
-    return { cb: { ...cb, phase: 'confirm', heard: o }, say: L.readback[o] };
+    return { cb: { ...cb, phase: 'confirm', heard: o }, say: L.readback[o === 'not_yet' ? 'not_received' : o] };
   }
   if (cb.phase === 'confirm') {
     const y = hearYesNo(reply);
-    if (y === 'yes') return { cb: { ...cb, phase: 'done' }, say: cb.heard === 'received' ? L.closed : L.reopened, event: { type: 'callback_result', data: { outcome: cb.heard, confirmedByReadback: true } } };
+    if (y === 'yes') return { cb: { ...cb, phase: 'done' }, say: cb.heard === 'received' ? L.closed : cb.heard === 'not_yet' ? ML.notYet(m.days) : L.reopened, event: { type: 'callback_result', data: { outcome: cb.heard, confirmedByReadback: true } } };
     // "no" or unclear: the read-back was wrong or not heard. Ask the outcome again, once.
     if (cb.unclear >= 1) return { cb: { ...cb, phase: 'done' }, say: L.human, event: { type: 'callback_result', data: { outcome: 'unclear', confirmedByReadback: false } } };
     return { cb: { ...cb, phase: 'ask', unclear: cb.unclear + 1, heard: null }, say: L.again };
@@ -226,9 +324,20 @@ export function keypadReply(digit, state) {
   if (state?.phase === 'ask') return d === '1' ? 'received' : 'not received';
   return d === '1' ? 'yes' : 'no';
 }
-export function startCallback(caseId, lang) {
-  const L = CALLBACK_LINES[lang] || CALLBACK_LINES['hi-IN'];
-  return { cb: { caseId, lang: CALLBACK_LINES[lang] ? lang : 'hi-IN', phase: 'ask', unclear: 0, heard: null }, say: L.open(caseId) };
+export function startCallback(caseId, lang, message = null) {
+  const L = CALLBACK_LINES[lang] || CALLBACK_LINES['hi-IN'], ML = MESSAGE_LINES[lang] || MESSAGE_LINES['hi-IN'];
+  const m = message && CALLBACK_MESSAGES[message.kind] ? { kind: message.kind, date: message.date || null, days: message.days ?? null, detail: message.detail || null } : null;
+  const cb = { caseId, lang: CALLBACK_LINES[lang] ? lang : 'hi-IN', phase: m?.kind === 'need_detail' ? 'ack' : 'ask', unclear: 0, heard: null, message: m };
+  const say = !m ? L.open(caseId) : `${ML.greet(caseId)} ${m.kind === 'credited' ? ML.credited(m.date) : m.kind === 'resent' ? ML.resent(m.days) : ML.detail(m.detail)}`;
+  return { cb, say };
+}
+/* Can Shesh call back now, and about what? One place for the simulator and the phone. */
+export function callbackReady(c) {
+  const m = c.callbackMessage;
+  if (m?.kind === 'need_detail') return c.detailCallback?.outcome === 'info_heard' ? { ok: false, error: 'The citizen has already heard this request.' } : { ok: true, message: m };
+  if (!c.milestones.authorityResolved) return { ok: false, error: 'No resolution to call back about yet.' };
+  if (c.callback && !['unclear', 'not_yet'].includes(c.callback.outcome)) return { ok: false, error: 'The citizen has already answered for this resolution.' };
+  return { ok: true, message: m };
 }
 
 /* --- Handoff at the end of the intake call: read the problem back (M), ask for consent (A), then submit. ---
@@ -322,6 +431,7 @@ export function portalStages(c) {
     ...(info ? [{ key: 'info', label: 'More information asked from the member', at: info.at }] : []),
     { key: 'action', label: 'Action taken report', at: m.investigated || null },
     { key: 'closed', label: 'Reply sent, grievance closed on the portal', at: m.authorityResolved || null },
+    ...(c.callback?.outcome === 'not_yet' ? [{ key: 'awaiting', label: `Payment re-sent; member says not arrived yet (expected within ${c.callbackMessage?.days} working days)`, at: c.callback.at }] : []),
     { key: 'confirmed', label: 'Member confirmed on Shesh’s callback', at: m.citizenConfirmed || null },
   ];
   const reopened = c.disputes > 0 && !m.authorityResolved;

@@ -236,7 +236,17 @@ export async function handler(req,res){
       if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,C.consoleInfo());
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-      const b=await readJSON(req,16*1024); const send=r=>json(res,r.status,r.body);
+      const send=r=>json(res,r.status,r.body);
+      if(url.pathname==='/api/cases/attach-passbook'){   // photo in, verdict out; the photo is not kept
+        if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        const b=await readJSON(req,6*1024*1024); const dataUrl=String(b.image||'');
+        if(!C.officerPinOk(b.pin))return json(res,403,{error:'Wrong officer PIN.'});
+        if(!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl))return json(res,415,{error:'Send a PNG, JPEG or WebP photo'});
+        if(!gem&&!localDocs())return json(res,501,{error:'Document reading is not available on this server.'});
+        const st=await readStatement(dataUrl);
+        return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:st.transactions,reader:st.model,expectedSeq:b.expectedSeq}));
+      }
+      const b=await readJSON(req,16*1024);
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
       if(url.pathname==='/api/cases/members')return send(await C.listMembers(b.pin));
