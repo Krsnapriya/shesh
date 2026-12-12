@@ -75,6 +75,12 @@ if [ "$TUNNEL" = 1 ]; then
   for f in session.key phone.salt; do [ -s "$ST/$f" ] || (umask 077; openssl rand -hex 24 > "$ST/$f"); done
   EXTRA=(PUBLIC_ORIGIN="$URL" TRUST_CF_IP=1 SHESH_SINGLE_PROCESS=1 SESSION_KEY="${SESSION_KEY:-$(cat "$ST/session.key")}" PHONE_SALT="${PHONE_SALT:-$(cat "$ST/phone.salt")}" SHESH_DATA_FILE="$ST/shesh-data.json")
   unset CALL_MOCK
+  # Sarvam voice agent calls (channels/sarvam-agent.mjs): a token made here, once, that the agent's `shesh_turn` tool
+  # sends. You paste the token and the tool address (new on every start) into the tool's settings at Sarvam.
+  ST_TOK="$VAANI_HOME/sarvam-tool.token"
+  [ -s "$ST_TOK" ] || (umask 077; openssl rand -hex 24 > "$ST_TOK")
+  EXTRA+=(SARVAM_TOOL_TOKEN="$(cat "$ST_TOK")")
+  (umask 077; printf '%s\n' "$URL/api/sarvam/turn" > "$VAANI_HOME/sarvam-tool-url.txt")
   # The tunnel address is new on every start, so the Twilio number's incoming-call webhook must follow it. Only when
   # twilio.env says TWILIO_SET_WEBHOOK=1. The credentials go to curl on stdin, not on its command line.
   if [ "${TWILIO_SET_WEBHOOK:-0}" = 1 ] && [ -n "${TWILIO_ACCOUNT_SID:-}" ] && [ -n "${TWILIO_AUTH_TOKEN:-}" ] && [ -n "${TWILIO_FROM:-}" ]; then

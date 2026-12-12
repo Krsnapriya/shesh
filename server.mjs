@@ -239,6 +239,17 @@ export async function handler(req,res){
         return json(res,200,{ok:true});
       }
     }
+    // Sarvam voice agent (channels/sarvam-agent.mjs): its `shesh_turn` tool, called on every caller turn. Off unless
+    // SARVAM_TOOL_TOKEN is set; bearer token on every call.
+    if(url.pathname==='/api/sarvam/turn'){
+      const S=await import('./channels/sarvam-agent.mjs');
+      if(!S.configured())return json(res,404,{error:'Sarvam calls not configured'});
+      if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+      if(!S.authOk(req.headers.authorization))return json(res,401,{error:'bad token'});
+      if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      let b;try{b=JSON.parse((await readBody(req,256*1024)).toString('utf8')||'{}');}catch{return json(res,400,{error:'invalid JSON'});}
+      return json(res,200,await S.agentTurn(b,{understand:services.understand}));
+    }
     // Authority console and ResolutionLock (channels/cases.mjs). Officer PIN on every read and write.
     if(url.pathname.startsWith('/api/cases')){
       const C=await import('./channels/cases.mjs');

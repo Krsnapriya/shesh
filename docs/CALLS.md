@@ -74,3 +74,44 @@ out as its last four characters. Incoming calls (`/api/call/incoming`, Twilio-si
 handoff, with a per-caller daily limit; the caller's number is never stored. A callback after the officer's
 resolution is started by the help desk, which re-enters the number (it was never kept). During yes/no questions the
 caller can also press 1 or 2. See [RESOLUTION.md](RESOLUTION.md).
+
+## Sarvam voice agent: calls to Indian numbers on a Sarvam number
+
+Exotel's business KYC was not approved, so Indian calls can also run on **Sarvam Voice Agents** (Samvaad), on a number
+rented from Sarvam (Individual KYC is offered). Sarvam runs the whole call: its speech recognition, its language model
+and its voice. Shesh's server cannot dictate the words directly, so the agent calls one HTTPS tool on **every caller
+turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /api/sarvam/turn`):
+
+- Shesh reads the caller's words itself from the call transcript, so the agent's model cannot reword them on the way in.
+- Nothing is read or kept before a spoken yes to the consent line, which says plainly that **Sarvam keeps a recording
+  and a transcript in India** (Sarvam's docs show no setting to turn recording off).
+- Replies are Shesh's: the same rules, read-backs and checked English/Telugu lines as the web. OTPs and account
+  numbers are removed before anything else sees them.
+- **What this cannot guarantee:** that Sarvam's model says Shesh's text word for word. Every reply Shesh decided is kept
+  for 2 hours (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
+- Mac/tunnel only, like Exotel: the tool's address changes on every restart (`~/shesh-vaani/sarvam-tool-url.txt`).
+
+### What you set up at Sarvam (Claude does not)
+
+1. Deploy → Phone Numbers → Rent from Sarvam (KYC, Individual or Corporate; paid from the Sarvam wallet, 30 days,
+   auto-renews; the number is released if the wallet is short at renewal).
+2. A new agent. **Greeting** (the consent line, so the caller's first answer is the yes or no):
+   > नमस्ते, मैं शेष हूँ, PF के अटके पैसे में मदद करती हूँ। यह कॉल Sarvam के ज़रिए है; बातचीत की रिकॉर्डिंग और लिखा हुआ रूप Sarvam भारत में रखता है। अपना UAN, आधार, OTP या बैंक खाता नंबर मत बताइए। क्या आगे बढ़ें? हाँ या नहीं।
+3. **Instructions:**
+   > You are only the voice of Shesh. After EVERY caller turn, call tool:shesh_turn before saying anything. Then say the
+   > tool's `say` text exactly, word for word, in the language it gives. Never add, drop, translate, summarise or
+   > explain anything, never answer from your own knowledge, never ask your own questions. If `end_call` is true, say
+   > the text and end the call. If the tool fails, say only: "एक पल, फिर से बोलिए।"
+4. **Tool** (Build → Tools → API tool): name `shesh_turn`; When: During conversation; Method POST; URL: the line in
+   `~/shesh-vaani/sarvam-tool-url.txt`; Auth: Bearer token = the line in `~/shesh-vaani/sarvam-tool.token`;
+   body JSON with the call-context variables **Interaction ID** and **Call Transcript**:
+   `{"interaction_id": <Interaction ID>, "transcript": <Call Transcript>}`; Response template: `{{say}}`;
+   Max wait 10 s; If it fails: "एक पल, फिर से बोलिए।". Sarvam calls from `4.213.167.70` and `35.154.84.150`.
+5. Outbound calls: Deploy → Campaigns (a CSV with the numbers to call). Test by calling your own number first.
+6. After every restart of the Mac service, paste the new address from `sarvam-tool-url.txt` into the tool's URL.
+
+### Tested without an account
+
+`tests/sarvam-agent.test.mjs` plays the tool against the server: no token → off, wrong token refused, consent first,
+a "no" keeps nothing and ends the call, whole calls in Hindi, English and Telugu, "बंद करो" ends the call, an OTP is
+never repeated. No phone has rung through Sarvam yet.

@@ -1,0 +1,70 @@
+// Sarvam voice agent: its `shesh_turn` tool against a real server (channels/sarvam-agent.mjs, /api/sarvam/turn).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const { lastCallerWords } = await import('../channels/sarvam-agent.mjs');
+
+const TOKEN = 'test-token-0123456789abcdef-xyz';
+async function withServer(env, fn) {
+  const { spawn } = await import('node:child_process');
+  const port = 4300 + Math.floor(Math.random() * 500);
+  const e = { ...process.env, PORT: String(port), HOST: '127.0.0.1', SHESH_SINGLE_PROCESS: '1', ...env }; delete e.SHESH_MOCK; delete e.SPEECH_PROVIDER;
+  const app = spawn(process.execPath, ['server.mjs'], { env: e, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 50; i++) { try { await fetch(`http://127.0.0.1:${port}/healthz`); break; } catch { await new Promise(r => setTimeout(r, 100)); } }
+    await fn(port);
+  } finally { app.kill(); }
+}
+const call = (port, body, token = TOKEN) => fetch(`http://127.0.0.1:${port}/api/sarvam/turn`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+async function talk(port, id, lines) {
+  const said = []; let transcript = '';
+  for (const l of lines) {
+    transcript += `User: ${l}\n`;
+    const r = await call(port, { interaction_id: id, transcript });
+    assert.equal(r.status, 200); const j = await r.json(); said.push(j); transcript += `Agent: ${j.say}\n`;
+  }
+  return said;
+}
+
+test('the caller\'s last words are read from the transcript, in any of its shapes', () => {
+  assert.equal(lastCallerWords({ transcript: 'Agent: नमस्ते\nUser: हाँ\nAgent: बताइए\nUser: पैसा नहीं आया' }), 'पैसा नहीं आया');
+  assert.equal(lastCallerWords({ transcript: [{ role: 'assistant', content: 'hi' }, { role: 'user', content: 'yes' }, { role: 'assistant', content: 'ok' }] }), 'yes');
+  assert.equal(lastCallerWords({ utterance: 'no payment came' }), 'no payment came');
+});
+
+test('off without a token; a wrong token is refused', async () => {
+  await withServer({}, async port => { assert.equal((await call(port, { interaction_id: 'a' })).status, 404); });
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    assert.equal((await call(port, { interaction_id: 'a' }, 'wrong-token-0123456789abcdef-xyz')).status, 401);
+    assert.equal((await call(port, {})).status, 400);
+  });
+});
+
+test('consent first; a no keeps nothing and ends the call', async () => {
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    const [first] = await talk(port, 'c1', ['hello']);
+    assert.match(first.say, /Sarvam/); assert.equal(first.end_call, false);
+    const [no] = await talk(port, 'c2', ['नहीं']);
+    assert.equal(no.end_call, true); assert.match(no.say, /कुछ नहीं रखा/);
+  });
+});
+
+test('whole calls in Hindi, English and Telugu: Shesh\'s rules decide, the reply stays in the caller\'s language', async () => {
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    const hi = await talk(port, 'h1', ['हाँ', 'मेरा PF क्लेम settled दिखा रहा है पर पैसा नहीं आया', 'हाँ', 'कोई पेमेंट नहीं आया', 'हाँ बना दो']);
+    assert.match(hi[1].say, /Settled/); assert.equal(hi[1].language, 'hi-IN');
+    assert.match(hi.at(-1).say, /संदेश तैयार/);
+    const en = await talk(port, 'e1', ['yes', 'My PF claim says settled but I did not get any money', 'yes', 'no payment came']);
+    assert.equal(en[1].language, 'en-IN'); assert.match(en[1].say, /Settled/); assert.match(en.at(-1).say, /no payment came/i);
+    const te = await talk(port, 't1', ['అవును', 'నా పీఎఫ్ క్లెయిమ్ సెటిల్ అయింది కానీ డబ్బు రాలేదు', 'అవును']);
+    assert.equal(te[1].language, 'te-IN'); assert.match(te[1].say, /[ఀ-౿]/);
+    const stop = await talk(port, 'h1', ['बंद करो']);
+    assert.equal(stop[0].end_call, true);
+  });
+});
+
+test('an OTP or account number said on the call is never repeated back', async () => {
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    const r = await talk(port, 'o1', ['हाँ', 'मेरा OTP 482913 है']);
+    assert.ok(!/482913/.test(r[1].say));
+  });
+});
