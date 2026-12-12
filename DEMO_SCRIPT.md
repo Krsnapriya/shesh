@@ -42,7 +42,7 @@ The recorded shot list above is the Round 1 video (made with the earlier Sarvam 
 | 1:55 | "We tried to break it": look-alike credits made it say "found" 82% of the time; now it says "confirm with your bank" (EVIDENCE §3) | Honest failure + fix |
 | 2:00 | **Judge challenge** at `/breaker.html`: "You are the AI. Lie as confidently as you like." Set the model to 0.99 "payment came" against "paise nahi aaye" → Shesh asks instead. Run: 2,269 attacks, 0 wrong commitments outside 1 known limit, shown openly | A model may only propose; code decides. (On VAANI the rules reader runs alone; the breaker is how we show a model could be added without handing it the decision.) |
 | 2:10 | **"Try to make it lie"**: "poora paisa aa gaya" after the passbook showed nothing | Shesh questions it against the passbook |
-| 2:25 | **Hand a juror the mic**: "Talk about your PF in Hindi, English or Telugu." | Reply in their language, with the Hindi it was checked against underneath. Telugu lines are not yet reviewed by a native speaker: say so if asked. Other languages are heard, answered in Hindi. |
+| 2:25 | **Hand a juror the mic**: "Talk about your PF in Hindi, English or Telugu." | Reply in their language, with the Hindi it was checked against underneath. Telugu lines are not yet reviewed by a native speaker: say so if asked. Other languages (Kannada, Tamil…) are not understood yet: Shesh asks again in Hindi. |
 | 2:45 | Case ladder: who reads it, when to move up; helper sheet | Close |
 
 **If something fails on stage:** a slow first reply → keep talking, it is loading the voice; no voice at all → the reply is on screen and the browser speaks it; the link is down → Vercel backup, same flow.

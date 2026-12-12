@@ -84,7 +84,8 @@ export function createVaani({ asrUrl, ttsUrl, key = '', fetchImpl = fetch, ttsTi
     } catch (e) {
       if (e.name === 'AbortError') throw Object.assign(fail(what, 504, `no answer within ${Math.round(timeoutMs / 1000)} s`), { status: 504, timedOut: true });
       if (e.status) throw e;
-      throw fail(what, 0, 'service not reachable');
+      // Nothing listening: every channel switches to the browser's own voice instead of failing turn after turn.
+      throw Object.assign(fail(what, 0, 'service not reachable'), { providerDown: true });
     } finally { clearTimeout(t); }
   }
 

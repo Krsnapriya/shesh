@@ -152,7 +152,7 @@ stateDiagram-v2
   source --> consent: "it was salary" / "don't know"
   amount --> full_confirm: "all of it came"
   amount --> consent: some amount / don't know
-  full_confirm --> summary: yes (no complaint: avoids a false one)
+  full_confirm --> summary: yes, no complaint (avoids a false one)
   full_confirm --> amount: no
   consent --> review: "haan, bana do" → message drafted
   consent --> summary: no
@@ -173,10 +173,10 @@ flowchart LR
   L2 --> L3["3 · No useful reply by the date?<br/>reminder + 14470"]
   L3 --> L4["4 · RTI draft"]
   L4 --> L5["5 · CPGRAMS"]
-  C -. "UTR mila …" .-> U["UTR saved after a yes"]
-  C -. "14470 ne bola …" .-> DI["diary note"]
-  C -. "sheet / parcha" .-> SH["helper sheet: portal steps,<br/>which message goes where"]
-  C -. "HR" .-> HR["message to HR"]
+  C -.->|"UTR mila …"| U["UTR saved after a yes"]
+  C -.->|"14470 ne bola …"| DI["diary note"]
+  C -.->|"sheet / parcha"| SH["helper sheet: portal steps,<br/>which message goes where"]
+  C -.->|"HR"| HR["message to HR"]
 ```
 
 ## 6. Documents and passbooks
@@ -187,7 +187,7 @@ flowchart TD
   R -->|"yes (Mac: Tesseract)"| OCR["/api/read-document · read-statement · read-epfo<br/>OCR + rules → fields"]
   R -->|"no (Vercel backup)"| SMP["sample values, labelled<br/>'no document reader on this server'"]
   OCR & SMP --> RB["read back: amount, dates, status<br/>worker confirms by voice"]
-  RB --> PM["PassbookMatch (reconcile.js)<br/>salary = monthly pattern;<br/>PF = after settlement, amount & sender"]
+  RB --> PM["PassbookMatch (reconcile.js)<br/>salary = monthly pattern,<br/>PF = after settlement, amount and sender"]
   PM -->|look-alike credit| Q["'Probably PF: confirm with your bank'<br/>never 'found'"]
   PM -->|nothing after settlement| NF["No PF credit: the complaint says so"]
   RB --> TL["Two ledgers: EPFO passbook payouts<br/>vs bank credits"]
@@ -258,8 +258,8 @@ Every event is appended to a hash chain (`channels/ledger.mjs`): editing an old 
 |---|---|---|
 | Speech model slow on first use | warmed at start; pinged every 2 min | `tools/vaani-local.sh` |
 | A sentence's audio doesn't come in 9 s / 6 s | the browser speaks that sentence; the rest still use VAANI | `web/lib/shesh/use-voice.ts` |
-| Too many requests from one address | limits sized for a shared campus Wi-Fi on VAANI (400 burst, 20,000/day per IP); past them, browser speech | `server.mjs` `allow()`, `withinDailyBudget()` |
-| Provider down (any refusal meaning unusable) | `providerDown: true` → browser speech + rules reader in every channel | `server.mjs` |
+| Too many requests from one address | limits sized for a shared campus Wi-Fi on VAANI (burst of 400, 8 per second, 20,000 a day per IP). A burst past them: "wait a few seconds" and the mic asks again. The day's budget used up: browser speech | `server.mjs` `allow()`, `withinDailyBudget()` |
+| Speech service down (VAANI not reachable, daily budget used up) | `providerDown: true` → browser speech + rules reader for the rest of the visit | `providers/vaani.mjs`, `server.mjs`, `web/lib/shesh/api.ts` |
 | No checked English/Telugu line | Hindi, with a note on screen | `speech-text.js` `gateTranslate` |
 | Photo unreadable | "send a clearer photo"; nothing guessed | `conversation.js` |
 | Silence on a call | asked again twice, then "the help desk will call back" | `channels/call.mjs` |
