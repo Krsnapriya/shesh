@@ -59,6 +59,7 @@ interface SheshContextValue {
   closeArtifact: () => void
   shareNow: () => void
   downloadIcs: () => void
+  sendToHelpDesk: () => Promise<string | null>
   voiceNote: () => Promise<void>
   desk: () => { summary: DeskSummary; csv: string } | null
   reset: () => void
@@ -796,6 +797,24 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
     toast('Reminders saved: open the file to add them to your calendar.')
   }, [])
 
+  // The citizen chooses to send the case to the help desk: it arrives in the officer console as a guest ID, identity not verified.
+  const sendToHelpDesk = useCallback(async () => {
+    const E = engineRef.current
+    const conv = convRef.current
+    const c = conv?.activeCase
+    const draft = conv?.session?.draft
+    if (!E || !c || !draft) { toast('Finish the request message first.'); return null }
+    try {
+      const sheet = E.helpsheet.sheetText(E.helpsheet.caseSheet(c))
+      const r = await fetch('/api/cases/from-web', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ consent: true, summary: c.summary || {}, lang: conv?.replyLang || 'hi-IN', draft, sheet }) })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || 'Could not send')
+      toast(`Sent to the help desk. Your help-desk number is ${j.caseId}. Show it at the help desk or EPFO office; they verify you and file with your own UAN and OTP.`, { duration: 15000 })
+      return j.caseId as string
+    } catch (e) { toast((e as Error).message); return null }
+  }, [])
+
   const voiceNote = useCallback(async () => {
     const E = engineRef.current
     const c = convRef.current?.activeCase
@@ -979,6 +998,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       closeArtifact,
       shareNow: () => void shareNow(),
       downloadIcs,
+      sendToHelpDesk,
       voiceNote,
       desk,
       reset,
@@ -1008,6 +1028,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       closeArtifact,
       shareNow,
       downloadIcs,
+      sendToHelpDesk,
       voiceNote,
       desk,
       reset,

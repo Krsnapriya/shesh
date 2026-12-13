@@ -275,7 +275,7 @@ export async function handler(req,res){
     if(url.pathname.startsWith('/api/cases')){
       const C=await import('./channels/cases.mjs'); const A=await import('./channels/auth.mjs'); const officer=A.officerOf(req);
       if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer,passkeyOnly:A.passkeyOnly()});
-      if(A.passkeyOnly()&&!officer)return json(res,401,{error:'Sign in with your passkey.'});
+      if(A.passkeyOnly()&&!officer&&url.pathname!=='/api/cases/from-web')return json(res,401,{error:'Sign in with your passkey.'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const send=r=>json(res,r.status,r.body);
@@ -290,6 +290,7 @@ export async function handler(req,res){
       }
       const b=await readJSON(req,16*1024);
       if(officer){b.pin=process.env.OFFICER_PIN||'demo';b.officer=officer.name;}
+      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); return send(await C.createFromWeb(b)); }
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');

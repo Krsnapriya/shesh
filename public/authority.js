@@ -67,6 +67,9 @@ function render(v) {
   $('#dTitle').replaceChildren(el('span', { class: 'num', 'aria-hidden': 'true' }, '02'), `${v.grievanceNo || v.case.id} · ${v.issueText}`);
   renderPortal(v); renderMemberAndForm(v);
   // A case sent from a phone call carries that call: recording (in Sarvam), the request document made on the call, the transcript.
+  $('#dWeb').hidden = !v.webDoc;
+  if (v.webDoc) $('#dWebBody').replaceChildren(el('p', { class: 'meta' }, 'Request document the citizen prepared on the website (identity NOT verified: verify, then match the guest ID):'), el('blockquote', { class: 'cm-preview' }, v.webDoc.draft),
+    el('p', {}, ...docButtons({ id: v.case.id, deskCaseId: v.case.id, started: v.webDoc.at, status: { label: 'Filed on the website' }, draft: v.webDoc.draft, sheet: v.webDoc.sheet, log: [] })));
   $('#dCall').hidden = !v.callId;
   if (v.callId) $('#dCallBody').replaceChildren(...(v.call ? [
     el('p', {}, v.call.recordingUrl ? el('a', { href: v.call.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the call recording (Sarvam)') : `Recording held by Sarvam: interaction ${v.callId}`),
@@ -153,9 +156,10 @@ async function loadCalls() {
   await translateShown();
 }
 function docButtons(c) {
-  const head = `Shesh phone call ${c.interactionId || c.id}\nStarted: ${new Date(c.started).toLocaleString('en-IN')}\nStatus: ${c.status.label}\nHelp-desk case: ${c.deskCaseId || 'not sent'} (identity NOT verified on the phone)\nRecording: held by Sarvam, interaction ${c.interactionId || c.id}\n\n`;
+  const head = c.interactionId ? `Shesh phone call ${c.interactionId}\nStarted: ${new Date(c.started).toLocaleString('en-IN')}\nStatus: ${c.status.label}\nHelp-desk case: ${c.deskCaseId || 'not sent'} (identity NOT verified on the phone)\nRecording: ${c.recordingUrl || 'held by Sarvam, interaction ' + c.interactionId}\n\n`
+    : `Shesh help-desk case ${c.id}\nFiled on the website: ${new Date(c.started).toLocaleString('en-IN')}\nIdentity NOT verified: verify in person, then match the guest ID to the UAN\n\n`;
   const body = head + (c.draft ? `REQUEST DRAFT\n${c.draft}\n\n` : '') + (c.sheet ? `${c.sheet}\n\n` : '') +
-    'TRANSCRIPT (as Shesh heard and decided it)\n' + c.log.map(l => `${l.who === 'caller' ? 'Caller' : l.who === 'shesh-check' ? 'Check' : 'Shesh'}: ${l.text}`).join('\n');
+    (c.log.length ? 'TRANSCRIPT (as Shesh heard and decided it)\n' : '') + c.log.map(l => `${l.who === 'caller' ? 'Caller' : l.who === 'shesh-check' ? 'Check' : 'Shesh'}: ${l.text}`).join('\n');
   const dl = el('button', { type: 'button' }, 'Download desk document');
   dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' })); a.download = `shesh-call-${c.deskCaseId || c.caseId || 'draft'}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   const pr = el('button', { type: 'button' }, 'Print');

@@ -1,6 +1,6 @@
 'use client'
 
-import { Copy, Download, ExternalLink, Languages, Send, Volume2 } from 'lucide-react'
+import { Copy, Download, ExternalLink, Languages, Landmark, Send, Volume2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -9,7 +9,8 @@ import { downloadText, useShesh } from '../shesh-provider'
 import { ActionButton, EmptyNote, actionClass } from '../ui-bits'
 
 export function FollowupPanel() {
-  const { state, send, speakText, explain, editDraft, serverVoice } = useShesh()
+  const { state, send, speakText, explain, editDraft, serverVoice, sendToHelpDesk } = useShesh()
+  const [deskId, setDeskId] = useState<string | null>(null)
   const { text: draft, lang, short, reportedFull } = state.draft
   const [value, setValue] = useState(draft ?? '')
   useEffect(() => setValue(draft ?? ''), [draft])
@@ -90,6 +91,10 @@ export function FollowupPanel() {
             <ActionButton onClick={() => downloadText(`epfigms-complaint-${state.caseFile?.caseId || 'draft'}-${lang}.txt`, value)}>
               <Download className="size-4" aria-hidden="true" />
               Download
+            </ActionButton>
+            <ActionButton onClick={async () => { const id = await sendToHelpDesk(); if (id) setDeskId(id) }} disabled={!!deskId}>
+              <Landmark className="size-4" aria-hidden="true" />
+              {deskId ? `Sent: ${deskId}` : 'Send to help desk'}
             </ActionButton>
             <a href={`https://wa.me/?text=${encodeURIComponent(value)}`} target="_blank" rel="noopener noreferrer" className={actionClass('primary')}>
               <Send className="size-4" aria-hidden="true" />

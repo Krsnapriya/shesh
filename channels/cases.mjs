@@ -2,6 +2,7 @@
 // Nothing here talks to EPFO. The "officer" is whoever holds OFFICER_PIN; the console says so on every screen.
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as ledger from './ledger.mjs';
+import * as store from './store.mjs';
 import { PERSONAS } from '../public/personas.js';
 import { foldCase, predicates, headline, missing, startCallback, callbackStep, callbackReady, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages, REJECT_REASONS } from '../public/resolution.js';
 import { reconcile } from '../public/reconcile.js';
@@ -109,10 +110,26 @@ export async function listMembers(pin) {
   return { status: 200, body: { members: Object.values(MEMBERS).map(m => ({ ...memberCard(m), cases: byMember[m.id] || [] })) } };
 }
 
+/* A case filed on the website: the citizen chose to send it to the help desk. Same guest-ID rules as a phone case:
+   identity is NOT verified, only the officer can verify and match it to a UAN. The request document goes with it. */
+const WEB_DOC_DAYS = 90;
+export async function createFromWeb({ summary, lang, draft, sheet, filer, consent }) {
+  if (consent !== true) return { status: 400, body: { error: 'Say yes to sending the case first.' } };
+  const d = String(draft || '').trim(); if (d.length < 20) return { status: 400, body: { error: 'Finish the request message first.' } };
+  if (!(await store.countToday('web-desk', Number(process.env.WEB_DESK_DAILY || 300)))) return { status: 429, body: { error: 'Too many cases today. Try tomorrow or call the helpline.' } };
+  const clean = cleanSummary(summary) || {};
+  const made = await createFromHandoff({ issue: issueOf({}, clean), lang: ['hi-IN', 'en-IN', 'te-IN'].includes(lang) ? lang : 'hi-IN', record: null, summary: clean,
+    filer: filer && typeof filer === 'object' ? filer : { role: 'not_stated', relation: null }, origin: 'Website: identity NOT verified (no UAN, Aadhaar or OTP is taken on the website)' });
+  // OTP-, account- and UAN-shaped numbers never reach the desk document.
+  const scrub = t => String(t || '').replace(/\b\d{9,18}\b/g, '[number removed]').slice(0, 12000);
+  await store.saveAny('web-doc', made.id, { draft: scrub(d), sheet: scrub(sheet), at: new Date().toISOString() }, WEB_DOC_DAYS * 86400);
+  return { status: 200, body: { caseId: made.id } };
+}
 export async function getCase(id, pin) {
   if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const v = view(events);
+  const web = await store.loadAny('web-doc', id); if (web) v.webDoc = web;
   if (events[0].data?.call) { const S = await import('./sarvam-agent.mjs'); v.call = await S.callForCase(events[0].data.call); v.callId = events[0].data.call; }
   return { status: 200, body: v };
 }
