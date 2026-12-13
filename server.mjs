@@ -298,6 +298,19 @@ export async function handler(req,res){
         if(!officer&&!S.phoneCallsPinOk(b.pin)&&!(process.env.OFFICER_PIN&&C.officerPinOk(b.pin)))return json(res,403,{error:'Wrong phone-calls PIN.'});
         return json(res,200,{calls:await S.recentCalls()});
       }
+      if(url.pathname==='/api/cases/translate'){   // officer reads a call or case in Hindi, English or Telugu (machine translation)
+        const S=await import('./channels/sarvam-agent.mjs');
+        if(!officer&&!C.officerPinOk(b.pin)&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Sign in first.'});
+        const target=['hi-IN','en-IN','te-IN'].includes(b.target)?b.target:null; const texts=Array.isArray(b.texts)?b.texts.slice(0,60).map(t=>String(t).slice(0,900)):[];
+        if(!target)return json(res,400,{error:'Pick Hindi, English or Telugu.'});
+        const key=process.env.SARVAM_API_KEY;
+        if(!key)return json(res,501,{error:'Translation needs SARVAM_API_KEY on the server (Sarvam dashboard → API keys).'});
+        const one=async t=>{ if(!t.trim())return t; const ck=`officer|${target}|${t}`; const hit=translateCache.get(ck); if(hit)return hit;
+          const r=await fetch('https://api.sarvam.ai/translate',{method:'POST',headers:{'api-subscription-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:t,source_language_code:'auto',target_language_code:target,model:'mayura:v1',mode:'formal'}),signal:AbortSignal.timeout(15000)});
+          if(!r.ok)throw Object.assign(new Error(`Sarvam translate failed (${r.status})`),{status:502}); const o=(await r.json()).translated_text||t; translateCache.set(ck,o); return o; };
+        try{ const out=[]; for(let i=0;i<texts.length;i+=6)out.push(...await Promise.all(texts.slice(i,i+6).map(one))); return json(res,200,{texts:out,provider:'Sarvam Mayura (machine translation)'}); }
+        catch(e){ return json(res,e.status||502,{error:e.message}); }
+      }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
       if(url.pathname==='/api/cases/members')return send(await C.listMembers(b.pin));
       if(url.pathname==='/api/cases/get')return send(await C.getCase(String(b.id||''),b.pin));

@@ -17,6 +17,13 @@
 export const ACTORS = Object.freeze(['citizen', 'shesh', 'officer', 'callback']);
 
 // Which actor may record which event. The officer console cannot write what only the citizen can say, and vice versa.
+export const REJECT_REASONS = Object.freeze({
+  not_epfo_matter: 'Not an EPFO matter (for example a salary or bank dispute)',
+  duplicate: 'Duplicate of an existing grievance',
+  identity_not_established: 'Identity or relation could not be established',
+  already_paid_proof: 'Payment already credited: proof shown to the member',
+  insufficient_details: 'Details insufficient even after asking',
+});
 export const EVENT_RULES = Object.freeze({
   intake:              { actors: ['shesh'] },            // problem as understood, from the call
   form_confirmed:      { actors: ['shesh'] },            // voice-filled complaint form: each field's status (public/filing.js); never values
@@ -25,7 +32,8 @@ export const EVENT_RULES = Object.freeze({
   submitted:           { actors: ['shesh'] },
   evidence:            { actors: ['shesh', 'officer'] }, // a fact with a source: document / officer / citizen
   identity_verified:   { actors: ['officer'] },
-  member_matched:      { actors: ['officer'] },            // guest ID (case number) linked to a member after identity_verified: last 4 UAN digits only
+  member_matched:      { actors: ['officer'] },
+  rejected:            { actors: ['officer'] },            // the officer denies the grievance with one of REJECT_REASONS (and says what would change it)            // guest ID (case number) linked to a member after identity_verified: last 4 UAN digits only
   accepted:            { actors: ['officer'] },
   info_requested:      { actors: ['officer'] },
   action_recorded:     { actors: ['officer'] },
@@ -81,7 +89,7 @@ export const and3 = (...xs) => xs.some(x => x === false) ? false : xs.every(x =>
 export function foldCase(events) {
   const c = {
     id: null, issue: null, lang: null, summary: null, record: null, milestones: {}, evidence: [], actions: [],
-    identity: { value: null, by: null }, member: null, meaning: null, consent: null, form: null,
+    identity: { value: null, by: null }, member: null, rejected: null, meaning: null, consent: null, form: null,
     resolution: null, callback: null, callbackMessage: null, detailCallback: null, disputes: 0, lastEvent: null,
   };
   for (const e of events) {
@@ -96,6 +104,7 @@ export function foldCase(events) {
       case 'submitted': c.milestones.submitted ??= at; break;
       case 'accepted': c.milestones.acknowledged ??= at; break;
       case 'identity_verified': c.identity = { value: d.verified === true, by: 'officer', method: d.method || null }; break;
+      case 'rejected': c.rejected = { reason: d.reason, text: d.text || '', at }; break;
       case 'member_matched': c.member = { uanLast4: d.uanLast4, method: d.method, at }; break;
       case 'info_requested': c.actions.push({ at, kind: 'info_requested', text: d.text || '' }); break;
       case 'action_recorded': c.milestones.investigated ??= at; c.actions.push({ at, kind: d.kind, text: d.text || '' }); break;
@@ -130,6 +139,12 @@ function check(c, e) {
   if (e.type === 'submitted' && !(c.meaning === true && c.consent === true)) throw new Error('Cannot submit before the citizen confirmed the problem and consented');
   if (['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.submitted) throw new Error('The case has not been submitted');
   if (['action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.acknowledged) throw new Error('Accept the case before acting on it');
+  if (c.rejected && e.type !== 'note') throw new Error('This grievance was denied; only notes can be added');
+  if (e.type === 'rejected') {
+    if (!c.milestones.submitted) throw new Error('The case has not been submitted');
+    if (c.milestones.authorityResolved) throw new Error('A resolution was already returned');
+    if (!REJECT_REASONS[d.reason]) throw new Error('Pick a reason for denying');
+  }
   if (e.type === 'member_matched') {
     if (c.identity?.value !== true) throw new Error('Verify the caller\'s identity before matching the guest ID to a member');
     if (!/^\d{4}$/.test(String(d.uanLast4 || ''))) throw new Error('Record only the last 4 digits of the UAN');
@@ -188,6 +203,7 @@ export function predicates(c) {
 /* Six milestones are six different facts, not one status. The headline is derived, never stored. */
 export function headline(c) {
   const p = predicates(c), m = c.milestones;
+  if (c.rejected) return { id: 'rejected', text: `Denied: ${REJECT_REASONS[c.rejected.reason] || c.rejected.reason}` };
   if (p.R === true) return { id: 'verified_closed', text: 'Resolved and verified' };
   if (c.resolution?.disputed) return { id: 'disputed', text: 'Citizen says the problem is not fixed: back with the authority' };
   if (m.citizenConfirmed && p.V !== true) return { id: 'citizen_confirmed', text: 'Citizen confirms; not independently verified' };

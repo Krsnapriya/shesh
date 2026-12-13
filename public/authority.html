@@ -38,6 +38,7 @@
     <div id="paneCalls" role="tabpanel" aria-labelledby="tabCalls" hidden>
       <p class="note">Calls to the helpline +91 80 6427 2179 (dial 080 6427 2179). Real callers' words, kept 7 days, so this tab has its own PIN. A call dropped mid-conversation continues when the same caller dials again within 48 hours; the draft below is what the help desk can file with them. The phone never takes UAN, Aadhaar or OTP: a case sent from a call arrives with identity not verified.</p>
       <form id="callsPinForm" class="row"><input id="callsPin" type="password" autocomplete="off" placeholder="Phone-calls PIN or officer PIN" aria-label="Phone-calls PIN"/> <button class="btn" type="submit">Show calls</button> <button class="btn" id="callsRefresh" type="button" hidden>Refresh</button></form>
+      <p class="row"><label for="readIn">Read in</label> <select id="readIn"><option value="">As spoken</option><option value="en-IN">English</option><option value="hi-IN">हिंदी</option><option value="te-IN">తెలుగు</option></select> <small class="note" id="readInNote"></small></p>
       <p class="note" id="callsUpdated"></p>
       <div id="callList" class="members calls"></div>
     </div>
@@ -66,7 +67,12 @@
     <h3>Facts, by source</h3><div id="dFacts" class="facts"></div>
     <h3>Officer actions <small class="note">recorded as "demo officer (not EPFO)"</small></h3>
     <div class="row actions">
-      <button class="btn" data-act="accepted">Accept for investigation</button>
+      <button class="btn" data-act="accepted">Take forward (accept)</button>
+      <select id="rejReason" aria-label="Reason for denying"></select>
+      <button class="btn" data-act="rejected">Deny</button>
+    </div>
+    <p id="actError" class="note" role="alert"></p>
+    <div class="row actions">
       <button class="btn" data-act="identity_verified">Record identity verified</button>
     </div>
     <div class="row">

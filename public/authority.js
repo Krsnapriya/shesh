@@ -8,7 +8,7 @@ async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`); return j;
 }
-const toast = m => { $('#dHeadline').textContent = m; };
+const toast = m => { $('#actError').textContent = m; };
 
 const Y = { ramesh: 'हाँ', lakshmi: 'అవును' }, N = { ramesh: 'नहीं', lakshmi: 'కాదు' }, YEAR = { ramesh: 'उन्नीस सौ चौरासी', lakshmi: 'ఒకటి తొమ్మిది తొమ్మిది ఒకటి' };
 const FIX = { ramesh: 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', lakshmi: 'కంపెనీ పేరు ఇప్పుడు డెమో హెల్త్ కేర్' };
@@ -68,6 +68,11 @@ function render(v) {
   renderPortal(v); renderMemberAndForm(v);
   for (const tr of document.querySelectorAll('#caseRows tr')) tr.classList.toggle('on', tr.dataset.id === v.case.id);
   $('#dHeadline').replaceChildren(el('span', { class: `tag ${v.headline.id}` }, v.headline.text));
+  // Buttons follow the case: a step the rules do not allow yet is greyed out and says why.
+  if (!$('#rejReason').options.length) $('#rejReason').replaceChildren(...Object.entries(v.rejectReasons || {}).map(([k, t]) => el('option', { value: k }, t)));
+  for (const b of document.querySelectorAll('[data-act]')) { const why = v.allowed?.[b.dataset.act]; b.disabled = !!why; b.title = why || ''; }
+  const blocked = Object.entries(v.allowed || {}).filter(([, w]) => w);
+  $('#actError').textContent = v.case.rejected ? `Denied${v.case.rejected.text ? ': ' + v.case.rejected.text : ''}. Only notes can be added.` : blocked.length ? `Not available yet: ${[...new Set(blocked.map(([, w]) => w))].join(' · ')}` : '';
   $('#dChecks').replaceChildren(...Object.entries(CHECK_NAMES).map(([k, name]) => {
     const val = v.predicates[k]; const cls = val === true ? 't' : val === false ? 'f' : 'u';
     return el('div', { class: `check ${cls}` }, el('b', {}, `${k} · ${val === true ? 'true' : val === false ? 'false' : 'unknown'}`), name);
@@ -132,11 +137,12 @@ async function loadCalls() {
     c.deskState === 'asked' ? el('p', { class: 'note' }, 'Shesh has asked the caller whether to send the case to the help desk.') : '',
     c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
-    c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
+    c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, c.draft)) : '',
     el('p', { class: 'meta' }, c.recordingUrl ? el('a', { href: c.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the recording (opens Sarvam; sign in to Sarvam needed)') : 'Recording: held by Sarvam (Shesh never receives audio).', ' Interaction ', el('code', {}, c.interactionId || c.id), '.'),
     el('p', {}, ...docButtons(c)),
     txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
-      el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), l.text)))))));
+      el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), el('span', { 'data-tr': '' }, l.text))))))));
+  await translateShown();
 }
 function docButtons(c) {
   const head = `Shesh phone call ${c.interactionId || c.id}\nStarted: ${new Date(c.started).toLocaleString('en-IN')}\nStatus: ${c.status.label}\nHelp-desk case: ${c.deskCaseId || 'not sent'} (identity NOT verified on the phone)\nRecording: held by Sarvam, interaction ${c.interactionId || c.id}\n\n`;
@@ -148,6 +154,20 @@ function docButtons(c) {
   pr.onclick = () => { const w = window.open('', '_blank', 'noopener=no'); if (!w) return; const pre = w.document.createElement('pre'); pre.style.whiteSpace = 'pre-wrap'; pre.textContent = body; w.document.body.append(pre); w.print(); };
   return [dl, ' ', pr];
 }
+// Officer reads in any of the three languages: machine translation of what is on screen, original kept on hover.
+const trCache = new Map();
+async function translateShown() {
+  const target = $('#readIn').value, nodes = [...document.querySelectorAll('#paneCalls [data-tr]')];
+  for (const n of nodes) { if (!n.dataset.orig) n.dataset.orig = n.textContent; n.title = target ? `Original: ${n.dataset.orig}` : ''; if (!target) n.textContent = n.dataset.orig; }
+  if (!target) { $('#readInNote').textContent = ''; return; }
+  const need = [...new Set(nodes.map(n => n.dataset.orig).filter(t => !trCache.has(`${target}|${t}`)))];
+  try {
+    for (let i = 0; i < need.length; i += 60) { const j = await post('/api/cases/translate', { pin: callsPin || pin, target, texts: need.slice(i, i + 60) }); j.texts.forEach((t, k) => trCache.set(`${target}|${need[i + k]}`, t)); }
+    for (const n of nodes) n.textContent = trCache.get(`${target}|${n.dataset.orig}`) || n.dataset.orig;
+    $('#readInNote').textContent = 'Machine translation (Sarvam). Hover a line for the original; act on the original.';
+  } catch (x) { $('#readInNote').textContent = x.message; }
+}
+$('#readIn').onchange = () => translateShown();
 function txDetails(c, ...kids) {
   const d = el('details', {}, ...kids);
   if (c.status.key === 'live' || openTx.has(c.id)) d.open = true;
@@ -171,6 +191,7 @@ async function act(type) {
   const data = {};
   if (type === 'resolution_returned') { data.kind = $('#resKind').value; data.text = $('#resText').value.trim(); }
   if (type === 'identity_verified') { data.verified = true; data.method = 'demo officer check'; }
+  if (type === 'rejected') { data.reason = $('#rejReason').value; data.text = $('#resText').value.trim(); }
   if (type === 'member_matched') { data.uanLast4 = $('#uanLast4').value.trim(); data.method = $('#matchMethod').value; $('#uanLast4').value = ''; }
   if (type === 'action_recorded') data.kind = 'corrective_action';
   if (type === 'info_requested') data.text = 'Please share the bank passbook page for the settlement date.';

@@ -152,3 +152,11 @@ test('guest ID: matched to a member only after identity is verified, last 4 UAN 
   assert.equal(R.foldCase([...ok, m]).member.uanLast4, '4321');
   assert.throws(() => R.foldCase([...ok, m, m]), /already matched/);
 });
+
+test('deny: only with a known reason, after submission, and nothing but notes afterwards', () => {
+  assert.throws(() => R.foldCase([...intake(), ev('officer', 'rejected', { reason: 'because' })]), /reason/);
+  const c = R.foldCase([...intake(), ev('officer', 'rejected', { reason: 'duplicate' })]);
+  assert.equal(R.headline(c).id, 'rejected');
+  assert.throws(() => R.foldCase([...intake(), ev('officer', 'rejected', { reason: 'duplicate' }), ev('officer', 'accepted')]), /denied/);
+  R.foldCase([...intake(), ev('officer', 'rejected', { reason: 'duplicate' }), ev('officer', 'note', { text: 'told the member' })]);
+});

@@ -3,13 +3,13 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import * as ledger from './ledger.mjs';
 import { PERSONAS } from '../public/personas.js';
-import { foldCase, predicates, headline, missing, startCallback, callbackStep, callbackReady, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages } from '../public/resolution.js';
+import { foldCase, predicates, headline, missing, startCallback, callbackStep, callbackReady, issueOf, ISSUE_EN, RESOLUTION_KINDS, FITS, portalStages, REJECT_REASONS } from '../public/resolution.js';
 import { reconcile } from '../public/reconcile.js';
 import { startFiling, filingStep, formRecord, filedLine, grievanceNo } from '../public/filing.js';
 import { MEMBERS } from '../public/personas.js';
 
 const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
-const OFFICER_TYPES = ['accepted', 'identity_verified', 'member_matched', 'info_requested', 'action_recorded', 'resolution_returned', 'callback_message', 'evidence', 'note'];
+const OFFICER_TYPES = ['accepted', 'identity_verified', 'member_matched', 'rejected', 'info_requested', 'action_recorded', 'resolution_returned', 'callback_message', 'evidence', 'note'];
 
 // Demo mode accepts "demo" and says so; a deployment needs OFFICER_PIN (8+ characters) or the console is closed.
 export function officerPinOk(pin) {
@@ -22,10 +22,20 @@ export const consoleInfo = () => ({ demo: MOCK || !process.env.OFFICER_PIN, open
   notice: 'Demo officer console. Not connected to EPFO. Records are fictional or supplied by the citizen; no action here moves money.',
   resolutionKinds: RESOLUTION_KINDS, fits: FITS });
 
+// Which officer buttons can be pressed now, and if not, why: each action is tried against the case's own rules.
+const PROBE = { accepted: {}, identity_verified: { verified: true }, member_matched: { uanLast4: '0000', method: 'probe' }, rejected: { reason: 'duplicate' },
+  info_requested: { text: 'x' }, action_recorded: { kind: 'corrective_action' }, resolution_returned: { kind: 'payment_reprocessed' }, evidence: { kind: 'credit_seen', value: true, source: 'officer' },
+  callback_message: { kind: 'credited', date: '2026-01-01' } };
+function allowed(events) {
+  const at = new Date().toISOString(), out = {};
+  for (const [type, data] of Object.entries(PROBE)) { try { foldCase([...events, { actor: 'officer', type, data, at }]); out[type] = null; } catch (e) { out[type] = e.message; } }
+  return out;
+}
 export function view(events) {
   const c = foldCase(events);
   const member = c.form?.memberId ? MEMBERS[c.form.memberId] || null : null;
   return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue,
+    allowed: allowed(events), rejectReasons: REJECT_REASONS,
     grievanceNo: c.milestones.submitted ? grievanceNo(c.id) : null, portal: portalStages(c), member: member && memberCard(member) };
 }
 
