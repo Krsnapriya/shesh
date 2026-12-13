@@ -312,9 +312,9 @@ export async function handler(req,res){
         if(!(await S.recentCalls()).some(c=>c.interactionId===iid))return json(res,404,{error:'Not a call in the last 7 days.'});
         const m=/\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE||''));
         const key=process.env.SARVAM_API_KEY||'';
-        if(!m||!key)return json(res,501,{error:'Recording playback needs SARVAM_API_KEY and SARVAM_CALL_LOG_BASE on the server. Use the Sarvam link instead.'});
-        const r=await fetch(`https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/recordings/${iid.split('/').map(encodeURIComponent).join('/')}`,{headers:{'X-API-Key':key},signal:AbortSignal.timeout(25000)}).catch(e=>({ok:false,status:502,statusText:e.message}));
-        if(!r.ok)return json(res,r.status===404?404:502,{error:r.status===404?'Sarvam has no recording for this call (yet). Recordings can take a minute after the call ends.':`Sarvam did not return the recording (HTTP ${r.status}).`});
+        if(!m||!key)return json(res,501,{error:'Recording playback needs SARVAM_API_KEY (or SARVAM_ANALYTICS_KEY) and SARVAM_CALL_LOG_BASE on the server. Use the Sarvam link instead.'});
+        const r=await fetch(`https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/recordings/${iid.split('/').map(encodeURIComponent).join('/')}`,{headers:{'X-API-Key':process.env.SARVAM_ANALYTICS_KEY||key,'api-subscription-key':key},signal:AbortSignal.timeout(25000)}).catch(e=>({ok:false,status:502,statusText:e.message}));
+        if(!r.ok)return json(res,r.status===404?404:502,{error:r.status===404?'Sarvam has no recording for this call (yet). Recordings can take a minute after the call ends.':r.status===401||r.status===403?'Sarvam refused the key for recordings: add a Samvaad platform API key as SARVAM_ANALYTICS_KEY in Vercel. Until then use the Sarvam link.':`Sarvam did not return the recording (HTTP ${r.status}).`});
         res.writeHead(200,{'Content-Type':r.headers.get('content-type')||'audio/wav','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'});
         for await(const chunk of r.body)res.write(chunk);
         return res.end();
