@@ -66,6 +66,14 @@ function render(v) {
   current = v; $('#detail').hidden = false; $('#dEmpty').hidden = true;
   $('#dTitle').replaceChildren(el('span', { class: 'num', 'aria-hidden': 'true' }, '02'), `${v.grievanceNo || v.case.id} · ${v.issueText}`);
   renderPortal(v); renderMemberAndForm(v);
+  // A case sent from a phone call carries that call: recording (in Sarvam), the request document made on the call, the transcript.
+  $('#dCall').hidden = !v.callId;
+  if (v.callId) $('#dCallBody').replaceChildren(...(v.call ? [
+    el('p', {}, v.call.recordingUrl ? el('a', { href: v.call.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the call recording (Sarvam)') : `Recording held by Sarvam: interaction ${v.callId}`),
+    v.call.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request document made during the call (file it with the member, who signs in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, v.call.draft)) : el('p', { class: 'note' }, 'No request draft was finished on the call.'),
+    el('p', {}, ...docButtons(v.call)),
+    el('details', {}, el('summary', {}, `Transcript (${v.call.log.length} lines)`), el('ol', { class: 'transcript' }, ...v.call.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), l.text))))]
+    : [el('p', { class: 'note' }, `The call record (${v.callId}) has expired (calls are kept 7 days) or was erased by the caller. The case itself stays 90 days.`)]));
   for (const tr of document.querySelectorAll('#caseRows tr')) tr.classList.toggle('on', tr.dataset.id === v.case.id);
   $('#dHeadline').replaceChildren(el('span', { class: `tag ${v.headline.id}` }, v.headline.text));
   // Buttons follow the case: a step the rules do not allow yet is greyed out and says why.

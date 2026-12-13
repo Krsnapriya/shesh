@@ -213,7 +213,7 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
   const heard = sanitize(lastCallerWords(body)).text.trim().slice(0, 600);
   const caller = callerOf(body);
   const st = (await store.loadAny('sarvam', id)) || { consent: false, asked: 0, conv: null, turns: 0, said: [], lang: 'hi-IN', startedAt: now() };
-  if (caller && !st.caller) st.caller = caller;
+  st.id = id; if (caller && !st.caller) st.caller = caller;
   st.lastAt = now();
   const spokenLang = scriptLanguage(heard);
   if (spokenLang && !st.consent) st.lang = LANG_OF(spokenLang);
@@ -304,7 +304,8 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
     // English and Telugu from the checked fixed lines; anything without one is said in Hindi (no live translation).
     const g = await gateTranslate(hindi, st.conv.replyLang || 'hi-IN', async () => { throw new Error('no live translation on calls'); }, READBACK_PHRASES);
     // The first time a case is ready, offer to send it to the help desk (who verifies identity and files with the member).
-    const ask = st.conv.activeCase && !st.desk ? ' ' + LINES.deskAsk[LANG_OF(g.lang)] : '';
+    // Only after the bank and name checks, when the case number has been read out: never in the middle of a question.
+    const ask = st.conv.activeCase && !st.desk && !st.conv.diag?.step ? ' ' + LINES.deskAsk[LANG_OF(g.lang)] : '';
     if (ask) st.desk = { state: 'asked' };
     r = out(st, g.text + ask, g.lang); st.lastAsk = g.text + ask;
   }
@@ -327,7 +328,7 @@ function speakerChanged(st, heard) {
 function ask(st, text, lang) { const r = out(st, text, lang); st.lastAsk = text; return r; }
 async function sendToDesk(st, filer, lang) {
   const C = await import('./cases.mjs'); const sum = st.conv.activeCase.summary || {};
-  const made = await C.createFromHandoff({ issue: issueOf({}, sum), lang, record: null, summary: sum, filer,
+  const made = await C.createFromHandoff({ issue: issueOf({}, sum), lang, record: null, summary: sum, filer, call: st.id || null,
     origin: `Sarvam phone call: identity NOT verified (no UAN, Aadhaar or OTP is taken on the phone)${filer.role === 'nominee_or_dependant' ? '; filed by a nominee or dependant' : ''}` });
   st.desk = { state: 'sent', caseId: made.id, filer, at: now() };
   const n = made.id.replaceAll('-', ' ');
@@ -351,6 +352,11 @@ export function callStatus(st, at = Date.now()) {
   return { key: 'dropped', label: 'Dropped mid-conversation: the caller can call again within 48 h and continue' };
 }
 function sheetOf(c) { try { return sheetText(caseSheet(c)); } catch { return null; } }
+/* The call a help-desk case came from: recording link, request draft, helper sheet and transcript (null once the call has expired). */
+export async function callForCase(callId) {
+  if (!callId) return null;
+  const all = await recentCalls(); return all.find(c => c.interactionId === callId) || null;
+}
 export async function recentCalls() {
   const ix = (await store.loadAny('sarvam-index', 'calls')) || [];
   const rows = await Promise.all(ix.map(async id => [id, await store.loadAny('sarvam', id)]));

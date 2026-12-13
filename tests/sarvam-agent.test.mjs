@@ -211,3 +211,17 @@ test('a change of speaker (Hindi verb gender flips after two turns) makes Shesh 
   await A.agentTurn({ interaction_id: 'v2', utterance: 'मैं बैंक गया था' });
   assert.doesNotMatch((await A.agentTurn({ interaction_id: 'v2', utterance: 'मैं बैंक गई थी' })).say, /कोई और बोल रहे/);
 });
+
+test('the help-desk offer waits until the bank and name checks are done, then "हाँ" sends it', async () => {
+  process.env.SARVAM_TOOL_TOKEN ||= 'test-token-123456';
+  const S = await import('../channels/sarvam-agent.mjs');
+  const id = 'desk-order-' + Date.now(); let last;
+  for (const u of ['', 'हाँ', 'PF settled दिखा रहा है पर पैसा नहीं आया', 'हाँ', 'कोई पेमेंट नहीं आया', 'हाँ']) last = await S.agentTurn({ interaction_id: id, utterance: u });
+  assert.doesNotMatch(last.say, /हेल्प डेस्क को भेज/);                         // asked for the bank, not the desk
+  for (const u of ['State Bank of India', 'Ramesh Kumar']) last = await S.agentTurn({ interaction_id: id, utterance: u });
+  last = await S.agentTurn({ interaction_id: id, utterance: 'Ramesh Kumar' });
+  assert.match(last.say, /हेल्प डेस्क को भेज/);
+  last = await S.agentTurn({ interaction_id: id, utterance: 'हाँ' });
+  last = await S.agentTurn({ interaction_id: id, utterance: 'मेरा अपना' });
+  assert.match(last.say, /केस नंबर/);
+});

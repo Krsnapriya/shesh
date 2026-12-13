@@ -52,11 +52,11 @@ export function cleanSummary(s) {
 /* Record a case from a completed handoff. `origin` says where the record came from; it is never "government records". */
 const FILER_ROLES = ['member', 'nominee_or_dependant', 'not_stated'];
 const RELATIONS = ['wife', 'husband', 'son', 'daughter', 'mother', 'father', 'brother', 'sister', 'other'];
-export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null, form = null, filer = null }) {
+export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null, form = null, filer = null, call = null }) {
   const id = ledger.newCaseId();
   const recordData = record ? { amount: record.amount ?? null, status: record.status || null, settledDate: record.settledDate || null, claimRef: record.claimId || null, origin } : { origin };
   let seq = 0;
-  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: cleanSummary(summary), record: recordData,
+  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, call: call ? String(call).slice(0, 160) : null, summary: cleanSummary(summary), record: recordData,
     filer: filer && FILER_ROLES.includes(filer.role) ? { role: filer.role, relation: RELATIONS.includes(filer.relation) ? filer.relation : null } : null } }, seq++);
   if (form) await ledger.append(id, { actor: 'shesh', type: 'form_confirmed', data: form }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'meaning_confirmed', data: { confirmed: true, how: 'citizen said yes to the read-back of the problem' } }, seq++);
@@ -112,7 +112,9 @@ export async function listMembers(pin) {
 export async function getCase(id, pin) {
   if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
-  return { status: 200, body: view(events) };
+  const v = view(events);
+  if (events[0].data?.call) { const S = await import('./sarvam-agent.mjs'); v.call = await S.callForCase(events[0].data.call); v.callId = events[0].data.call; }
+  return { status: 200, body: v };
 }
 
 export async function listCases(pin) {
