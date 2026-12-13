@@ -19,11 +19,13 @@ const TTL = 2 * 3600;
 const MAX_TURNS = 60;
 
 export const sarvamAgentInfo = () => ({ configured: configured() });
-export const configured = () => String(process.env.SARVAM_TOOL_TOKEN || '').length >= 24;
+// Trimmed: a value pasted into a dashboard often keeps the file's trailing newline.
+const toolToken = () => String(process.env.SARVAM_TOOL_TOKEN || '').trim();
+export const configured = () => toolToken().length >= 24;
 
 // The agent's tool sends `Authorization: Bearer <SARVAM_TOOL_TOKEN>` (stored as a secret in Sarvam's tool settings).
 export function authOk(header) {
-  const want = Buffer.from('Bearer ' + String(process.env.SARVAM_TOOL_TOKEN || ''));
+  const want = Buffer.from('Bearer ' + toolToken());
   const got = Buffer.from(String(header || ''));
   return configured() && got.length === want.length && timingSafeEqual(got, want);
 }

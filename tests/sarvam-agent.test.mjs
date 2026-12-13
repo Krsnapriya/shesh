@@ -79,3 +79,10 @@ test('the shape Sarvam really sends: interaction_id + the agent\'s `utterance`, 
     const e = await call(port, { utterance: 'हाँ' }); assert.equal(e.status, 400);   // Sarvam's dashboard "Send" has no call id
   });
 });
+
+test('a token pasted with a trailing newline still matches', async () => {
+  const S = await import('../channels/sarvam-agent.mjs');
+  const old = process.env.SARVAM_TOOL_TOKEN; process.env.SARVAM_TOOL_TOKEN = 'abcdefghijklmnopqrstuvwxyz0123456789\n';
+  try { assert.ok(S.authOk('Bearer abcdefghijklmnopqrstuvwxyz0123456789')); assert.ok(!S.authOk('Bearer abcdefghijklmnopqrstuvwxyz012345678')); }
+  finally { process.env.SARVAM_TOOL_TOKEN = old; }
+});
