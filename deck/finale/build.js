@@ -283,6 +283,7 @@ plan.forEach(([a, b], i) => {
 T(0.6, 5.05, 7.6, 1.3, [
   [{ t: 'Revenue (hypotheses to test): ', b: true }, 'free for workers, always; per-case fees from CSCs and payroll firms; licences for state cells; CSR and grants for the pilot.'],
   [{ t: 'We measure: ', b: true }, 'cause found · right first step · days to money · zero unsupported commitments.'],
+  [{ t: 'Not known yet: ', b: true }, 'accuracy with real workers (no field test yet), how often bank lines name EPFO, who pays. The 100-case pilot answers these.'],
 ], { size: 12, color: 'E9E6DF', para: 5 });
 R(8.45, 5.0, 4.25, 1.35, { fill: RED, rounded: true });
 T(8.6, 5.05, 3.95, 1.25, [[{ t: 'Call it now', b: true }], [{ t: '080 6427 2179', b: true, s: 26, f: HEAD }], [{ t: 'github.com/Krsnapriya/shesh', s: 11 }]], { size: 13, color: WHITE, para: 2 });
