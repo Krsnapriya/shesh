@@ -1,11 +1,11 @@
 'use client'
 
-import { Copy, ExternalLink, Languages, Send, Volume2 } from 'lucide-react'
+import { Copy, Download, ExternalLink, Languages, Send, Volume2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { PanelShell } from '../panel-shell'
-import { useShesh } from '../shesh-provider'
+import { downloadText, useShesh } from '../shesh-provider'
 import { ActionButton, EmptyNote, actionClass } from '../ui-bits'
 
 export function FollowupPanel() {
@@ -86,6 +86,10 @@ export function FollowupPanel() {
             <ActionButton onClick={copy}>
               <Copy className="size-4" aria-hidden="true" />
               Copy
+            </ActionButton>
+            <ActionButton onClick={() => downloadText(`epfigms-complaint-${state.caseFile?.caseId || 'draft'}-${lang}.txt`, value)}>
+              <Download className="size-4" aria-hidden="true" />
+              Download
             </ActionButton>
             <a href={`https://wa.me/?text=${encodeURIComponent(value)}`} target="_blank" rel="noopener noreferrer" className={actionClass('primary')}>
               <Send className="size-4" aria-hidden="true" />

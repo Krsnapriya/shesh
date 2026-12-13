@@ -505,3 +505,6 @@ export function startFromDocument(state,doc){
   const reply=doc?.source==='record'?`आपके रिकॉर्ड में ${rupees(amount)} का क्लेम${when} ${st}।${closed} क्या यह सही है?`:`स्क्रीनशॉट में ${rupees(amount)} का क्लेम${when} ${st}।${closed} सही पढ़ा?`;
   s.lastReply=reply;return result(s,reply,{action:'CONFIRM_DOCUMENT',reason:'SCREENSHOT_FIELDS_NEED_CONFIRMATION'});
 }
+
+// The amount a person says ("48500 रुपये", "₹48,500", "अड़तालीस हज़ार पाँच सौ"), or null.
+export const amountSaid=s=>amounts(String(s||""));

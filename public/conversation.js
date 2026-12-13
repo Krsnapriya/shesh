@@ -2,7 +2,7 @@
  * Pure apart from the injected `understand` call. It never speaks, renders or stores anything itself:
  * it returns the Hindi replies to say and the effects a channel should show. Channels own audio, UI and storage.
  */
-import { newSession, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, lockIntent, PHASES, PHASE_KINDS, COMMAND_KINDS } from './meaninglock.js';
+import { newSession, startVoiceOnly, startFromDocument, stepSession, classifyUtterance, lockIntent, PHASES, PHASE_KINDS, COMMAND_KINDS, amountSaid } from './meaninglock.js';
 import { scriptLanguage } from './speech-text.js';
 import { reconcile, reconcileLedger } from './reconcile.js';
 import { newCase, nextStep, markFiled, addUtr, withDiagnosis, withPassbook, addDiary, syncCase } from './casefile.js';
@@ -74,6 +74,8 @@ export function startDocument(conv, doc) {
   const ret = detectReturned(doc?.status, doc?.remarks, doc?.grievanceStatus);
   if (ret) { o.conv.diag = emptyDiag(ret); fx(o, { type: 'returned', returned: ret }); }
   const r = startFromDocument(fresh, doc); o.conv.session = r.state; fx(o, { type: 'state', receipt: r.receipt });
+  // The reader missed the amount: Shesh asks for it, and the next answer that carries an amount completes the document.
+  const amt = Number(doc?.amount); o.conv.pendingDoc = Number.isFinite(amt) && amt > 0 ? null : { ...doc };
   say(o, r.reply);
   if (ret) say(o, `ज़रूरी बात: EPFO की स्थिति में लिखा है कि पैसा वापस लौट गया${ret.date ? `, ${ret.date} को` : ''}। यानी पैसा खोया नहीं, बैंक ने लौटा दिया। अक्सर खाता बंद होने या IFSC/नाम न मिलने से ऐसा होता है।`);
   return o;
@@ -119,6 +121,10 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
   if (!text.trim()) return o;
   if (hit) { fx(o, { type: 'redacted' }); return say(o, 'OTP, पासवर्ड या खाता नंबर मुझे भी मत बताइए। मैं इनके बिना ही आपकी मदद कर सकती हूँ।'); }
   const c = o.conv;
+  if (c.pendingDoc) {
+    const a = amountSaid(text); const doc = c.pendingDoc; c.pendingDoc = null;
+    if (a) return startDocument(c, { ...doc, amount: a });
+  }
   // Typed text carries no language: take it from the script (Telugu letters, or English words), as for VAANI.
   if (!lang) { lang = scriptLanguage(text); prob = 1; }
   // Switch reply language only on a real sentence, never on a bank or person's name.
