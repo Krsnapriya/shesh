@@ -295,7 +295,7 @@ export async function handler(req,res){
         const S=await import('./channels/sarvam-agent.mjs');
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         if(!officer&&String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
-        if(!officer&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
+        if(!officer&&!S.phoneCallsPinOk(b.pin)&&!(process.env.OFFICER_PIN&&C.officerPinOk(b.pin)))return json(res,403,{error:'Wrong phone-calls PIN.'});
         return json(res,200,{calls:await S.recentCalls()});
       }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
