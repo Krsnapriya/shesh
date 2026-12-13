@@ -405,6 +405,8 @@ table{border-collapse:collapse;position:absolute;font-family:${BODY};color:#${IN
 }
 
 (async () => {
+  // Round-one cut: drop the flowchart and architecture slides (4 and 5); their story is on 3, 6, 7 and the live proof.
+  { const keep = S.filter((_, i) => i !== 3 && i !== 4); const order = [0, 1, 6, 2, 3, 4, 7, 5, 8]; S.length = 0; S.push(...order.map(i => keep[i])); }   // jury order: problem, market, product + tech, proof, risks, go-to-market
   await toPptx(path.join(OUT, 'Shesh_Finale_Deck.pptx'));
   toHtml(path.join(OUT, 'Shesh_Finale_Deck.html'));
   console.log('slides:', S.length);
