@@ -32,11 +32,11 @@ T(0.6, 2.25, 12, 0.9, 'When the system says “Settled”, but the person isn’
 T(0.6, 3.2, 7.4, 1.6, 'A voice-first companion for EPFO members whose PF withdrawal shows Settled while their bank shows nothing. They speak in Hindi, English or Telugu; Shesh works out what they mean, checks their own passbook, finds why the money is stuck and walks them to the right desk, without ever guessing.', { size: 15, color: 'E9E6DF' });
 R(8.45, 3.2, 4.3, 1.75, { fill: RED, rounded: true });
 T(8.65, 3.3, 3.9, 0.4, '☎  Call Shesh now, any phone in India', { size: 14, bold: true, color: WHITE });
-T(8.65, 3.72, 3.9, 0.7, '+91 80642 72179', { font: HEAD, size: 32, bold: true, color: WHITE });
-T(8.65, 4.42, 3.9, 0.45, 'Say “हाँ”, then your PF problem. Real call, fictional story.', { size: 11.5, color: 'FBE9E7' });
+T(8.65, 3.72, 3.9, 0.7, '080 6427 2179', { font: HEAD, size: 32, bold: true, color: WHITE });
+T(8.65, 4.42, 3.9, 0.45, 'A landline: dial the 0 (or +91 80 6427 2179). Say “हाँ”, then your PF problem.', { size: 11.5, color: 'FBE9E7' });
 T(0.6, 5.35, 12.1, 1.2, [
   [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai): the web app and the phone line, one address that never changes'],
-  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 257 tests · CI'],
+  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 259 tests · CI'],
   [{ t: 'Shesh (शेष) means “what remains”. ', i: true }, 'Independent prototype, not affiliated with EPFO or the Government of India. Fictional data only.'],
 ], { size: 12.5, color: 'C9C5BC', para: 4 });
 
@@ -86,7 +86,7 @@ steps.forEach(([a, b], i) => {
 R(0.6, 4.4, 12.1, 2.35, { fill: CARD, rounded: true });
 T(0.8, 4.5, 5.7, 2.2, [
   [{ t: 'Three ways in, one brain', b: true, c: RED }],
-  [{ t: 'Phone: ', b: true }, '+91 80642 72179, answered by a Sarvam voice agent that asks Shesh what to say on every turn.'],
+  [{ t: 'Phone: ', b: true }, '080 6427 2179, answered by a Sarvam voice agent that asks Shesh what to say on every turn.'],
   [{ t: 'Web: ', b: true }, 'shesh-alpha.vercel.app, browser voice, nothing to install; docker compose adds self-hosted VAANI voice and photo reading.'],
   [{ t: 'Help desk: ', b: true }, 'the officer console, a helper sheet for the OTP step, and voice filing on a call.'],
 ], { size: 12.5, color: INK, para: 5 });
@@ -138,7 +138,7 @@ slide(false, 'Four columns: how people reach Shesh, the zero-dependency server, 
 kicker('ARCHITECTURE');
 title('One engine behind every channel');
 const cols = [
-  ['HOW PEOPLE REACH IT', 0.6, [['Phone · Sarvam agent', '+91 80642 72179, 24×7'], ['Browser', 'Next.js static UI, mic, hands-free'], ['Help-desk call console', 'Twilio channel (optional)'], ['WhatsApp / API', 'same controller (simulator-tested)']]],
+  ['HOW PEOPLE REACH IT', 0.6, [['Phone · Sarvam agent', '080 6427 2179, 24×7'], ['Browser', 'Next.js static UI, mic, hands-free'], ['Help-desk call console', 'Twilio channel (optional)'], ['WhatsApp / API', 'same controller (simulator-tested)']]],
   ['SERVER · server.mjs (zero dependencies)', 3.75, [['/api/sarvam/turn', 'bearer token · consent · 60 turns'], ['/api/transcribe · /api/speak', 'voice in, voice out, sentence cache'], ['/api/turn · /api/read-*', 'conversation · documents'], ['/api/cases (PIN)', 'officer console · rate limits, caps']]],
   ['ENGINE · public/*.js (shared, tested)', 6.9, [['conversation.js · meaninglock.js', 'turn() and the decision gate'], ['reconcile.js · diagnose.js', 'PassbookMatch · IFSC · names'], ['speech-text.js · casefile.js', 'checked replies · case ladder'], ['filing.js · resolution.js', 'voice filing · ResolutionLock']]],
   ['RUNS ON · DATA', 10.05, [['Vercel (Mumbai)', 'web app + phone tool, fixed URL'], ['Upstash Redis', 'call state + case ledger, shared'], ['Sarvam (phone only)', 'its ASR, model and voice'], ['Self-host option', 'VAANI voice + Tesseract OCR']]],
@@ -182,7 +182,7 @@ T(8.25, 4.55, 4.45, 1.3, [[{ t: 'Tested 12 Dec 2026 ', b: true }, 'in Sarvam’s
 slide(false, 'Build depth is half of round one. These are the parts that are ours, beyond any API, and the published limits.');
 kicker('BUILD DEPTH · PROOF');
 title('Depth beyond the APIs, and how we tried to break it');
-const big = [['257', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
+const big = [['259', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
 big.forEach(([n, l], i) => {
   const x = 0.6 + i * 3.08;
   T(x, 1.3, 2.9, 0.75, n, { font: HEAD, size: 34, bold: true, color: RED });
@@ -283,7 +283,7 @@ T(0.6, 5.05, 7.6, 1.3, [
   [{ t: 'We measure: ', b: true }, 'cause found · right first step · days to money · zero unsupported commitments.'],
 ], { size: 12, color: 'E9E6DF', para: 5 });
 R(8.45, 5.0, 4.25, 1.35, { fill: RED, rounded: true });
-T(8.6, 5.05, 3.95, 1.25, [[{ t: 'Call it now', b: true }], [{ t: '+91 80642 72179', b: true, s: 26, f: HEAD }], [{ t: 'github.com/Krsnapriya/shesh', s: 11 }]], { size: 13, color: WHITE, para: 2 });
+T(8.6, 5.05, 3.95, 1.25, [[{ t: 'Call it now', b: true }], [{ t: '080 6427 2179', b: true, s: 26, f: HEAD }], [{ t: 'github.com/Krsnapriya/shesh', s: 11 }]], { size: 13, color: WHITE, para: 2 });
 T(0.6, 6.55, 12.1, 0.6, [[{ t: 'Most voice apps capture what people say. Shesh preserves what they mean, in their language, all the way to resolution.', i: true }]], { font: HEAD, size: 15, color: WHITE });
 
 // ---------- runs ----------

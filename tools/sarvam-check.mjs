@@ -30,6 +30,7 @@ try {
   if (!b.say || /रिकॉर्डिंग|हाँ या नहीं/.test(b.say)) fail(`turn 2 lost the call's state (asked for consent again): "${b.say}"`);
   const c = await turn('बंद करो');
   if (c.end_call !== true) fail('"बंद करो" did not end the call');
+  await turn('मेरा डेटा हटाओ');   // erase this test call so it does not show on the console's Phone calls tab
   console.log(`OK: ${url}\n  call state: ${caps.phoneLine.callState} · 3 turns kept one call · replies in ${times.join(' / ')} ms\n  turn 2: "${b.say}"`);
   console.log('Sarvam\'s shesh_turn tool must call exactly this address, in the agent version the helpline uses.');
 } catch (e) { fail(`${base} unreachable: ${e.message}`); }

@@ -106,11 +106,31 @@ async function loadMembers() {
       : el('p', { class: 'note' }, 'No complaints filed yet.'))));
 }
 function showTab(which) {
-  const cases = which === 'cases';
-  $('#tabCases').setAttribute('aria-selected', String(cases)); $('#tabMembers').setAttribute('aria-selected', String(!cases));
-  $('#paneCases').hidden = !cases; $('#paneMembers').hidden = cases;
-  if (!cases && pin) loadMembers().catch(e => alertBox(e.message));
+  for (const [t, pane] of [['cases', 'Cases'], ['members', 'Members'], ['calls', 'Calls']]) {
+    $(`#tab${pane}`).setAttribute('aria-selected', String(which === t)); $(`#pane${pane}`).hidden = which !== t;
+  }
+  if (which === 'members' && pin) loadMembers().catch(e => alertBox(e.message));
 }
+// Phone calls from the Sarvam helpline: status, the caller's words and Shesh's replies, the draft for the desk.
+let callsPin = '';
+const LANG_NAME = { 'hi-IN': 'Hindi', 'en-IN': 'English', 'te-IN': 'Telugu' };
+async function loadCalls() {
+  const j = await post('/api/cases/phone-calls', { pin: callsPin });
+  if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls in the last 7 days.')); return; }
+  $('#callList').replaceChildren(...j.calls.map(c => el('article', { class: `call call-${c.status.key}` },
+    el('h4', {}, new Date(c.started).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), ' ', el('small', { class: 'note' }, `call ${c.id}`)),
+    el('p', { class: 'meta' }, el('span', { class: `pill call-pill-${c.status.key}` }, c.status.label), ` · ${LANG_NAME[c.language] || c.language} · ${c.turns} turns`,
+      c.resumedFrom ? ` · continues call ${c.resumedFrom}` : '', c.resumedBy ? ` · continued in call ${c.resumedBy}` : ''),
+    c.caseId ? el('p', {}, el('b', {}, `Case ${c.caseId}`), c.nextStep ? ` · first step: ${c.nextStep}` : '') : '',
+    c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
+    c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
+    el('details', {}, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
+      el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), l.text)))))));
+}
+$('#callsPinForm').onsubmit = async e => { e.preventDefault(); callsPin = $('#callsPin').value;
+  try { await loadCalls(); $('#callsRefresh').hidden = false; } catch (x) { $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)); } };
+$('#callsRefresh').onclick = () => loadCalls().catch(x => $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)));
+$('#tabCalls').onclick = () => showTab('calls');
 function alertBox(m) { $('#demoNote').textContent = m; }
 
 async function act(type) {

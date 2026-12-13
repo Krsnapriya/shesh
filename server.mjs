@@ -272,6 +272,13 @@ export async function handler(req,res){
       }
       const b=await readJSON(req,16*1024);
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
+      if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
+        const S=await import('./channels/sarvam-agent.mjs');
+        if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
+        if(!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
+        return json(res,200,{calls:await S.recentCalls()});
+      }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
       if(url.pathname==='/api/cases/members')return send(await C.listMembers(b.pin));
       if(url.pathname==='/api/cases/get')return send(await C.getCase(String(b.id||''),b.pin));

@@ -90,7 +90,21 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
 - Replies are Shesh's: the same rules, read-backs and checked English/Telugu lines as the web. OTPs and account
   numbers are removed before anything else sees them.
 - **What this cannot guarantee:** that Sarvam's model passes the caller's words, or says Shesh's text, word for word. Every reply Shesh decided is kept
-  for 2 hours (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
+  for 7 days (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
+- **Kept 7 days for the help desk.** After the caller's yes, Shesh keeps the caller's words (numbers redacted), its own
+  replies and the request draft for 7 days; the start line says so, and "मेरा डेटा हटाओ" / "delete my data" erases the
+  call (and any call it continued) and hangs up. Officer console → **Phone calls** shows each call: status (live, case
+  ready, ended by the caller, dropped mid-conversation, continued later), the case and first step, the draft to file
+  with the caller, and the transcript as Shesh heard it. Real callers' words, so the tab needs its own
+  `PHONE_CALLS_PIN` (8+ characters, set in Vercel); the demo PIN does not open it.
+- **Dropped by mistake → continue.** The tool also sends Sarvam's **User identifier** (a hash of the caller's number;
+  Shesh hashes it again with `PHONE_SALT` and never sees the number). If the same caller dials again within 48 hours
+  and their last call stopped mid-conversation, Shesh says "पिछली कॉल बीच में कट गई थी। वहीं से आगे बढ़ते हैं।" after
+  the consent yes and repeats the question that was waiting. A call ended with "बंद करो", or one whose case is
+  already ready, starts fresh.
+- **Not built: calling back or texting the caller.** Shesh never receives the number (Sarvam's tool offers only the
+  hash), SMS to Indian numbers needs DLT template registration and WhatsApp needs a verified Meta business. The draft
+  waits on the Phone calls tab for the desk; the caller continues by dialling again.
 - Hosted on Vercel: the tool's address is `https://shesh-alpha.vercel.app/api/sarvam/turn` and never changes. Vercel needs
   `SARVAM_TOOL_TOKEN` (the same value as Sarvam's secret) and a shared store (Upstash Redis via Vercel → Storage; its
   `KV_REST_API_URL`/`KV_REST_API_TOKEN` are accepted), or a call's second turn can land on an instance that never saw
@@ -112,6 +126,7 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    `https://shesh-alpha.vercel.app/api/sarvam/turn`; Auth: Bearer token = the line in `~/shesh-vaani/sarvam-tool.token`
    (also set as `SARVAM_TOOL_TOKEN` in Vercel);
    Body: `interaction_id` = Agent variable **Interaction ID** (scroll the list; its search box does not find it);
+   `caller` = Agent variable **User identifier** (for continuing a dropped call);
    `utterance` = Let the agent decide, described as "The caller's last words, copied exactly as heard, in the caller's
    own language and script. Do not translate, summarise, correct or add anything."; Token: Create new secret, paste
    the token; press Send once so the reply's fields appear, then Response: `Say exactly, word for word: @say`;
@@ -128,7 +143,7 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    Deploy → Inbound calls → "Shesh PF helpline" → Pause to edit → choose that version. Check every morning with
    `node tools/sarvam-check.mjs` (Vercel by default: token present, call state shared, a three-turn call holds).
 
-**Live since 12 Dec 2026:** +91 80642 72179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
+**Live since 12 Dec 2026:** 080 6427 2179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
 "Shesh PF helper" v2 (tool on Vercel since 13 Dec), every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
 team reads calls with it); it is Sarvam's model's summary, stored by Sarvam.
 

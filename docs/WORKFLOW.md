@@ -215,7 +215,7 @@ flowchart TD
 
 ## 8. The phone call
 
-**The real helpline: +91 80642 72179 (Sarvam voice agent).** Sarvam answers, hears and speaks; Shesh decides.
+**The real helpline: 080 6427 2179 (Sarvam voice agent).** Sarvam answers, hears and speaks; Shesh decides.
 
 ```mermaid
 sequenceDiagram
@@ -234,7 +234,8 @@ sequenceDiagram
 ```
 
 Fails safe: no token or wrong token → 404/401, the agent says only "एक पल, फिर से बोलिए।"; state per call expires after
-2 hours; 60 turns at most. The tool lives on Vercel (`https://shesh-alpha.vercel.app/api/sarvam/turn`, a fixed address);
+7 days (help desk follow-up; "मेरा डेटा हटाओ" erases it); 60 turns at most; a dropped call continues when the
+same caller dials again within 48 hours. The tool lives on Vercel (`https://shesh-alpha.vercel.app/api/sarvam/turn`, a fixed address);
 call state is kept in Upstash Redis so every Vercel instance sees the same call (docs/CALLS.md).
 
 **The Twilio console call** (`/call.html`, help desk only):

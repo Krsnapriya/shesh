@@ -173,3 +173,9 @@ details.real summary{cursor:pointer;font-weight:600}
 .helpline-h{font-weight:700;margin:0 0 2px}
 .helpline-num{font-size:1.6rem;font-weight:800;letter-spacing:.02em;margin:0 0 6px}
 .helpline-num a{color:inherit;text-decoration:none;border-bottom:2px solid currentColor}
+.calls .pill{display:inline-block;border:1.5px solid var(--ink);border-radius:999px;padding:1px 8px;font-size:12px;font-weight:600;background:#fff}
+.calls .call-pill-dropped{background:#f6e3e1}
+.calls .call-pill-case{background:#e2efe8}
+.calls .call-pill-live{background:var(--marigold)}
+.calls .transcript{font-size:13px;margin:6px 0 0;padding-left:18px}
+.calls .tx-caller b{color:#b3261e}

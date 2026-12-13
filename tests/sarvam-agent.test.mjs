@@ -86,3 +86,40 @@ test('a token pasted with a trailing newline still matches', async () => {
   try { assert.ok(S.authOk('Bearer abcdefghijklmnopqrstuvwxyz0123456789')); assert.ok(!S.authOk('Bearer abcdefghijklmnopqrstuvwxyz012345678')); }
   finally { process.env.SARVAM_TOOL_TOKEN = old; }
 });
+
+test('a call dropped mid-conversation continues when the same caller dials again; calls show on the phone-calls tab', async () => {
+  const PIN = 'calls-pin-12345';
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN, PHONE_CALLS_PIN: PIN }, async port => {
+    const say = async (id, utterance, caller) => (await call(port, { interaction_id: id, utterance, caller })).json();
+    const calls = async (pin = PIN) => fetch(`http://127.0.0.1:${port}/api/cases/phone-calls`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+    // Call 1: consent, the problem, then the line drops (no बंद करो).
+    assert.match((await say('c1', 'हाँ', 'hashA')).say, /7 दिन/, 'the start line says how long Shesh keeps the call');
+    const q = (await say('c1', 'PF क्लेम settled दिखा रहा है पर पैसा नहीं आया', 'hashA')).say;
+    assert.match(q, /सही समझी/);
+    // Call 2, same caller: after consent, Shesh continues with the question that was waiting.
+    const r = await say('c2', 'हाँ', 'hashA');
+    assert.ok(r.say.startsWith('पिछली कॉल बीच में कट गई थी।') && r.say.endsWith(q), r.say);
+    assert.doesNotMatch((await say('c2', 'हाँ', 'hashA')).say, /अपने शब्दों में/, 'the conversation goes on, it does not restart');
+    // Another caller starts fresh.
+    assert.match((await say('c3', 'हाँ', 'hashB')).say, /अपने शब्दों में/);
+    // The console: real callers' words need the phone-calls PIN.
+    assert.equal((await calls('demo')).status, 403);
+    const list = (await (await calls()).json()).calls;
+    const c1 = list.find(c => c.resumedBy), c2 = list.find(c => c.resumedFrom);
+    assert.ok(c1 && c2, JSON.stringify(list.map(c => c.status)));
+    assert.equal(c1.status.key, 'resumed');
+    assert.ok(c1.log.some(l => l.who === 'caller' && /पैसा नहीं आया/.test(l.text)));
+    // "Delete my data" erases the call (and the call it continued) and hangs up.
+    const d = await say('c2', 'मेरा डेटा हटाओ', 'hashA');
+    assert.equal(d.end_call, true); assert.match(d.say, /मिटा दी/);
+    const after = (await (await calls()).json()).calls;
+    assert.ok(!after.some(c => c.resumedBy || c.resumedFrom), 'both calls are gone');
+    // A call the caller ended is not resumed.
+    await say('c4', 'हाँ', 'hashC'); await say('c4', 'बंद करो', 'hashC');
+    assert.match((await say('c5', 'हाँ', 'hashC')).say, /अपने शब्दों में/);
+  });
+  await withServer({ SARVAM_TOOL_TOKEN: TOKEN }, async port => {
+    const r = await fetch(`http://127.0.0.1:${port}/api/cases/phone-calls`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: 'demo' }) });
+    assert.equal(r.status, 403, 'without PHONE_CALLS_PIN the tab stays closed');
+  });
+});
