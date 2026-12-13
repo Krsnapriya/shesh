@@ -11,6 +11,19 @@ India Runs on Voice · Scaler × Wispr Flow · Round 2 · Civic Services
 
 An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing they can identify. The grievance reply just repeats “settled.” Shesh is a voice-first companion for that moment: the worker talks in their own language, Shesh works out what they *mean*, asks only the question that changes the next step, and hands them a follow-up they control.
 
+## Try it in two minutes (mentors)
+
+1. Open **https://shesh-alpha.vercel.app/authority.html** (officer console, simulated government process).
+2. In **Guided demo**, pick a scenario and press **Start demo case**, then **Next step** until it says Done. No sign-in needed: the guided demo uses the public **demo PIN 12345** (type it in the PIN box to use the rest of the console).
+   - **A · re-paid, proved, confirmed:** fictional Savitri (nominee, ₹1,32,400) → identity → guest ID matched → passbook: no credit → officer takes it forward → corrective action → payment re-made → new passbook page: EPFO credit found → callback: she confirms → all six ResolutionLock checks ✓ → **Resolved and verified**.
+   - **B · false closure blocked:** authority says “paid”, no bank proof, callback: she says it has not come → **closure refused** (G ✗, V ?, U ✗), case goes back to the authority.
+   Every Next Step is a real case-engine transition appended to the hash-chained ledger shown on the right; the next step is read from the ledger (refresh-safe, double-click-safe, `expectedSeq` guards concurrent writes). Reset forgets the case in your browser; nothing is deleted.
+3. **Download the final case record** at the end (events, hashes, the six checks).
+4. Sample documents to upload: **/samples.html** (five fictional profiles). On Vercel there is no OCR: those exact files are recognised by SHA-256 fingerprint and labelled “known fictional sample, not read by OCR”; other photos need the Docker build (Tesseract).
+5. Call **080 6427 2179** (dial the 0; +91 80 6427 2179) for the real phone agent.
+
+**What 12345 can and cannot do:** it acts as an officer on fictional profile cases only. It never lists or opens real callers' cases, website filings, phone calls, or passkey enrolment (tested in `tests/e2e-console.test.mjs`). Real staff use passkeys or `OFFICER_PIN` / `HELPDESK_PIN`.
+
 ## What it does
 
 | | |
@@ -67,7 +80,7 @@ Deploy: Vercel (`vercel.json` + `api/index.js`, auto-deploys from `main`) or any
 
 ## Verified
 
-- `npm test`: 234 tests (including on-server OCR of the fictional samples, voice filing, the simulated portal and member records): PassbookMatch (exact, TDS, split, partial, not found, coverage, salary-equals-claim safety, SMS parsing), Indian number idioms (dedh, dhai, sava, paune), the case ladder, RTI/ICS/helper link, the cross-script name matcher, merged banks, every conversation branch, false-commitment guards, the dual-reader gate, screenshot documents, spoken amounts (“das hazaar”), redaction and server boundaries.
+- `npm test`: 283 tests, including `tests/e2e-console.test.mjs` (real HTTP server: all five profiles through every console button, the role matrix, both guided scenarios, demo-PIN scoping) (including on-server OCR of the fictional samples, voice filing, the simulated portal and member records): PassbookMatch (exact, TDS, split, partial, not found, coverage, salary-equals-claim safety, SMS parsing), Indian number idioms (dedh, dhai, sava, paune), the case ladder, RTI/ICS/helper link, the cross-script name matcher, merged banks, every conversation branch, false-commitment guards, the dual-reader gate, screenshot documents, spoken amounts (“das hazaar”), redaction and server boundaries.
 - **CI** builds the Docker image, runs it with no keys and smoke-tests it ([ci.yml](.github/workflows/ci.yml)).
 - **Provider check** ([tools/provider-smoke.mjs](tools/provider-smoke.mjs)) exercises whichever speech provider a server has (VAANI, Gemini or the test stand-in) through the real endpoints.
 

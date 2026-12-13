@@ -35,8 +35,8 @@ T(8.65, 3.3, 3.9, 0.4, '☎  Call Shesh now, any phone in India', { size: 14, bo
 T(8.65, 3.72, 3.9, 0.7, '080 6427 2179', { font: HEAD, size: 32, bold: true, color: WHITE });
 T(8.65, 4.42, 3.9, 0.45, 'A landline: dial the 0 (or +91 80 6427 2179). Say “हाँ”, then your PF problem.', { size: 11.5, color: 'FBE9E7' });
 T(0.6, 5.35, 12.1, 1.2, [
-  [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai): the web app and the phone line, one address that never changes'],
-  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 263 tests · CI'],
+  [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai) · try it: /authority.html → Guided demo → Next Step, demo PIN 12345 (fictional cases only)'],
+  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 283 tests · CI'],
   [{ t: 'Shesh (शेष) means “what remains”. ', i: true }, 'Independent prototype, not affiliated with EPFO or the Government of India. Fictional data only.'],
 ], { size: 12.5, color: 'C9C5BC', para: 4 });
 
@@ -184,7 +184,7 @@ T(8.25, 5.3, 4.45, 1.5, [[{ t: 'Real call, 13 Dec 2026: ', b: true }, '144 s in 
 slide(false, 'Build depth is half of round one. These are the parts that are ours, beyond any API, and the published limits.');
 kicker('BUILD DEPTH · PROOF');
 title('Depth beyond the APIs, and how we tried to break it');
-const big = [['263', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
+const big = [['283', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
 big.forEach(([n, l], i) => {
   const x = 0.6 + i * 3.08;
   T(x, 1.3, 2.9, 0.75, n, { font: HEAD, size: 34, bold: true, color: RED });
@@ -195,7 +195,7 @@ const cards = [
   ['PassbookMatch · two-ledger', 'Scores each bank credit on amount, TDS, splits, timing, wording and monthly pattern; checks PF and pension parts separately.'],
   ['Output gate', 'English and Telugu come only from checked lines; amounts and dates must match the verified Hindi, else Hindi is spoken.'],
   ['Voice filing on a call', 'Matches the caller with one question (birth year), fills the complaint field by field with read-back and consent.'],
-  ['Case ledger · officer console', 'Append-only, hash-chained, encrypted at rest (AES-256-GCM); the portal status is read off the same ledger; ResolutionLock runs six checks.'],
+  ['Case ledger · officer console', 'Append-only, hash-chained (tamper-evident), encrypted at rest (AES-256-GCM); the portal status is read off the same ledger; ResolutionLock runs six checks.'],
   ['A fallback for every provider', 'No VAANI → browser speech; slow voice → wait, never switch voice; no translation → checked line or Hindi; tool down → a safe phrase.'],
 ];
 cards.forEach(([a, b], i) => {
