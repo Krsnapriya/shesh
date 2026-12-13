@@ -65,3 +65,20 @@ a silent caller are written in Hindi; Sarvam machine-translates them for callers
 - Sarvam keeps its own recording and transcript of every call (disclosed in the greeting); Shesh cannot delete those.
 - No call-back or SMS: Shesh has no caller number, and SMS needs DLT registration.
 - No real users yet: the pilot plan is 100 consented cases with one help desk (deck slide 8).
+
+## Sign-in and guest IDs (added 2026-12-13)
+
+**Officers and help desk: passkeys (WebAuthn)**, `channels/auth.mjs`, verified with `node:crypto` (no new dependencies).
+- The officer PIN (`OFFICER_PIN`) only *enrols* a passkey for a named officer. Set `OFFICER_PASSKEY_ONLY=1` and the PIN alone opens nothing.
+- What it resists: phishing (a passkey works only on this domain), a stolen PIN, replay (single-use challenges, 5-minute expiry), cloned keys (signature counter), cookie theft (HttpOnly, Secure, SameSite=Strict, signed with `SESSION_KEY`, 8 hours), silent edits (the officer's name goes on every event in the hash-chained ledger).
+- What it is not: unbreakable. A lost or unlocked officer device, or a compromised server or Upstash account, still matters. Revoke by deleting the officer's entry from the `auth/officers` record.
+
+**Citizens: no Shesh login, by design.** The five portals (EPFO Member Portal, Passbook, EPFiGMS, RTI Online, CPGRAMS) have their own sign-in with UAN, password and OTP. The citizen uses those themselves. Shesh never shows a page that asks for them, because a look-alike login page is exactly what fraudsters use.
+
+**Voice callers: the case number is a guest ID.** A phone case arrives as `Guest ID SH-…: not yet matched`. At the help desk an officer:
+1. checks the caller in person and records `identity_verified`;
+2. records `member_matched` with the method and **only the last 4 digits** of the UAN.
+
+The ledger refuses a match before identity is verified, a full UAN, or a second match.
+
+**Recordings** stay with Sarvam. Shesh never receives audio. The Phone calls tab shows each call's Sarvam interaction ID for finding the recording in Sarvam's call logs, plus the transcript and a downloadable desk document: the request draft, the helper sheet and the transcript.

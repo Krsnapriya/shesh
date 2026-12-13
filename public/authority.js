@@ -79,6 +79,7 @@ function render(v) {
     ['Claim record', `${r.amount != null ? '₹' + Number(r.amount).toLocaleString('en-IN') : '—'} · ${r.status || '—'}${r.settledDate ? ' · ' + r.settledDate : ''}`, `source: ${r.origin || 'unknown'}`],
     ['Citizen says', v.issueText, 'source: citizen, confirmed by read-back'],
     ['Identity', v.case.identity.value === true ? 'Verified by demo officer' : 'Not verified', 'Shesh never verifies identity'],
+    ['Member', v.case.member ? `Matched: UAN ending ${v.case.member.uanLast4} (${v.case.member.method})` : `Guest ID ${v.case.id}: not yet matched to a UAN`, 'matched by the help desk after an identity check; full UAN never stored'],
     ...(v.case.filer ? [['Filed by', v.case.filer.role === 'nominee_or_dependant' ? `Nominee or dependant of the member${v.case.filer.relation ? ` (${v.case.filer.relation})` : ''}: verify their own ID, the nomination or relation proof, and the death certificate if the member has died` : v.case.filer.role === 'member' ? 'The PF member: verify their own ID' : 'Not stated: ask who is filing', 'source: caller, on the phone']] : []),
     ...v.case.evidence.map(e => e.verdict
       ? ['Passbook check', `${VERDICT_TEXT[e.verdict] || e.verdict}${e.matched ? `: ₹${Number(e.matched.amount).toLocaleString('en-IN')} on ${e.matched.date}` : ''}`, `source: document (${e.coverage?.from || '?'} to ${e.coverage?.to || '?'})${e.kind === 'credit_seen' ? ' · counts as independent evidence (V)' : ' · does not change V'}`]
@@ -132,8 +133,20 @@ async function loadCalls() {
     c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
     c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
+    el('p', { class: 'meta' }, 'Recording: held by Sarvam (Shesh never receives audio). Find it in Sarvam Indus call logs under interaction ', el('code', {}, c.interactionId || c.id), '.'),
+    el('p', {}, ...docButtons(c)),
     txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
       el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), l.text)))))));
+}
+function docButtons(c) {
+  const head = `Shesh phone call ${c.interactionId || c.id}\nStarted: ${new Date(c.started).toLocaleString('en-IN')}\nStatus: ${c.status.label}\nHelp-desk case: ${c.deskCaseId || 'not sent'} (identity NOT verified on the phone)\nRecording: held by Sarvam, interaction ${c.interactionId || c.id}\n\n`;
+  const body = head + (c.draft ? `REQUEST DRAFT\n${c.draft}\n\n` : '') + (c.sheet ? `${c.sheet}\n\n` : '') +
+    'TRANSCRIPT (as Shesh heard and decided it)\n' + c.log.map(l => `${l.who === 'caller' ? 'Caller' : l.who === 'shesh-check' ? 'Check' : 'Shesh'}: ${l.text}`).join('\n');
+  const dl = el('button', { type: 'button' }, 'Download desk document');
+  dl.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/plain;charset=utf-8' })); a.download = `shesh-call-${c.deskCaseId || c.caseId || 'draft'}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  const pr = el('button', { type: 'button' }, 'Print');
+  pr.onclick = () => { const w = window.open('', '_blank', 'noopener=no'); if (!w) return; const pre = w.document.createElement('pre'); pre.style.whiteSpace = 'pre-wrap'; pre.textContent = body; w.document.body.append(pre); w.print(); };
+  return [dl, ' ', pr];
 }
 function txDetails(c, ...kids) {
   const d = el('details', {}, ...kids);
@@ -158,6 +171,7 @@ async function act(type) {
   const data = {};
   if (type === 'resolution_returned') { data.kind = $('#resKind').value; data.text = $('#resText').value.trim(); }
   if (type === 'identity_verified') { data.verified = true; data.method = 'demo officer check'; }
+  if (type === 'member_matched') { data.uanLast4 = $('#uanLast4').value.trim(); data.method = $('#matchMethod').value; $('#uanLast4').value = ''; }
   if (type === 'action_recorded') data.kind = 'corrective_action';
   if (type === 'info_requested') data.text = 'Please share the bank passbook page for the settlement date.';
   if (type === 'evidence') { data.kind = 'credit_seen'; data.value = $('#evValue').value === 'true'; }
@@ -253,3 +267,34 @@ try {
 } catch { phoneReady = false; }
 $('#cbPhone').disabled = !phoneReady;
 if (!phoneReady) $('#cbPhoneNote').textContent = 'Real calls are off on this server (needs a Twilio account; see docs/CALLS.md). Use the simulated callback above.';
+
+// ---------- passkey sign-in (WebAuthn): see channels/auth.mjs ----------
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function pkPost(path, body) { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body || {}) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); return j; }
+async function signedIn(name) {
+  $('#pkWho').textContent = `Signed in as ${name} (passkey)`; $('#pkLogout').hidden = false; $('#pkLogin').hidden = true; $('#pinForm').hidden = true; $('#pkEnrol').hidden = true;
+  pin = 'passkey'; callsPin = 'passkey'; await loadList(); alertBox('');
+}
+$('#pkLogin').onclick = async () => {
+  try {
+    if (!window.PublicKeyCredential) throw new Error('This browser has no passkey support.');
+    const o = (await pkPost('/api/auth/login-options')).publicKey;
+    const cred = await navigator.credentials.get({ publicKey: { ...o, challenge: unb64u(o.challenge) } });
+    const r = cred.response;
+    const j = await pkPost('/api/auth/login', { challenge: o.challenge, id: cred.id, clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) });
+    await signedIn(j.name);
+  } catch (x) { alertBox(x.message); }
+};
+$('#pkEnrolForm').onsubmit = async e => {
+  e.preventDefault();
+  try {
+    const o = (await pkPost('/api/auth/register-options', { name: $('#pkName').value, pin: $('#pkPin').value })).publicKey; $('#pkPin').value = '';
+    const cred = await navigator.credentials.create({ publicKey: { ...o, challenge: unb64u(o.challenge), user: { ...o.user, id: unb64u(o.user.id) }, excludeCredentials: o.excludeCredentials.map(c => ({ ...c, id: unb64u(c.id) })) } });
+    const r = cred.response;
+    const j = await pkPost('/api/auth/register', { challenge: o.challenge, id: cred.id, clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.getAuthenticatorData()), publicKey: b64u(r.getPublicKey()), publicKeyAlgorithm: r.getPublicKeyAlgorithm() });
+    await signedIn(j.name);
+  } catch (x) { alertBox(x.message); }
+};
+$('#pkLogout').onclick = async () => { await pkPost('/api/auth/logout'); location.reload(); };
+fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m.officer) signedIn(m.officer.name); if (m.passkeyOnly) $('#pinForm').hidden = true; }).catch(() => {});

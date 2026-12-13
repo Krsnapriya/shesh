@@ -9,7 +9,7 @@ import { startFiling, filingStep, formRecord, filedLine, grievanceNo } from '../
 import { MEMBERS } from '../public/personas.js';
 
 const MOCK = process.env.CALL_MOCK === '1' || !process.env.TWILIO_ACCOUNT_SID;
-const OFFICER_TYPES = ['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned', 'callback_message', 'evidence', 'note'];
+const OFFICER_TYPES = ['accepted', 'identity_verified', 'member_matched', 'info_requested', 'action_recorded', 'resolution_returned', 'callback_message', 'evidence', 'note'];
 
 // Demo mode accepts "demo" and says so; a deployment needs OFFICER_PIN (8+ characters) or the console is closed.
 export function officerPinOk(pin) {
@@ -117,7 +117,7 @@ export async function listCases(pin) {
   return { status: 200, body: { cases: rows, counts } };
 }
 
-export async function officerAction(id, pin, { type, data, expectedSeq }) {
+export async function officerAction(id, pin, { type, data, expectedSeq, officer = null }) {
   if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
   if (!OFFICER_TYPES.includes(type)) return { status: 400, body: { error: 'The officer cannot record that.' } };
   const d = { ...(data || {}) };
@@ -128,7 +128,7 @@ export async function officerAction(id, pin, { type, data, expectedSeq }) {
     for (const k of Object.keys(d)) delete d[k]; Object.assign(d, m);
   }
   for (const k of Object.keys(d)) if (typeof d[k] === 'string') d[k] = d[k].slice(0, 500);
-  try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: 'demo officer (not EPFO)' } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events) }; }
+  try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: officer ? `${String(officer).slice(0, 60)} (passkey, not EPFO)` : 'demo officer (not EPFO)' } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events) }; }
   catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
 }
 

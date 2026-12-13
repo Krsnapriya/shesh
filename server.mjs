@@ -255,15 +255,33 @@ export async function handler(req,res){
       return json(res,200,await S.agentTurn(b,{understand:services.understand}));
     }
     // Authority console and ResolutionLock (channels/cases.mjs). Officer PIN on every read and write.
+    // Officer sign-in with passkeys (channels/auth.mjs). The officer PIN only enrols a passkey.
+    if(url.pathname.startsWith('/api/auth/')){
+      const A=await import('./channels/auth.mjs'); const C=await import('./channels/cases.mjs');
+      const reply=r=>{ const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}; if(r.cookie)h['Set-Cookie']=r.cookie; res.writeHead(r.status,h); return res.end(JSON.stringify(r.body)); };
+      if(url.pathname==='/api/auth/me'&&req.method==='GET')return json(res,200,{officer:A.officerOf(req),passkeyOnly:A.passkeyOnly(),enrolled:await A.enrolledCount()});
+      if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(url.pathname==='/api/auth/logout')return reply({status:200,body:{ok:true},cookie:A.logoutCookie()});
+      const b=await readJSON(req,16*1024);
+      try{
+        if(url.pathname==='/api/auth/register-options')return reply(await A.registerOptions(req,{name:b.name,pinOk:C.officerPinOk(b.pin)}));
+        if(url.pathname==='/api/auth/register')return reply(await A.registerFinish(req,b));
+        if(url.pathname==='/api/auth/login-options')return reply(await A.loginOptions(req));
+        if(url.pathname==='/api/auth/login')return reply(await A.loginFinish(req,b));
+      }catch(e){return json(res,e.status||400,{error:e.status?e.message:'Passkey check failed.'});}
+      return json(res,404,{error:'Not found'});
+    }
     if(url.pathname.startsWith('/api/cases')){
-      const C=await import('./channels/cases.mjs');
-      if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,C.consoleInfo());
+      const C=await import('./channels/cases.mjs'); const A=await import('./channels/auth.mjs'); const officer=A.officerOf(req);
+      if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer,passkeyOnly:A.passkeyOnly()});
+      if(A.passkeyOnly()&&!officer)return json(res,401,{error:'Sign in with your passkey.'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const send=r=>json(res,r.status,r.body);
       if(url.pathname==='/api/cases/attach-passbook'){   // photo in, verdict out; the photo is not kept
         if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-        const b=await readJSON(req,6*1024*1024); const dataUrl=String(b.image||'');
+        const b=await readJSON(req,6*1024*1024); if(officer)b.pin=process.env.OFFICER_PIN||'demo'; const dataUrl=String(b.image||'');
         if(!C.officerPinOk(b.pin))return json(res,403,{error:'Wrong officer PIN.'});
         if(!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl))return json(res,415,{error:'Send a PNG, JPEG or WebP photo'});
         if(!gem&&!localDocs())return json(res,501,{error:'Document reading is not available on this server.'});
@@ -271,12 +289,13 @@ export async function handler(req,res){
         return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:st.transactions,reader:st.model,expectedSeq:b.expectedSeq}));
       }
       const b=await readJSON(req,16*1024);
+      if(officer){b.pin=process.env.OFFICER_PIN||'demo';b.officer=officer.name;}
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-        if(String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
-        if(!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
+        if(!officer&&String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
+        if(!officer&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
         return json(res,200,{calls:await S.recentCalls()});
       }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));

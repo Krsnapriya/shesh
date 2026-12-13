@@ -25,6 +25,7 @@ export const EVENT_RULES = Object.freeze({
   submitted:           { actors: ['shesh'] },
   evidence:            { actors: ['shesh', 'officer'] }, // a fact with a source: document / officer / citizen
   identity_verified:   { actors: ['officer'] },
+  member_matched:      { actors: ['officer'] },            // guest ID (case number) linked to a member after identity_verified: last 4 UAN digits only
   accepted:            { actors: ['officer'] },
   info_requested:      { actors: ['officer'] },
   action_recorded:     { actors: ['officer'] },
@@ -80,7 +81,7 @@ export const and3 = (...xs) => xs.some(x => x === false) ? false : xs.every(x =>
 export function foldCase(events) {
   const c = {
     id: null, issue: null, lang: null, summary: null, record: null, milestones: {}, evidence: [], actions: [],
-    identity: { value: null, by: null }, meaning: null, consent: null, form: null,
+    identity: { value: null, by: null }, member: null, meaning: null, consent: null, form: null,
     resolution: null, callback: null, callbackMessage: null, detailCallback: null, disputes: 0, lastEvent: null,
   };
   for (const e of events) {
@@ -95,6 +96,7 @@ export function foldCase(events) {
       case 'submitted': c.milestones.submitted ??= at; break;
       case 'accepted': c.milestones.acknowledged ??= at; break;
       case 'identity_verified': c.identity = { value: d.verified === true, by: 'officer', method: d.method || null }; break;
+      case 'member_matched': c.member = { uanLast4: d.uanLast4, method: d.method, at }; break;
       case 'info_requested': c.actions.push({ at, kind: 'info_requested', text: d.text || '' }); break;
       case 'action_recorded': c.milestones.investigated ??= at; c.actions.push({ at, kind: d.kind, text: d.text || '' }); break;
       case 'evidence': c.evidence.push({ at, kind: d.kind, value: d.value, source: d.source, by: e.actor, ...(d.verdict ? { verdict: d.verdict, matched: d.matched || null, coverage: d.coverage || null, explain: d.explain || '' } : {}) }); break;
@@ -128,6 +130,11 @@ function check(c, e) {
   if (e.type === 'submitted' && !(c.meaning === true && c.consent === true)) throw new Error('Cannot submit before the citizen confirmed the problem and consented');
   if (['accepted', 'identity_verified', 'info_requested', 'action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.submitted) throw new Error('The case has not been submitted');
   if (['action_recorded', 'resolution_returned'].includes(e.type) && !c.milestones.acknowledged) throw new Error('Accept the case before acting on it');
+  if (e.type === 'member_matched') {
+    if (c.identity?.value !== true) throw new Error('Verify the caller\'s identity before matching the guest ID to a member');
+    if (!/^\d{4}$/.test(String(d.uanLast4 || ''))) throw new Error('Record only the last 4 digits of the UAN');
+    if (c.member) throw new Error('This guest ID is already matched to a member');
+  }
   if (e.type === 'resolution_returned' && !RESOLUTION_KINDS.includes(d.kind)) throw new Error(`Unknown resolution kind: ${d.kind}`);
   if (e.type === 'callback_message') {
     const k = d.kind;

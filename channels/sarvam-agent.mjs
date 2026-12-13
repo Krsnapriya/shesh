@@ -15,6 +15,7 @@ import { gateTranslate, scriptLanguage } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
 import { issueOf } from '../public/resolution.js';
+import { caseSheet, sheetText } from '../public/helpsheet.js';
 
 // A call's record (caller's words after consent, Shesh's replies, the draft) is kept 7 days so a help desk can follow
 // up; the start line says so and "मेरा डेटा हटाओ" erases it. A dropped call can be resumed by the same caller for 48 h.
@@ -349,6 +350,7 @@ export function callStatus(st, at = Date.now()) {
   if (st.conv?.activeCase) return { key: 'case', label: 'Case ready (not sent to the help desk)' };
   return { key: 'dropped', label: 'Dropped mid-conversation: the caller can call again within 48 h and continue' };
 }
+function sheetOf(c) { try { return sheetText(caseSheet(c)); } catch { return null; } }
 export async function recentCalls() {
   const ix = (await store.loadAny('sarvam-index', 'calls')) || [];
   const rows = await Promise.all(ix.map(async id => [id, await store.loadAny('sarvam', id)]));
@@ -361,6 +363,10 @@ export async function recentCalls() {
     waitingFor: st.said?.length ? st.said[st.said.length - 1].say : null,
     resumedFrom: st.resumedFrom ? '…' + st.resumedFrom.slice(-12) : null, resumedBy: st.resumedBy ? '…' + st.resumedBy.slice(-12) : null,
     log: st.log || [],
+    // Sarvam holds the recording; Shesh never receives audio. The full interaction ID finds it in Sarvam's call logs.
+    interactionId: id,
+    // The document the help desk works from: the same helper sheet the web flow downloads.
+    sheet: st.conv?.activeCase ? sheetOf(st.conv.activeCase) : null,
   }));
 }
 

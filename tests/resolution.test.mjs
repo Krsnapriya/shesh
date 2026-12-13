@@ -142,3 +142,13 @@ test('IdentityResolve guides from yes/no only; never verifies identity; never as
   const c = R.foldCase([{ seq: 0, at: '2026-12-11T00:00:00Z', actor: 'shesh', type: 'intake', data: { caseId: 'SH-1', issue: 'settled_not_received' } }]);
   assert.equal(R.predicates(c).I, null);
 });
+
+test('guest ID: matched to a member only after identity is verified, last 4 UAN digits only, once', () => {
+  const m = ev('officer', 'member_matched', { uanLast4: '4321', method: 'In person: Aadhaar card and UAN card seen' });
+  assert.equal(R.foldCase(intake()).member, null);
+  assert.throws(() => R.foldCase([...intake(), m]), /Verify the caller/);
+  const ok = [...intake(), ev('officer', 'identity_verified', { verified: true })];
+  assert.throws(() => R.foldCase([...ok, ev('officer', 'member_matched', { uanLast4: '100123454321' })]), /last 4/);
+  assert.equal(R.foldCase([...ok, m]).member.uanLast4, '4321');
+  assert.throws(() => R.foldCase([...ok, m, m]), /already matched/);
+});

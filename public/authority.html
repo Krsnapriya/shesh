@@ -20,6 +20,11 @@
   <section class="desk-col" aria-labelledby="listTitle">
     <h2 class="desk-h" id="listTitle"><span class="num" aria-hidden="true">01</span>Officer desk <small id="counts"></small></h2>
     <p class="note" id="demoNote"></p>
+    <div id="passkeyBox" class="row"><button class="btn" type="button" id="pkLogin">Sign in with passkey</button> <span id="pkWho" class="note"></span> <button class="btn" type="button" id="pkLogout" hidden>Sign out</button></div>
+    <details id="pkEnrol"><summary>Enrol a passkey (first time, needs the officer PIN once)</summary>
+      <form id="pkEnrolForm" class="row"><input id="pkName" autocomplete="name" placeholder="Officer name" aria-label="Officer name"/> <input id="pkPin" type="password" autocomplete="off" placeholder="Officer PIN" aria-label="Officer PIN for enrolment"/> <button class="btn" type="submit">Create passkey</button></form>
+      <p class="note">A passkey lives in this phone or laptop (fingerprint, face or device PIN). It only works on this site, so a fake site cannot steal it. Shesh never asks for a UAN, portal password or OTP: members sign in to EPFO's own portals themselves.</p>
+    </details>
     <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo: demo)" aria-label="Officer PIN"/> <button class="btn" type="submit">Sign in</button></form>
     <div class="tabs" role="tablist" aria-label="Officer views">
       <button type="button" role="tab" id="tabCases" aria-selected="true" aria-controls="paneCases">Cases</button>
@@ -63,6 +68,11 @@
     <div class="row actions">
       <button class="btn" data-act="accepted">Accept for investigation</button>
       <button class="btn" data-act="identity_verified">Record identity verified</button>
+    </div>
+    <div class="row">
+      <input id="uanLast4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="Last 4 of UAN" aria-label="Last 4 digits of the UAN, seen on the member's own document" autocomplete="off">
+      <select id="matchMethod" aria-label="How identity was checked"><option>In person: Aadhaar card and UAN card seen</option><option>In person: passbook and photo ID seen</option><option>Nominee: own ID, nomination and death certificate seen</option></select>
+      <button class="btn" data-act="member_matched">Match guest ID to member</button>
       <button class="btn" data-act="info_requested">Request more information</button>
       <button class="btn" data-act="action_recorded">Record corrective action</button>
     </div>
