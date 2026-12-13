@@ -283,25 +283,26 @@ export async function handler(req,res){
       if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer:officer&&{name:officer.name,role:officer.role},passkeyOnly:A.passkeyOnly()});
       if(A.passkeyOnly()&&!officer&&!['/api/cases/from-web','/api/cases/intake-simulated','/api/cases/info'].includes(url.pathname))return json(res,401,{error:'Sign in with your passkey.'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
-      if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!allow(ip,0.2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const send=r=>json(res,r.status,r.body);
       if(url.pathname==='/api/cases/attach-passbook'){   // photo in, verdict out; the photo is not kept
-        if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(!allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,6*1024*1024); if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'}); const dataUrl=String(b.image||'');
         if(!C.can(C.whoOf(b.pin),'attach_passbook'))return json(res,403,{error:'Your role cannot attach a passbook (or you are not signed in).'});
-        if(b.sample){ const {SAMPLE_PASSBOOK_ROWS}=await import('./public/sample-passbook-rows.js'); const rows=SAMPLE_PASSBOOK_ROWS[String(b.sample)];
+        if(b.sample){ const {SAMPLE_PASSBOOK_ROWS,REPAID_PASSBOOK_ROWS}=await import('./public/sample-passbook-rows.js'); const k=String(b.sample);
+          const rows=b.repaid?REPAID_PASSBOOK_ROWS[k]:SAMPLE_PASSBOOK_ROWS[k];
           if(!rows)return json(res,404,{error:'No such fictional passbook.'});
           return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:rows,reader:'fictional sample rows (same as the photo)',expectedSeq:b.expectedSeq})); }
         if(!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl))return json(res,415,{error:'Send a PNG, JPEG or WebP photo'});
-        if(!gem&&!localDocs())return json(res,501,{error:'Document reading is not available on this server.'});
-        const st=await readStatement(dataUrl);
+        // Without a reader, only the fictional sample photos are known (by fingerprint); anything else asks for typed rows.
+        let st; try{ st=await readStatement(dataUrl); }catch(e){ return json(res,e.status||502,{error:e.status===501?'This server has no document reader: only the fictional sample passbooks (/samples.html) are recognised. Use the local OCR build for other photos.':'The passbook could not be read.'}); }
         return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:st.transactions,reader:st.model,expectedSeq:b.expectedSeq}));
       }
       const b=await readJSON(req,16*1024);
       // A passkey session becomes a trusted identity with its role; a PIN stays a string and cases.mjs maps it to a role.
       if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
       if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); return send(await C.createFromWeb(b)); }
-      if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
+      if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
@@ -311,7 +312,8 @@ export async function handler(req,res){
       }
       if(url.pathname==='/api/cases/translate'){   // officer reads a call or case in Hindi, English or Telugu (machine translation)
         const S=await import('./channels/sarvam-agent.mjs');
-        if(!officer&&!C.realRoleOfPin(b.pin)&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Sign in first.'});
+        // The demo PIN may translate what is on screen (fictional cases); /api/translate is already public, so this opens nothing new.
+        if(!officer&&!C.realRoleOfPin(b.pin)&&!S.phoneCallsPinOk(b.pin)&&!C.whoOf(b.pin)?.demo)return json(res,403,{error:'Sign in first.'});
         const target=['hi-IN','en-IN','te-IN'].includes(b.target)?b.target:null; const texts=Array.isArray(b.texts)?b.texts.slice(0,60).map(t=>String(t).slice(0,900)):[];
         if(!target)return json(res,400,{error:'Pick Hindi, English or Telugu.'});
         const key=process.env.SARVAM_API_KEY;

@@ -369,3 +369,85 @@ $('#inviteForm').onsubmit = async e => { e.preventDefault();
   try { const j = await pkPost('/api/auth/invite', { name: $('#invName').value, role: $('#invRole').value });
     $('#invOut').textContent = `Invite for ${j.name} (${j.role}): ${j.code} · valid 24 hours, one use. They open this console on their own phone or laptop → Enrol a passkey → paste the code.`; }
   catch (x) { $('#invOut').textContent = x.message; } };
+
+// ---------- Guided demo: one fictional case, one real case-engine transition per Next Step ----------
+// The next step is worked out from the case's own ledger (not a counter), so a refresh, a double click or a second tab
+// cannot skip or repeat a step; every write carries expectedSeq, and a conflict just reloads the case.
+const G_KEY = 'shesh-guided-demo';
+const has = (ev, t, f = () => true) => ev.some(e => e.type === t && f(e.data || {}));
+const docs = ev => ev.filter(e => e.type === 'evidence' && e.data?.source === 'document').length;
+const G_PERSONA = 'savitri';
+const gAct = (g, v, type, data = {}) => post('/api/cases/act', { id: g.id, pin, type, data, expectedSeq: v.events.length });
+const gPassbook = (g, v, repaid) => post('/api/cases/attach-passbook', { id: g.id, pin, sample: G_PERSONA, repaid, expectedSeq: v.events.length })
+  .then(j => { gLog(`PassbookMatch: ${VERDICT_TEXT[j.check.verdict] || j.check.verdict}. ${j.check.explain} (fictional sample rows, not OCR)`); return j; });
+const gCallback = (g, v, heard) => post('/api/cases/callback-simulated', { id: g.id, pin, replies: CALLBACK[heard]['hi-IN'], expectedSeq: v.events.length })
+  .then(j => { for (const l of j.transcript || []) gLog(`${l.who === 'shesh' ? 'Shesh' : 'Savitri'}: ${l.text}`); return j; });
+const G_STEPS = {
+  A: [
+    ['Help desk verifies the caller’s identity', ev => has(ev, 'identity_verified'), (g, v) => gAct(g, v, 'identity_verified', { verified: true, method: 'Guided demo: Aadhaar card seen at the desk (simulated)' })],
+    ['Guest ID matched to the member record (last 4 UAN digits only)', ev => has(ev, 'member_matched'), (g, v) => gAct(g, v, 'member_matched', { uanLast4: PERSONAS[G_PERSONA].member.uanMasked.slice(-4), method: 'Guided demo (simulated)' })],
+    ['Bank passbook checked: PassbookMatch looks for the ₹1,32,400 credit', ev => docs(ev) >= 1, (g, v) => gPassbook(g, v, false)],
+    ['Officer takes the case forward (simulated authority)', ev => has(ev, 'accepted'), (g, v) => gAct(g, v, 'accepted')],
+    ['Investigation: corrective action recorded (nominee bank details re-verified)', ev => has(ev, 'action_recorded'), (g, v) => gAct(g, v, 'action_recorded', { kind: 'corrective_action', text: 'Nominee bank details re-verified (simulated)' })],
+    ['Authority returns its resolution: payment re-made', ev => has(ev, 'resolution_returned'), (g, v) => gAct(g, v, 'resolution_returned', { kind: 'payment_reprocessed', text: 'Payment re-made to the nominee (simulated)' })],
+    ['New passbook page: PassbookMatch finds the EPFO credit (independent evidence)', ev => docs(ev) >= 2, (g, v) => gPassbook(g, v, true)],
+    ['Officer sets the callback message (fixed wording only)', ev => has(ev, 'callback_message'), (g, v) => gAct(g, v, 'callback_message', { kind: 'credited', date: '2026-12-12' })],
+    ['Callback (simulated): Savitri confirms the money arrived', ev => has(ev, 'callback_result'), (g, v) => gCallback(g, v, 'received')],
+  ],
+  B: [
+    ['Help desk verifies the caller’s identity', ev => has(ev, 'identity_verified'), (g, v) => gAct(g, v, 'identity_verified', { verified: true, method: 'Guided demo: Aadhaar card seen at the desk (simulated)' })],
+    ['Bank passbook checked: PassbookMatch finds no EPFO credit', ev => docs(ev) >= 1, (g, v) => gPassbook(g, v, false)],
+    ['Officer takes the case forward (simulated authority)', ev => has(ev, 'accepted'), (g, v) => gAct(g, v, 'accepted')],
+    ['Authority says: payment traced and credited (no proof attached)', ev => has(ev, 'resolution_returned'), (g, v) => gAct(g, v, 'resolution_returned', { kind: 'payment_traced_credited', text: 'Authority: paid on 11 Dec (simulated; no bank proof)' })],
+    ['Officer sets the callback message: “credited”', ev => has(ev, 'callback_message'), (g, v) => gAct(g, v, 'callback_message', { kind: 'credited', date: '2026-12-11' })],
+    ['Callback (simulated): Savitri says the money has NOT come', ev => has(ev, 'callback_result'), (g, v) => gCallback(g, v, 'not_received')],
+  ],
+};
+const gLog = m => $('#gLog').append(el('li', {}, m));
+const gLoad = () => { try { return JSON.parse(localStorage.getItem(G_KEY)) || null; } catch { return null; } };
+let gBusy = false;
+function gPaint(g, v) {
+  const steps = G_STEPS[g.scenario], ev = v?.events || [];
+  const next = steps.findIndex(s => !s[1](ev));
+  const call = el('li', { class: 'done' }, `✓ 1. Incoming call (simulated): consent, read-back, MeaningLock confirms the problem, case filed`);
+  $('#gSteps').replaceChildren(call, ...steps.map((s, i) => el('li', { class: s[1](ev) ? 'done' : i === next ? 'on' : '' }, `${s[1](ev) ? '✓' : i === next ? '▶' : '·'} ${i + 2}. ${s[0]}`)),
+    el('li', { class: next < 0 ? 'on' : '' }, `${next < 0 ? '▶' : '·'} ${steps.length + 2}. ResolutionLock checks all six; final case record`));
+  const P = v.predicates || {};
+  const six = ['I', 'M', 'A', 'G', 'V', 'U'].map(k => `${k} ${P[k] === true ? '✓' : P[k] === false ? '✗' : '?'}`).join('  ');
+  $('#gNow').textContent = `${v.grievanceNo || g.id} · ${v.headline?.text || ''} · ResolutionLock: ${six} → ${P.R === true ? 'CLOSURE ALLOWED' : 'closure refused'}`;
+  $('#gNext').disabled = next < 0; $('#gNext').textContent = next < 0 ? 'Done' : 'Next step';
+  if (next < 0 && !$('#gRecord')) $('#gNow').after(el('p', { id: 'gRecord' }, Object.assign(el('button', { class: 'btn', type: 'button' }, 'Download the final case record'), { onclick: () => gRecord(v) })));
+}
+function gRecord(v) {
+  const P = v.predicates, lines = [`Shesh case record · ${v.grievanceNo || v.case.id} · SIMULATED government process, fictional member`, `Status: ${v.headline.text}`,
+    `ResolutionLock: ${['I', 'M', 'A', 'G', 'V', 'U'].map(k => `${k}=${P[k]}`).join(' ')} → R=${P.R} (closure only when all six are true)`,
+    `Ledger: ${v.events.length} events, hash chain ${v.chain?.ok ? 'intact' : 'BROKEN'} (tamper-evident, not immutable)`, '',
+    ...v.events.map(e => `${e.seq}. ${e.at} · ${e.actor} · ${e.type}${e.data?.verdict ? ` · ${e.data.verdict}` : ''}${e.data?.kind ? ` · ${e.data.kind}` : ''}${e.data?.outcome ? ` · ${e.data.outcome}` : ''} · ${String(e.hash).slice(0, 16)}…`)];
+  const a = el('a', { href: URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' })), download: `shesh-case-${v.case.id}.txt` }); a.click();
+}
+async function gRefresh(g) { const v = await post('/api/cases/get', { id: g.id, pin }); render(v); gPaint(g, v); return v; }
+async function gEnsurePin() { if (!pin && $('#pkLogout').hidden) pin = '12345'; showRole(await post('/api/cases/whoami', { pin }).catch(() => null)); await loadList().catch(() => {}); }
+$('#gStart').onclick = async () => {
+  if (gBusy) return; gBusy = true; $('#gStart').disabled = true; $('#gLog').replaceChildren(); $('#gRecord')?.remove();
+  try {
+    await gEnsurePin();
+    const scenario = $('#gScenario').value, p = PERSONAS[G_PERSONA];
+    gLog('Calling… (simulated phone call with fictional Savitri; the server replays her answers through the real filing engine)');
+    const j = await post('/api/cases/intake-simulated', { persona: G_PERSONA, replies: [p.filing.birthYear, ...Array(9).fill(p.answers.yes)], pin });
+    for (const l of j.transcript) gLog(`${l.who === 'shesh' ? 'Shesh' : 'Savitri'}: ${l.text}`);
+    if (!j.submitted) throw new Error('The simulated call did not file a case.');
+    const g = { id: j.caseId, scenario }; localStorage.setItem(G_KEY, JSON.stringify(g));
+    await gRefresh(g); await loadList();
+  } catch (e) { toast(e.message); } finally { gBusy = false; $('#gStart').disabled = false; }
+};
+$('#gNext').onclick = async () => {
+  const g = gLoad(); if (!g || gBusy) return; gBusy = true; $('#gNext').disabled = true;
+  try {
+    const v = await post('/api/cases/get', { id: g.id, pin });
+    const step = G_STEPS[g.scenario].find(s => !s[1](v.events));
+    if (step) { try { await step[2](g, v); } catch (e) { if (!/expected|changed|conflict|409/i.test(e.message)) throw e; gLog('Someone else moved this case on; reloaded it.'); } }
+    await gRefresh(g); await loadList();
+  } catch (e) { toast(e.message); $('#gNext').disabled = false; } finally { gBusy = false; }
+};
+$('#gReset').onclick = () => { localStorage.removeItem(G_KEY); $('#gSteps').replaceChildren(); $('#gLog').replaceChildren(); $('#gNow').textContent = 'Reset. Start a new demo case (the old one stays in the ledger; nothing is deleted).'; $('#gNext').disabled = true; $('#gRecord')?.remove(); };
+(async () => { const g = gLoad(); if (!g) return; try { await gEnsurePin(); $('#gScenario').value = g.scenario; await gRefresh(g); } catch { localStorage.removeItem(G_KEY); } })();

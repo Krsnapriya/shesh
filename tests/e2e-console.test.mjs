@@ -160,3 +160,52 @@ test('uploading a fictional sample file is recognised without a document reader;
   }
   assert.equal(knownSample(du('sample-epfo.png'), 'claim'), null);
 });
+
+test('guided demo B: authority says paid, citizen says no, no independent credit → ResolutionLock refuses closure', async () => {
+  const D = { label: 'demo PIN', pin: '12345' };
+  const id = await file('savitri');
+  ok(await act(id, D, 'identity_verified', { verified: true, method: 'demo' }), 'identity');
+  const v0 = await post('/api/cases/get', { id, pin: D.pin });
+  assert.equal(ok(await post('/api/cases/attach-passbook', { id, pin: D.pin, sample: 'savitri', expectedSeq: v0.body.events.length }), 'passbook').check.verdict, 'NOT_FOUND');
+  ok(await act(id, D, 'accepted'), 'accept');
+  ok(await act(id, D, 'resolution_returned', { kind: 'payment_traced_credited', text: 'Authority: paid' }), 'resolution');
+  ok(await act(id, D, 'callback_message', { kind: 'credited', date: '2026-12-11' }), 'message');
+  const v1 = await post('/api/cases/get', { id, pin: D.pin });
+  const cb = ok(await post('/api/cases/callback-simulated', { id, pin: D.pin, replies: CB.not_received['hi-IN'], expectedSeq: v1.body.events.length }), 'callback');
+  assert.equal(cb.headline.id, 'disputed');
+  const v = (await post('/api/cases/get', { id, pin: D.pin })).body;
+  assert.notEqual(v.predicates.R, true); assert.equal(v.predicates.U, false); assert.equal(v.predicates.G, false);
+});
+
+test('demo PIN 12345: fictional cases only; no real filings, no phone calls, no enrolment', async () => {
+  const fict = await file('ramesh');
+  const web = (await post('/api/cases/from-web', { summary: 'PF settled, money not in bank', lang: 'hi-IN', draft: 'Request: my PF was settled but the money is not in my bank.', consent: true })).body.caseId;
+  assert.ok(web, 'a website filing exists');
+  assert.equal((await post('/api/cases/get', { id: fict, pin: '12345' })).status, 200);
+  assert.equal((await post('/api/cases/get', { id: web, pin: '12345' })).status, 404, 'a real filing is invisible');
+  assert.equal((await post('/api/cases/act', { id: web, pin: '12345', type: 'note', data: { text: 'x' }, expectedSeq: 1 })).status, 404);
+  assert.ok(!(await post('/api/cases/list', { pin: '12345' })).body.cases.some(c => c.id === web), 'not listed');
+  assert.equal((await post('/api/cases/get', { id: web, pin: PINS.officer })).status, 200, 'the real officer still sees it');
+  assert.equal((await post('/api/cases/phone-calls', { pin: '12345' })).status, 403);
+  assert.equal((await post('/api/auth/register-options', { name: 'x', pin: '12345' })).status, 403);
+});
+
+test('guided demo A: no credit, payment re-made, new passbook shows it, citizen confirms → all six predicates true, closed', async () => {
+  const D = { label: 'demo PIN', pin: '12345' };
+  const id = await file('savitri');
+  ok(await act(id, D, 'identity_verified', { verified: true, method: 'demo' }), 'identity');
+  ok(await act(id, D, 'member_matched', { uanLast4: PERSONAS.savitri.member.uanMasked.slice(-4), method: 'demo' }), 'match');
+  let v = await post('/api/cases/get', { id, pin: D.pin });
+  assert.equal(ok(await post('/api/cases/attach-passbook', { id, pin: D.pin, sample: 'savitri', expectedSeq: v.body.events.length }), 'pb').check.verdict, 'NOT_FOUND');
+  ok(await act(id, D, 'accepted'), 'accept');
+  ok(await act(id, D, 'action_recorded', { kind: 'corrective_action' }), 'action');
+  ok(await act(id, D, 'resolution_returned', { kind: 'payment_reprocessed', text: 'Re-paid' }), 'resolution');
+  v = await post('/api/cases/get', { id, pin: D.pin });
+  assert.equal(ok(await post('/api/cases/attach-passbook', { id, pin: D.pin, sample: 'savitri', repaid: true, expectedSeq: v.body.events.length }), 'pb2').check.verdict, 'MATCH_FULL');
+  ok(await act(id, D, 'callback_message', { kind: 'credited', date: '2026-12-12' }), 'message');
+  v = await post('/api/cases/get', { id, pin: D.pin });
+  const cb = ok(await post('/api/cases/callback-simulated', { id, pin: D.pin, replies: CB.received['hi-IN'], expectedSeq: v.body.events.length }), 'callback');
+  const f = (await post('/api/cases/get', { id, pin: D.pin })).body;
+  assert.deepEqual(f.predicates, { I: true, M: true, A: true, G: true, V: true, U: true, R: true });
+  assert.equal(cb.headline.id, 'verified_closed');
+});

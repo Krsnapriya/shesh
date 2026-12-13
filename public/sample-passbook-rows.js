@@ -222,3 +222,8 @@ export const SAMPLE_PASSBOOK_ROWS = Object.freeze({
   }
  ]
 });
+
+// Guided demo, scenario A: Savitri's passbook page after the authority re-made the payment (fictional; not a rendered image).
+export const REPAID_PASSBOOK_ROWS = Object.freeze({
+  savitri: Object.freeze([...SAMPLE_PASSBOOK_ROWS.savitri, Object.freeze({ date: '2026-12-12', description: 'NEFT EPFO DEATH CLAIM SETTL DEMO-PF-04', credit: 132400, debit: null })]),
+});

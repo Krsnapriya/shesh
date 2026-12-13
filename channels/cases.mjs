@@ -42,9 +42,17 @@ export function roleOfPin(pin) {
   return null;
 }
 /* Real callers' words (phone calls, translation) never open with the demo PIN. */
-export const realRoleOfPin = pin => (pin === 'demo' && !process.env.OFFICER_PIN) ? null : roleOfPin(pin);
+export const realRoleOfPin = pin => ((pin === 'demo' && !process.env.OFFICER_PIN) || isDemoPin(pin)) ? null : roleOfPin(pin);
+/* Public demo PIN (default 12345; DEMO_PIN='' turns it off): acts as an officer, but only on fictional profile cases.
+   Never opens phone calls, website filings, translation or enrolment (those use realRoleOfPin / officerPinOk). */
+export const DEMO_PIN = process.env.DEMO_PIN ?? '12345';
+const isDemoPin = pin => typeof pin === 'string' && DEMO_PIN.length > 0 && pin === DEMO_PIN;
+export const fictionalCase = events => !!(events[0]?.data?.persona && PERSONAS[events[0].data.persona]);
+const hiddenFrom = (who, events) => !!who.demo && !fictionalCase(events);
+const NOT_FOUND = { status: 404, body: { error: 'Case not found or expired.' } };
 export function whoOf(pin) {
   if (pin && typeof pin === 'object') return pin[TRUST] && ROLES.includes(pin.role) ? pin : null;
+  if (isDemoPin(pin)) return { role: 'officer', name: 'Demo PIN', via: 'public demo PIN, fictional cases only', demo: true };
   const r = roleOfPin(pin); return r ? { role: r, name: `${ROLE_NAME[r]} PIN`, via: 'pin' } : null;
 }
 export const can = (who, perm) => !!who && (PERMS[who.role] || []).includes(perm);
@@ -111,7 +119,7 @@ function deskPinOk(pin) {
 // A filing runs about a dozen turns (match, four or five fields, a correction, consent): room for all of them.
 const MAX_FILING_REPLIES = 24;
 export async function simulatedIntake({ persona: pid, replies, summary, pin }) {
-  if (!MOCK && !deskPinOk(pin)) return { status: 403, body: { error: 'On this server a simulated call needs the help-desk PIN (the one used for real calls).' } };
+  if (!MOCK && !deskPinOk(pin) && !isDemoPin(pin)) return { status: 403, body: { error: 'On this server a simulated call needs the help-desk PIN (the one used for real calls).' } };
   const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
   summary = summary || p.summary || undefined;
   let { f, say } = startFiling({ member: p.member, record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
@@ -161,7 +169,7 @@ export async function createFromWeb({ summary, lang, draft, sheet, filer, consen
 }
 export async function getCase(id, pin) {
   const who = whoOf(pin); if (!who) return NO_SIGNIN;
-  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const events = await ledger.read(id); if (!events.length || hiddenFrom(who, events)) return NOT_FOUND;
   const v = view(events, who);
   const web = await store.loadAny('web-doc', id); if (web) v.webDoc = web;
   if (events[0].data?.call) { const S = await import('./sarvam-agent.mjs'); v.call = await S.callForCase(events[0].data.call); v.callId = events[0].data.call; }
@@ -172,7 +180,7 @@ export async function listCases(pin) {
   const who = whoOf(pin); if (!who) return NO_SIGNIN;
   const ids = await ledger.list(); const rows = [];
   for (const id of ids.slice(0, 200)) {
-    const ev = await ledger.read(id); if (!ev.length) continue;
+    const ev = await ledger.read(id); if (!ev.length || hiddenFrom(who, ev)) continue;
     const v = view(ev);
     rows.push({ id, issue: v.issueText, headline: v.headline, amount: v.case.record?.amount ?? null, origin: v.case.record?.origin || null, lang: v.case.lang, updated: ev[ev.length - 1].at, seq: ev.length, chainOk: v.chain.ok, R: v.predicates.R });
   }
@@ -184,6 +192,7 @@ export async function officerAction(id, pin, { type, data, expectedSeq }) {
   const who = whoOf(pin); if (!who) return NO_SIGNIN;
   if (OFFICER_TYPES.includes(type) && !can(who, type)) return noRole(who, `record "${type}"`);
   if (!OFFICER_TYPES.includes(type)) return { status: 400, body: { error: 'The officer cannot record that.' } };
+  if (who.demo && hiddenFrom(who, await ledger.read(id))) return NOT_FOUND;
   const d = { ...(data || {}) };
   if (type === 'evidence') { d.source = 'officer'; d.kind = d.kind === 'credit_seen' ? 'credit_seen' : String(d.kind || 'note').slice(0, 40); }
   if (type === 'callback_message') {   // only the fixed fields: nothing the officer types reaches the callback
@@ -199,7 +208,7 @@ export async function officerAction(id, pin, { type, data, expectedSeq }) {
 /* Simulated callback: the case's own language, the citizen's replies from the console's simulator. */
 export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
   const who = whoOf(pin); if (!who) return NO_SIGNIN; if (!can(who, 'callback')) return noRole(who, 'call the citizen back');
-  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const events = await ledger.read(id); if (!events.length || hiddenFrom(who, events)) return NOT_FOUND;
   const c = foldCase(events);
   const ready = callbackReady(c); if (!ready.ok) return { status: 409, body: { error: ready.error } };
   let { cb, say } = startCallback(id, c.lang, ready.message); const transcript = [{ who: 'shesh', text: say }]; let event = null;
@@ -231,7 +240,7 @@ export const CALLBACK_SCRIPTS = Object.freeze({
 export const MATCHED = Object.freeze(['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT']);
 export async function attachPassbook(id, pin, { transactions, reader, expectedSeq }) {
   const who = whoOf(pin); if (!who) return NO_SIGNIN; if (!can(who, 'attach_passbook')) return noRole(who, 'attach a passbook');
-  const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
+  const events = await ledger.read(id); if (!events.length || hiddenFrom(who, events)) return NOT_FOUND;
   const c = foldCase(events);
   if (!c.milestones.submitted) return { status: 409, body: { error: 'The case has not been filed yet.' } };
   if (!(c.record?.amount > 0) || !c.record?.settledDate) return { status: 422, body: { error: 'The case has no claim amount and settlement date to compare with.' } };

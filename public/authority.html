@@ -33,7 +33,21 @@
       <p id="invOut" class="note"></p>
       <ol id="officerList" class="note"></ol>
     </section>
-    <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo: demo)" aria-label="Officer PIN"/> <button class="btn" type="submit">Sign in</button></form>
+    <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo PIN: 12345)" aria-label="Officer PIN"/> <button class="btn" type="submit">Sign in</button></form>
+    <p class="note">Mentors: the demo PIN is <b>12345</b>. It opens only fictional profile cases (never real callers, calls or website filings).</p>
+    <details class="real" id="guide" open>
+      <summary>Guided demo: Next Step through one whole case</summary>
+      <p class="note">Simulated government process, fictional member. Every Next Step is a real transition in the case engine and adds events to this case's hash-chained ledger (shown on the right). Your case is kept in this browser only.</p>
+      <div class="row">
+        <select id="gScenario" aria-label="Scenario"><option value="A">A · Money re-paid, proved and confirmed → closes</option><option value="B">B · Authority says paid, citizen says no → closure refused</option></select>
+        <button class="btn" id="gStart" type="button">Start demo case</button>
+        <button class="btn" id="gNext" type="button" disabled>Next step</button>
+        <button class="btn" id="gReset" type="button">Reset demo</button>
+      </div>
+      <p class="note" id="gNow" aria-live="polite"></p>
+      <ol class="transcript" id="gSteps"></ol>
+      <ol class="transcript" id="gLog" aria-live="polite"></ol>
+    </details>
     <div class="tabs" role="tablist" aria-label="Officer views">
       <button type="button" role="tab" id="tabCases" aria-selected="true" aria-controls="paneCases">Cases</button>
       <button type="button" role="tab" id="tabMembers" aria-selected="false" aria-controls="paneMembers">Member records</button>
