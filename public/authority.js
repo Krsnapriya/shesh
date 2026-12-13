@@ -79,6 +79,7 @@ function render(v) {
     ['Claim record', `${r.amount != null ? '₹' + Number(r.amount).toLocaleString('en-IN') : '—'} · ${r.status || '—'}${r.settledDate ? ' · ' + r.settledDate : ''}`, `source: ${r.origin || 'unknown'}`],
     ['Citizen says', v.issueText, 'source: citizen, confirmed by read-back'],
     ['Identity', v.case.identity.value === true ? 'Verified by demo officer' : 'Not verified', 'Shesh never verifies identity'],
+    ...(v.case.filer ? [['Filed by', v.case.filer.role === 'nominee_or_dependant' ? `Nominee or dependant of the member${v.case.filer.relation ? ` (${v.case.filer.relation})` : ''}: verify their own ID, the nomination or relation proof, and the death certificate if the member has died` : v.case.filer.role === 'member' ? 'The PF member: verify their own ID' : 'Not stated: ask who is filing', 'source: caller, on the phone']] : []),
     ...v.case.evidence.map(e => e.verdict
       ? ['Passbook check', `${VERDICT_TEXT[e.verdict] || e.verdict}${e.matched ? `: ₹${Number(e.matched.amount).toLocaleString('en-IN')} on ${e.matched.date}` : ''}`, `source: document (${e.coverage?.from || '?'} to ${e.coverage?.to || '?'})${e.kind === 'credit_seen' ? ' · counts as independent evidence (V)' : ' · does not change V'}`]
       : ['Evidence', `${e.kind}: ${e.value}`, `source: ${e.source}`]),
@@ -125,12 +126,14 @@ async function loadCalls() {
       c.resumedFrom ? ` · continues call ${c.resumedFrom}` : '', c.resumedBy ? ` · continued in call ${c.resumedBy}` : ''),
     c.caseId ? el('p', {}, el('b', {}, `Case ${c.caseId}`), c.nextStep ? ` · first step: ${c.nextStep}` : '') : '',
     c.deskCaseId ? el('p', {}, 'Sent to the help desk as ', deskLink(c.deskCaseId), '. Identity NOT verified: the phone takes no UAN, Aadhaar or OTP. Verify the caller when they come or call with this number, then file with their own UAN and OTP.') : '',
+    c.speakerChange ? el('p', { class: 'note' }, `Possible change of speaker (guessed from Hindi verb gender, not from the voice)${c.speakerChange.helper ? `: speaking as the member's ${c.speakerChange.helper}` : ''}. Verify who is filing.`) : '',
+    c.filer ? el('p', {}, c.filer.role === 'nominee_or_dependant' ? `Filed by a nominee or dependant${c.filer.relation ? ` (${c.filer.relation})` : ''}.` : c.filer.role === 'member' ? 'Filed by the PF member.' : 'Who is filing: not stated.') : '',
     c.deskState === 'asked' ? el('p', { class: 'note' }, 'Shesh has asked the caller whether to send the case to the help desk.') : '',
     c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
     c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
     txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
-      el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), l.text)))))));
+      el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), l.text)))))));
 }
 function txDetails(c, ...kids) {
   const d = el('details', {}, ...kids);

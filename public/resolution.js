@@ -88,7 +88,7 @@ export function foldCase(events) {
     c.lastEvent = e.type;
     const at = e.at, d = e.data || {};
     switch (e.type) {
-      case 'intake': Object.assign(c, { id: d.caseId, issue: d.issue, lang: d.lang, summary: d.summary || null, record: d.record || null }); break;
+      case 'intake': Object.assign(c, { id: d.caseId, issue: d.issue, lang: d.lang, summary: d.summary || null, record: d.record || null, filer: d.filer || null }); break;
       case 'form_confirmed': c.form = { memberId: d.memberId || null, identityMatch: d.identityMatch ?? null, fields: d.fields || {} }; break;
       case 'meaning_confirmed': c.meaning = d.confirmed === true; break;
       case 'consent': c.consent = d.given === true; break;

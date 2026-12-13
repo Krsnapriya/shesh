@@ -1,0 +1,67 @@
+# Languages, tech stack and security
+
+Status on 13 Dec 2026. Everything here is checked against the code; open items are listed as open.
+
+## Languages
+
+Shesh's own replies exist in **three languages**. Speech recognition can hear more, but a caller in any other language
+is answered in Hindi.
+
+| | Hindi | English | Telugu | Kannada | Bengali, Tamil, Marathi, Gujarati, Malayalam, Punjabi, Odia |
+|---|---|---|---|---|---|
+| **Shesh's replies** (rules, read-backs, case, filing) | yes, primary | yes, 253 checked lines | yes, 253 checked lines, **not native-reviewed** | no: Hindi reply | no: Hindi reply |
+| **Phone line 080 6427 2179: Sarvam** (Sarvam's speech recognition and voice "Maya"; Shesh decides every word) | yes, call opens in Hindi | yes, tested on a real call (13 Dec, 144 s) | yes in tests, not yet on a real call | heard, answered in Hindi | heard (Sarvam auto-switches among its 11 languages), answered in Hindi |
+| **Website on Vercel: browser speech** (Chrome's Web Speech) | yes | yes | yes | — | — |
+| **Self-hosted VAANI on a Mac** (SraVaani recognition fine-tune + DhVaani voice; `tools/vaani-local.sh`, not on Vercel) | yes | yes | yes | heard and spoken, but Shesh has no Kannada lines: Hindi reply | — |
+
+So: **Sarvam carries the phone line; VAANI is the self-hosted speech option for the web app and simulated calls on one
+Mac (non-commercial DhVaani licence); the public website uses the browser's own speech.** Sarvam's two "nudge" lines for
+a silent caller are written in Hindi; Sarvam machine-translates them for callers in other languages.
+
+Recommended, not done (needs a decision): limit Sarvam's allowed languages to Hindi, English and Telugu, so that a caller
+is never heard in a language Shesh cannot answer in.
+
+## Tech stack
+
+| Layer | What |
+|---|---|
+| Server | Node 20, **zero npm dependencies** (`server.mjs`); the same code runs on **Vercel** (`api/index.js`, Mumbai region bom1, auto-deploys from `main`) and in **Docker Compose** |
+| Web UI | Next.js static export (`web/`, Tailwind, shadcn/ui), built by `tools/build-web.mjs` into `public/`; the conversation engine is plain ES modules in `public/` shared by web, phone and tests |
+| Conversation engine | **MeaningLock** (`public/meaninglock.js`): rules read the caller's words; any model only proposes; code decides; every fact is read back before it is used. Case ladder, diagnosis, filing and resolution in `public/*.js` |
+| Phone | **Sarvam Samvaad** voice agent "Shesh PF helper" (inbound number on Sarvam Managed / Vobiz); its only tool `shesh_turn` POSTs each caller turn to `/api/sarvam/turn`; Shesh returns the exact words to say |
+| Speech (optional) | Self-hosted **VAANI**: SraVaani (NeMo `.nemo` fine-tune) and DhVaani-0.5 voice; or Google Gemini if an operator sets a key; or the browser's speech |
+| Documents | Tesseract OCR + rules on the server (self-hosted only; not on Vercel) |
+| Storage | **Upstash Redis** on Vercel (call state, help-desk cases), in-memory or a file when self-hosted; hashed keys; AES-256-GCM when `SESSION_KEY` is set |
+| Case record | Hash-chained, append-only **ledger** per case (`channels/ledger.mjs`), verified on every read |
+| Quality gates | `npm test` (263 tests), the **Breaker** (2,269 adversarial cases, CI), GitHub Actions CI (tests, web build, Docker), `tools/sarvam-check.mjs` against the live line |
+
+## Security risks and how they are handled
+
+| Risk | Mitigation (in code) |
+|---|---|
+| A speech or language model mishears, is confidently wrong, or is **prompt-injected** | MeaningLock: the model proposes, code authorizes; the caller confirms each fact by read-back. The Breaker attacks this with 2,269 cases; one published limit remains: an ASR error that flips a negation and fools both readers |
+| **Sarvam's model rewords or improvises** | It is told to say the tool's text word for word, temperature "Compliant", never to answer from its own knowledge; every Shesh reply is logged per call so it can be compared with Sarvam's transcript (the 13 Dec replay matched) |
+| **Sensitive numbers** (UAN, Aadhaar, OTP, bank account) | Never asked for; the greeting tells the caller not to say them; digit runs are redacted before Shesh reads or stores the words; never repeated back (tested) |
+| **Someone else files** (identity fraud), or a family member files | No identity check on the phone. A case sent to the help desk is recorded *identity NOT verified*; only an officer event verifies identity; the grievance is filed with the person's own UAN/OTP. A nominee or dependant is asked their relation (never names) and told to bring their ID, nomination or relation proof, and the death certificate |
+| **The speaker changes** mid-call | Shesh never receives audio, so it cannot tell voices apart. It watches a text signal: the speaker's gender in Hindi first-person verbs. If that flips after two consistent turns, Shesh asks the member to speak, once per call, and notes a relation if one is given; the console flags the call |
+| A **forged tool call** to `/api/sarvam/turn` | Bearer token (24+ characters), constant-time comparison, 401 otherwise; checked daily by `sarvam-check` |
+| **Tracking callers** | Shesh never receives the phone number; Sarvam's tool gives a hashed "User identifier", which Shesh hashes again with `PHONE_SALT` |
+| **Keeping too much** | Nothing about the problem is kept before the caller's yes; a call record is kept 7 days (said at the start); "मेरा डेटा हटाओ" / "delete my data" erases it on the call; a passbook photo is read and not stored |
+| **Real callers' words exposed** | The officer console's Phone calls tab needs its own `PHONE_CALLS_PIN` (8+ characters, constant-time check); the demo PIN does not open it; per-IP rate limits |
+| **Tampering with a case's history** | Hash-chained ledger; the console shows the chain check |
+| **XSS / script injection** on the website | Strict Content-Security-Policy with exact SHA-256 hashes and no `unsafe-inline`; the page builds DOM with text nodes, not HTML strings |
+| **Abuse and cost** | Per-IP token-bucket rate limits; request size limits (16 KB JSON, 6 MB photo); 60 turns at most per call; Sarvam ends calls after silent nudges |
+| **Forged Twilio or WhatsApp webhooks** (self-hosted channels) | HMAC signature checks with constant-time comparison |
+| **Silence or a dropped call** | Sarvam nudges in Hindi after 8 and 10 s; an empty turn gets an answer and the waiting question again; after three silent turns Shesh ends politely and the same caller can dial again within 48 h to continue |
+| **One vendor goes down or changes price** | The tool fails closed with a fixed line ("एक पल, फिर से बोलिए"); the whole system also runs self-hosted (Docker, VAANI) with no cloud keys |
+| **Misrepresentation** | Not affiliated with EPFO; fictional demo records; demo grievance numbers are marked `DEMO-GRV` |
+
+### Open items (not yet done)
+
+- `SESSION_KEY` and `PHONE_SALT` are **not set on Vercel**: call records in Upstash are not encrypted at rest (keys are
+  hashed), and the caller hash uses the code's default salt. Setting both fixes this; records written earlier remain
+  readable.
+- Telugu lines are not native-reviewed (docs/native-review).
+- Sarvam keeps its own recording and transcript of every call (disclosed in the greeting); Shesh cannot delete those.
+- No call-back or SMS: Shesh has no caller number, and SMS needs DLT registration.
+- No real users yet: the pilot plan is 100 consented cases with one help desk (deck slide 8).

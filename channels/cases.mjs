@@ -40,11 +40,14 @@ export function cleanSummary(s) {
 }
 
 /* Record a case from a completed handoff. `origin` says where the record came from; it is never "government records". */
-export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null, form = null }) {
+const FILER_ROLES = ['member', 'nominee_or_dependant', 'not_stated'];
+const RELATIONS = ['wife', 'husband', 'son', 'daughter', 'mother', 'father', 'brother', 'sister', 'other'];
+export async function createFromHandoff({ issue, lang, record, summary, origin, persona = null, form = null, filer = null }) {
   const id = ledger.newCaseId();
   const recordData = record ? { amount: record.amount ?? null, status: record.status || null, settledDate: record.settledDate || null, claimRef: record.claimId || null, origin } : { origin };
   let seq = 0;
-  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: cleanSummary(summary), record: recordData } }, seq++);
+  await ledger.append(id, { actor: 'shesh', type: 'intake', data: { caseId: id, issue, lang, persona, summary: cleanSummary(summary), record: recordData,
+    filer: filer && FILER_ROLES.includes(filer.role) ? { role: filer.role, relation: RELATIONS.includes(filer.relation) ? filer.relation : null } : null } }, seq++);
   if (form) await ledger.append(id, { actor: 'shesh', type: 'form_confirmed', data: form }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'meaning_confirmed', data: { confirmed: true, how: 'citizen said yes to the read-back of the problem' } }, seq++);
   await ledger.append(id, { actor: 'shesh', type: 'consent', data: { given: true, how: 'citizen said yes to sending the case for review' } }, seq++);

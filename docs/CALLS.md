@@ -108,6 +108,16 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
   verifies identity when the caller comes or calls with that number (`identity_verified` in the console), and the
   grievance is filed with the member's own UAN and OTP on EPFiGMS. The Phone calls tab refreshes every 3 seconds, so
   the desk watches the call, the draft and the case form while the caller is still speaking.
+- **Nominee or dependant.** After the help-desk yes, Shesh asks whose PF it is ("मेरा अपना" or "नॉमिनी"); a nominee or
+  dependant is asked only the relation (never names) and told to bring their own ID, the member's PF number, proof of
+  nomination or relation, and the death certificate if the member has died. A death or family claim skips straight to
+  the relation. The console case shows *Filed by*.
+- **Silence.** Sarvam nudges in Hindi after 8 and 10 seconds (agent v4). If Sarvam sends an empty turn, Shesh answers
+  "मुझे आपकी आवाज़ नहीं आई। मैंने पूछा था: …" with the waiting question; after three, it ends politely and the call can
+  be continued by dialling again within 48 hours.
+- **A different speaker.** Shesh hears text, not voices. If the speaker's gender in Hindi first-person verbs ("मैं
+  गया" / "मैं गई") flips after two consistent turns, Shesh asks for the member to speak, once per call, and notes a
+  relation if one is given. English and Telugu carry no such signal. See [STACK_AND_SECURITY.md](STACK_AND_SECURITY.md).
 - **Not built: calling back or texting the caller.** Shesh never receives the number (Sarvam's tool offers only the
   hash), SMS to Indian numbers needs DLT template registration and WhatsApp needs a verified Meta business. The draft
   waits on the Phone calls tab for the desk; the caller continues by dialling again.
@@ -150,7 +160,7 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    `node tools/sarvam-check.mjs` (Vercel by default: token present, call state shared, a three-turn call holds).
 
 **Live since 12 Dec 2026:** 080 6427 2179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
-"Shesh PF helper" v2 (tool on Vercel since 13 Dec), every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
+"Shesh PF helper" v4 (tool on Vercel since 13 Dec; v3 adds the caller field, v4 the Hindi nudges), every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
 team reads calls with it); it is Sarvam's model's summary, stored by Sarvam.
 
 ### Tested without an account

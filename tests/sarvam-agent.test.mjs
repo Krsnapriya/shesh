@@ -138,14 +138,72 @@ test('a ready case: Shesh offers the help desk; yes opens a console case with id
   await store.saveAny('sarvam', 'desk1', { consent: true, asked: 0, conv: c, turns: n, said: [{ say: 'x', lang: 'hi-IN' }], lang: 'hi-IN' }, 600);
   const a = await A.agentTurn({ interaction_id: 'desk1', utterance: 'अगला कदम क्या है' });
   assert.match(a.say, /हेल्प डेस्क को भेज दूँ\?/); assert.match(a.say, /UAN और OTP/);
-  const b = await A.agentTurn({ interaction_id: 'desk1', utterance: 'हाँ' });
+  const f = await A.agentTurn({ interaction_id: 'desk1', utterance: 'हाँ' });
+  assert.match(f.say, /किसके PF की है/);
+  const b = await A.agentTurn({ interaction_id: 'desk1', utterance: 'मेरा अपना' });
   const id = /केस नंबर है (SH [0-9]+ [0-9A-F]+)/.exec(b.say)?.[1]?.replaceAll(' ', '-');
   assert.ok(id, b.say); assert.equal(b.end_call, false);
   const v = await K.getCase(id, 'demo');
   assert.equal(v.status, 200); assert.match(JSON.stringify(v.body.events[0].data.record), /identity NOT verified/);
   assert.notEqual(v.body.case.identity?.value, true, 'identity is left for the officer to verify');
+  assert.equal(v.body.case.filer.role, 'member');
   const st = await A.callLog('desk1'); assert.ok(st);
   // A second case-ready turn does not ask again.
   const d = await A.agentTurn({ interaction_id: 'desk1', utterance: 'ठीक है' });
   assert.doesNotMatch(d.say, /भेज दूँ\?/);
+});
+
+test('a nominee or dependant files: Shesh asks the relation (no names), the case says who files and what to bring', async () => {
+  const C = await import('../public/conversation.js');
+  const { PERSONAS, personaAnswer } = await import('../public/personas.js');
+  const store = await import('../channels/store.mjs');
+  const A = await import('../channels/sarvam-agent.mjs');
+  const K = await import('../channels/cases.mjs');
+  const p = PERSONAS.ramesh;
+  let c = C.newConversation({ today: '2026-12-13', lang: 'auto' }); c.replyLang = 'hi-IN';
+  let o = C.startDocument(c, { ...p.record, source: 'record' }); c = o.conv;
+  let n = 0; while (!(c.activeCase && !c.diag.step) && n++ < 14) { o = await C.turn(c, personaAnswer(p, c), {}); c = o.conv; }
+  await store.saveAny('sarvam', 'nom1', { consent: true, asked: 0, conv: c, turns: n, said: [{ say: 'x', lang: 'hi-IN' }], lang: 'hi-IN' }, 600);
+  await A.agentTurn({ interaction_id: 'nom1', utterance: 'आगे क्या करना है' });
+  await A.agentTurn({ interaction_id: 'nom1', utterance: 'हाँ' });
+  assert.match((await A.agentTurn({ interaction_id: 'nom1', utterance: 'नॉमिनी' })).say, /रिश्ता क्या है\? .*नाम मत बताइए/);
+  const sent = await A.agentTurn({ interaction_id: 'nom1', utterance: 'मैं उनकी पत्नी हूँ' });
+  assert.match(sent.say, /नॉमिनी या आश्रित/); assert.match(sent.say, /मृत्यु प्रमाण पत्र/);
+  const id = /केस नंबर है (SH [0-9]+ [0-9A-F]+)/.exec(sent.say)[1].replaceAll(' ', '-');
+  const v = await K.getCase(id, 'demo');
+  assert.deepEqual(v.body.case.filer, { role: 'nominee_or_dependant', relation: 'wife' });
+  // One sentence names the relation directly.
+  assert.deepEqual(A.filerOf('मेरे पति का PF है, मैं नॉमिनी हूँ'), { role: 'nominee_or_dependant', relation: 'husband' });
+  assert.deepEqual(A.filerOf('my own'), { role: 'member', relation: null });
+});
+
+test('silence: Shesh answers and repeats the waiting question; three in a row end the call politely, and redial continues', async () => {
+  const A = await import('../channels/sarvam-agent.mjs');
+  await A.agentTurn({ interaction_id: 's1', utterance: 'हाँ', caller: 'hashS' });
+  const q = (await A.agentTurn({ interaction_id: 's1', utterance: 'PF क्लेम settled दिखा रहा है पर पैसा नहीं आया', caller: 'hashS' })).say;
+  const a = await A.agentTurn({ interaction_id: 's1', utterance: '', caller: 'hashS' });
+  assert.equal(a.say, `मुझे आपकी आवाज़ नहीं आई। मैंने पूछा था: ${q}`); assert.equal(a.end_call, false);
+  assert.equal((await A.agentTurn({ interaction_id: 's1', utterance: '...', caller: 'hashS' })).end_call, false);
+  const z = await A.agentTurn({ interaction_id: 's1', utterance: ' ', caller: 'hashS' });
+  assert.equal(z.end_call, true); assert.match(z.say, /दोबारा कॉल कीजिए/);
+  const r = await A.agentTurn({ interaction_id: 's2', utterance: 'हाँ', caller: 'hashS' });
+  assert.equal(r.say, `पिछली कॉल बीच में कट गई थी। वहीं से आगे बढ़ते हैं। ${q}`, 'the silence prompt is not what gets repeated');
+});
+
+test('a change of speaker (Hindi verb gender flips after two turns) makes Shesh ask for the member, once; a relation is noted', async () => {
+  const A = await import('../channels/sarvam-agent.mjs');
+  await A.agentTurn({ interaction_id: 'v1', utterance: 'हाँ' });
+  await A.agentTurn({ interaction_id: 'v1', utterance: 'मैं बैंक गया था, PF का पैसा नहीं आया' });
+  await A.agentTurn({ interaction_id: 'v1', utterance: 'मैं कंपनी में करता था काम' });
+  const s = await A.agentTurn({ interaction_id: 'v1', utterance: 'मैं कल बैंक गई थी' });
+  assert.match(s.say, /^लगता है अब कोई और बोल रहे हैं।/); assert.equal(s.end_call, false);
+  const n = await A.agentTurn({ interaction_id: 'v1', utterance: 'मैं उनकी पत्नी हूँ' });
+  assert.match(n.say, /wife|पत्नी|सदस्य के/);
+  const again = await A.agentTurn({ interaction_id: 'v1', utterance: 'मैं फिर से बैंक गया था' });
+  assert.doesNotMatch(again.say, /कोई और बोल रहे/, 'asks once per call');
+  const log = await A.callLog('v1'); assert.ok(log);
+  // One turn of a gender is not enough to call it a change.
+  await A.agentTurn({ interaction_id: 'v2', utterance: 'हाँ' });
+  await A.agentTurn({ interaction_id: 'v2', utterance: 'मैं बैंक गया था' });
+  assert.doesNotMatch((await A.agentTurn({ interaction_id: 'v2', utterance: 'मैं बैंक गई थी' })).say, /कोई और बोल रहे/);
 });

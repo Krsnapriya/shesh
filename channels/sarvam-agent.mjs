@@ -55,6 +55,8 @@ export function lastCallerWords(body = {}) {
   return String(body.utterance ?? body.user_message ?? '');
 }
 
+const REL_NAME = { wife: { hi: 'पत्नी', te: 'భార్య' }, husband: { hi: 'पति', te: 'భర్త' }, son: { hi: 'बेटे', te: 'కొడుకు' }, daughter: { hi: 'बेटी', te: 'కూతురు' },
+  mother: { hi: 'माँ', te: 'తల్లి' }, father: { hi: 'पिता', te: 'తండ్రి' }, brother: { hi: 'भाई', te: 'సోదరుడు' }, sister: { hi: 'बहन', te: 'సోదరి' } };
 const LANG_OF = l => (l === 'en-IN' || l === 'te-IN' ? l : 'hi-IN');
 const LINES = {
   consent: {
@@ -84,6 +86,43 @@ const LINES = {
     'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए; वहाँ आपकी पहचान जाँचकर शिकायत दर्ज होगी। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
     'en-IN': n => `Sent. Your help-desk case number is ${n}. Give this number at the help desk or EPFO office; they will verify you and file the grievance with you. Ask anything else, or say “stop”.`,
     'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; అక్కడ మీ గుర్తింపు చూసి ఫిర్యాదు నమోదు చేస్తారు. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
+  },
+  deskSentNominee: {
+    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। यह केस सदस्य के नॉमिनी या आश्रित की ओर से है। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए, और अपना पहचान पत्र, सदस्य का PF नंबर, नॉमिनेशन या रिश्ते का सबूत, और सदस्य की मृत्यु हुई हो तो मृत्यु प्रमाण पत्र साथ लाइए। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
+    'en-IN': n => `Sent. Your help-desk case number is ${n}, filed for a nominee or dependant of the member. Give this number at the help desk or EPFO office, and bring your own ID, the member's PF number, proof of nomination or relation, and the death certificate if the member has died. Ask anything else, or say “stop”.`,
+    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}, సభ్యుని నామినీ లేదా ఆధారపడిన వారి తరఫున. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; మీ గుర్తింపు కార్డు, సభ్యుని పీఎఫ్ నంబర్, నామినేషన్ లేదా సంబంధం రుజువు, సభ్యుడు చనిపోయి ఉంటే మరణ ధృవీకరణ పత్రం తీసుకురండి. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
+  },
+  filerAsk: {
+    'hi-IN': 'यह शिकायत किसके PF की है: आपके अपने, या आप किसी सदस्य के नॉमिनी या आश्रित, यानी परिवार के रूप में कर रहे हैं? “मेरा अपना” या “नॉमिनी” बोलिए।',
+    'en-IN': 'Whose PF is this: your own, or are you filing as a nominee or dependant, that is family, of a member? Say “my own” or “nominee”.',
+    'te-IN': 'ఇది ఎవరి పీఎఫ్: మీ స్వంతమా, లేక మీరు ఒక సభ్యుని నామినీ లేదా ఆధారపడిన కుటుంబ సభ్యులుగా ఫిర్యాదు చేస్తున్నారా? “నా స్వంతం” లేదా “నామినీ” అనండి.',
+  },
+  relationAsk: {
+    'hi-IN': 'सदस्य से आपका रिश्ता क्या है? जैसे पत्नी, पति, बेटा, बेटी, माँ या पिता। नाम मत बताइए।',
+    'en-IN': 'What is your relation to the member? For example wife, husband, son, daughter, mother or father. Do not say names.',
+    'te-IN': 'సభ్యునితో మీ సంబంధం ఏమిటి? ఉదాహరణకు భార్య, భర్త, కొడుకు, కూతురు, తల్లి లేదా తండ్రి. పేర్లు చెప్పవద్దు.',
+  },
+  // Said when Sarvam sends an empty turn (the caller said nothing): Shesh answers, then repeats the waiting question.
+  silence: {
+    'hi-IN': 'मुझे आपकी आवाज़ नहीं आई। मैंने पूछा था:',
+    'en-IN': 'I could not hear you. I had asked:',
+    'te-IN': 'మీ మాట వినిపించలేదు. నేను అడిగింది:',
+  },
+  silentBye: {
+    'hi-IN': 'आपकी आवाज़ नहीं आ रही, इसलिए कॉल रख रही हूँ। इसी नंबर पर 48 घंटे में दोबारा कॉल कीजिए, बात वहीं से आगे बढ़ेगी।',
+    'en-IN': 'I cannot hear you, so I will end the call. Call this number again within 48 hours and we will continue from here.',
+    'te-IN': 'మీ మాట వినిపించడం లేదు, కాల్ ముగిస్తున్నాను. 48 గంటల్లో ఇదే నంబర్‌కు మళ్ళీ కాల్ చేయండి, ఇక్కడి నుంచే కొనసాగిద్దాం.',
+  },
+  // Shesh hears text, not voices: a change of speaker is guessed from Hindi first-person verbs (मैं गया / मैं गई).
+  speaker: {
+    'hi-IN': 'लगता है अब कोई और बोल रहे हैं। जिनके PF की बात हो रही है, कृपया वही बात करें। अगर आप उनके परिवार से हैं, तो बताइए आप उनके क्या लगते हैं। मैंने पूछा था:',
+    'en-IN': 'It sounds like someone else is speaking now. Please let the person whose PF this is speak. If you are their family, tell me your relation to them. I had asked:',
+    'te-IN': 'ఇప్పుడు వేరే వారు మాట్లాడుతున్నట్లు ఉంది. ఎవరి పీఎఫ్ గురించో వారే మాట్లాడండి. మీరు వారి కుటుంబ సభ్యులైతే, వారికి మీరు ఏమవుతారో చెప్పండి. నేను అడిగింది:',
+  },
+  helperNoted: {
+    'hi-IN': r => `ठीक है, नोट कर लिया कि आप सदस्य की ओर से उनके ${REL_NAME[r]?.hi || 'परिवार'} के रूप में बात कर रहे हैं।`,
+    'en-IN': r => `Okay, noted that you are speaking as the member's ${r}.`,
+    'te-IN': r => `సరే, మీరు సభ్యుని ${REL_NAME[r]?.te || 'కుటుంబ సభ్యులు'}గా మాట్లాడుతున్నారని నమోదు చేశాను.`,
   },
   deskNo: {
     'hi-IN': 'ठीक है, केस हेल्प डेस्क को नहीं भेजा। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।',
@@ -118,6 +157,32 @@ const LINES = {
 };
 const STOP = /^(?:bas|band karo|बंद करो|बस|रहने दो|stop|end the call|bye|cut the call|ఆపండి|ఆపు|చాలు)(?=$|[\s।.!,?])/i;   // (\b fails after Indic letters)
 
+// Who is filing, from the caller's own words (no names are kept: only the role and the relation word).
+const RELATION_WORDS = [[/पत्नी|बीवी|wife|భార్య/i, 'wife'], [/पति|husband|భర్త/i, 'husband'], [/बेटा|पुत्र|\bson\b|కొడుకు/i, 'son'],
+  [/बेटी|पुत्री|daughter|కూతురు/i, 'daughter'], [/माँ|मां|माता|mother|\bmom\b|అమ్మ|తల్లి/i, 'mother'], [/पिता|पापा|father|\bdad\b|నాన్న|తండ్రి/i, 'father'],
+  [/भाई|brother|అన్న|తమ్ముడు/i, 'brother'], [/बहन|sister|అక్క|చెల్లి/i, 'sister']];
+export const relationOf = t => (RELATION_WORDS.find(([re]) => re.test(t)) || [])[1] || null;
+const NOMINEE_RE = /नॉमिनी|नामिनी|nominee|आश्रित|dependa[nt]|परिवार|family|నామినీ|ఆధారపడ|కుటుంబ/i;
+const SELF_RE = /अपना|अपने|ख़ुद|खुद|मैं ही|myself|my own|\bown\b|\bself\b|\bmine\b|స్వంత|నాది|నేనే/i;
+export function filerOf(t) {
+  if (NOMINEE_RE.test(t) || relationOf(t)) return { role: 'nominee_or_dependant', relation: relationOf(t) };
+  if (SELF_RE.test(t)) return { role: 'member', relation: null };
+  return null;
+}
+// The speaker's grammatical gender in Hindi first-person sentences ("मैं ... गया/गई", "करता/करती हूँ"); null if none or mixed.
+const M_VERB = /^(गया|आया|करता|रहा|सकता|चाहता|था|जाता|देता|लेता|पाया|हुआ|बोलता|सोचता|बैठा|पहुँचा|पहुंचा)$/;
+const F_VERB = /^(गई|गयी|आई|आयी|करती|रही|सकती|चाहती|थी|जाती|देती|लेती|पाई|हुई|बोलती|सोचती|बैठी|पहुँची|पहुंची)$/;
+export function speakerGender(t) {
+  const clauses = String(t || '').split(/[।.,!?;]+/);
+  let m = 0, f = 0;
+  for (const c of clauses) {
+    const w = c.trim().split(/\s+/);
+    if (!w.includes('मैं')) continue;   // not "मैंने" (the verb then agrees with the object) and not third-person sentences
+    for (const x of w.slice(w.indexOf('मैं') + 1)) { if (M_VERB.test(x)) m++; if (F_VERB.test(x)) f++; }
+  }
+  return m && !f ? 'm' : f && !m ? 'f' : null;
+}
+const SILENT = t => !String(t || '').replace(/[\s.,!?।…\-]+/g, '').length || /^\W*(silence|no input|no response|inaudible|noise|\[.*\])\W*$/i.test(t);
 const DELETE = /^(?:मेरा डेटा (?:हटाओ|मिटाओ|हटा दो|मिटा दो)|mera data (?:hatao|mitao|hata do)|(?:delete|erase) my data|నా డేటా తొలగించు)/i;
 const now = () => new Date().toISOString();
 const note = (st, who, text) => { (st.log ||= []).push({ who, text: String(text).slice(0, 600), at: now() }); if (st.log.length > 2 * MAX_TURNS + 10) st.log.shift(); };
@@ -164,11 +229,12 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
         st.conv = prev.st.conv; st.turns = prev.st.turns; st.resumedFrom = prev.id;
         const last = prev.st.said[prev.st.said.length - 1]; const lang = LANG_OF(last.lang || st.conv.replyLang);
         prev.st.resumedBy = id; await store.saveAny('sarvam', prev.id, prev.st, TTL);
-        r = out(st, `${LINES.resume[lang]} ${last.say}`, lang);
+        const waiting = prev.st.lastAsk || last.say;
+        r = out(st, `${LINES.resume[lang]} ${waiting}`, lang); st.lastAsk = waiting;
       } else {
         st.conv = newConversation({ lang: 'auto', today });
         st.conv.replyLang = st.lang;
-        r = out(st, LINES.start[st.lang], st.lang);
+        r = ask(st, LINES.start[st.lang], st.lang);
       }
       await indexAdd(id);
     } else if (k === 'no') {
@@ -190,16 +256,43 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
   } else if (++st.turns > MAX_TURNS) {
     note(st, 'caller', heard); st.ended = 'long';
     r = out(st, LINES.long[LANG_OF(st.conv.replyLang)], LANG_OF(st.conv.replyLang), true);
+  } else if (SILENT(heard)) {
+    // The caller said nothing: answer anyway, and repeat the question that is waiting. Three in a row: hang up politely;
+    // the call stays resumable, so dialling again continues it.
+    const lang = LANG_OF(st.conv.replyLang);
+    st.silent = (st.silent || 0) + 1; note(st, 'caller', '[silence]');
+    if (st.silent >= 3) { st.silent = 0; r = out(st, LINES.silentBye[lang], lang, true); }
+    else r = out(st, `${LINES.silence[lang]} ${st.lastAsk || LINES.start[lang]}`, lang);
+  } else if (st.speaker?.asked === 'pending') {
+    // Answer to "is someone else speaking?": keep a relation if they gave one, then carry on with the waiting question.
+    note(st, 'caller', heard); const lang = LANG_OF(st.conv.replyLang); const rel = relationOf(heard);
+    st.speaker = { ...st.speaker, asked: 'done', helper: rel };
+    if (rel) r = out(st, `${LINES.helperNoted[lang](rel)} ${st.lastAsk || ''}`.trim(), lang);
+    else { const o = await turn(st.conv, heard, { understand }); st.conv = o.conv;
+      const g = await gateTranslate(o.replies.filter(Boolean).join(' ').trim() || 'कृपया फिर से बोलिए।', st.conv.replyLang || 'hi-IN', async () => { throw new Error('no live translation on calls'); }, READBACK_PHRASES);
+      r = out(st, g.text, g.lang); st.lastAsk = g.text; }
+  } else if (speakerChanged(st, heard)) {
+    note(st, 'caller', heard); note(st, 'shesh-check', 'Possible change of speaker (Hindi verb gender flipped); asked for the member to speak');
+    const lang = LANG_OF(st.conv.replyLang);
+    r = out(st, `${LINES.speaker[lang]} ${st.lastAsk || ''}`.trim(), lang);
   } else if (st.desk?.state === 'asked' && ['yes', 'no'].includes(classifyUtterance(heard, PHASES.CONSENT).kind)) {
     note(st, 'caller', heard);
     const lang = LANG_OF(st.conv.replyLang);
     if (classifyUtterance(heard, PHASES.CONSENT).kind === 'yes') {
-      const C = await import('./cases.mjs'); const sum = st.conv.activeCase.summary || {};
-      const made = await C.createFromHandoff({ issue: issueOf({}, sum), lang, record: null, summary: sum,
-        origin: 'Sarvam phone call: identity NOT verified (no UAN, Aadhaar or OTP is taken on the phone)' });
-      st.desk = { state: 'sent', caseId: made.id, at: now() };
-      r = out(st, LINES.deskSent[lang](made.id.replaceAll('-', ' ')), lang);
-    } else { st.desk = { state: 'declined', at: now() }; r = out(st, LINES.deskNo[lang], lang); }
+      // A family claim already says who is filing; otherwise ask whose PF it is.
+      if (st.conv.familyClaim) { st.desk = { state: 'relation', filer: { role: 'nominee_or_dependant', relation: null } }; r = ask(st, LINES.relationAsk[lang], lang); }
+      else { st.desk = { state: 'filer', tries: 0 }; r = ask(st, LINES.filerAsk[lang], lang); }
+    } else { st.desk = { state: 'declined', at: now() }; r = ask(st, LINES.deskNo[lang], lang); }
+  } else if (st.desk?.state === 'filer') {
+    note(st, 'caller', heard);
+    const lang = LANG_OF(st.conv.replyLang); const f = filerOf(heard);
+    if (f?.role === 'nominee_or_dependant' && !f.relation) { st.desk = { state: 'relation', filer: f }; r = ask(st, LINES.relationAsk[lang], lang); }
+    else if (f || ++st.desk.tries >= 2) r = await sendToDesk(st, f || { role: 'not_stated', relation: null }, lang);
+    else r = ask(st, LINES.filerAsk[lang], lang);
+  } else if (st.desk?.state === 'relation') {
+    note(st, 'caller', heard);
+    const lang = LANG_OF(st.conv.replyLang);
+    r = await sendToDesk(st, { role: 'nominee_or_dependant', relation: relationOf(heard) || 'other' }, lang);
   } else {
     note(st, 'caller', heard);
     if (st.desk?.state === 'asked') st.desk.state = 'skipped';   // they talked about something else: do not ask again
@@ -211,11 +304,32 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
     // The first time a case is ready, offer to send it to the help desk (who verifies identity and files with the member).
     const ask = st.conv.activeCase && !st.desk ? ' ' + LINES.deskAsk[LANG_OF(g.lang)] : '';
     if (ask) st.desk = { state: 'asked' };
-    r = out(st, g.text + ask, g.lang);
+    r = out(st, g.text + ask, g.lang); st.lastAsk = g.text + ask;
   }
+  if (heard && !SILENT(heard)) st.silent = 0;
   await store.saveAny('sarvam', id, st, TTL);
   if (st.consent && st.caller) await store.saveAny('sarvam-caller', st.caller, { id, at: st.lastAt }, RESUME_SEC);
   return r;
+}
+
+// Asks at most once per call, and only after the same gender was heard in two earlier turns.
+function speakerChanged(st, heard) {
+  const g = speakerGender(heard); if (!g) return false;
+  const sp = st.speaker ||= { g: null, n: 0, asked: null };
+  if (sp.asked) return false;
+  if (!sp.g || sp.g === g) { sp.g = g; sp.n++; return false; }
+  if (sp.n < 2) { sp.g = g; sp.n = 1; return false; }
+  sp.asked = 'pending'; sp.from = sp.g; sp.to = g; return true;
+}
+// A reply that is itself the waiting question (repeated after a silence).
+function ask(st, text, lang) { const r = out(st, text, lang); st.lastAsk = text; return r; }
+async function sendToDesk(st, filer, lang) {
+  const C = await import('./cases.mjs'); const sum = st.conv.activeCase.summary || {};
+  const made = await C.createFromHandoff({ issue: issueOf({}, sum), lang, record: null, summary: sum, filer,
+    origin: `Sarvam phone call: identity NOT verified (no UAN, Aadhaar or OTP is taken on the phone)${filer.role === 'nominee_or_dependant' ? '; filed by a nominee or dependant' : ''}` });
+  st.desk = { state: 'sent', caseId: made.id, filer, at: now() };
+  const n = made.id.replaceAll('-', ' ');
+  return ask(st, filer.role === 'nominee_or_dependant' ? LINES.deskSentNominee[lang](n) : LINES.deskSent[lang](n), lang);
 }
 
 /* Phone calls for the help desk (officer console → Phone calls). Real callers' words: needs PHONE_CALLS_PIN (8+). */
@@ -241,7 +355,7 @@ export async function recentCalls() {
     id: id.length > 18 ? '…' + id.slice(-12) : id,
     started: st.startedAt || st.consentAt, last: st.lastAt, status: callStatus(st),
     language: LANG_OF(st.conv?.replyLang || st.lang), turns: st.turns || 0,
-    caseId: st.conv?.activeCase?.id || null, deskCaseId: st.desk?.caseId || null, deskState: st.desk?.state || null, nextStep: st.conv?.activeCase?.ladder?.[0]?.hi || null,
+    caseId: st.conv?.activeCase?.id || null, deskCaseId: st.desk?.caseId || null, deskState: st.desk?.state || null, filer: st.desk?.filer || null, speakerChange: st.speaker?.asked ? { helper: st.speaker.helper || null } : null, nextStep: st.conv?.activeCase?.ladder?.[0]?.hi || null,
     draft: st.conv?.session?.draft || null,
     waitingFor: st.said?.length ? st.said[st.said.length - 1].say : null,
     resumedFrom: st.resumedFrom ? '…' + st.resumedFrom.slice(-12) : null, resumedBy: st.resumedBy ? '…' + st.resumedBy.slice(-12) : null,

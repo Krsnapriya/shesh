@@ -35,6 +35,8 @@ An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing the
 | **Nominees and death claims** | “Nominee jodna hai”: Shesh asks who (relations only, never names), splits shares to exactly 100%, flags minors (guardian needed), outside-family nominees (invalid if the member has a family) and how pension really works (spouse, max 2 children up to 25), then gives the e-nomination sheet. “Ghar mein death ho gayi”: which forms (20, 10D, 5(IF) on one composite form), who claims, what the family can get, large families (more than five members on an attested sheet). A death with a settled but unpaid claim becomes the claimant's own complaint, after a "haan". Every rule is sourced in [docs/FACTS.md](docs/FACTS.md) rows 21–36. |
 | **Safe by design** | OTPs, passwords and account numbers are redacted from transcripts; conversations are not stored server-side; cases sent to the demo officer console are kept encrypted for up to 90 days; Shesh writes no phone number, name or ID number into a case (officer notes are free text); per-IP rate limits protect the demo server. |
 
+Languages (which run on Sarvam, which on VAANI), the tech stack and the security risks Shesh handles: [docs/STACK_AND_SECURITY.md](docs/STACK_AND_SECURITY.md).
+
 ## Architecture
 
 ```text
