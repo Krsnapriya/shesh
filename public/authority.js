@@ -73,7 +73,8 @@ function render(v) {
     el('p', {}, ...docButtons({ id: v.case.id, deskCaseId: v.case.id, started: v.webDoc.at, status: { label: 'Filed on the website' }, draft: v.webDoc.draft, sheet: v.webDoc.sheet, log: [] })));
   $('#dCall').hidden = !v.callId;
   if (v.callId) $('#dCallBody').replaceChildren(...(v.call ? [
-    el('p', {}, v.call.recordingUrl ? el('a', { href: v.call.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the call recording (Sarvam)') : `Recording held by Sarvam: interaction ${v.callId}`),
+    playHere(v.callId),
+    el('p', {}, v.call.recordingUrl ? el('a', { href: v.call.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Sarvam (Sarvam sign-in needed)') : `Recording held by Sarvam: interaction ${v.callId}`),
     v.call.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request document made during the call (file it with the member, who signs in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, v.call.draft)) : el('p', { class: 'note' }, 'No request draft was finished on the call.'),
     el('p', {}, ...docButtons(v.call)),
     el('details', {}, el('summary', {}, `Transcript (${v.call.log.length} lines)`), el('ol', { class: 'transcript' }, ...v.call.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), el('span', { 'data-tr': '' }, l.text)))))]
@@ -165,7 +166,8 @@ async function loadCalls() {
     c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
     c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, c.draft)) : '',
-    el('p', { class: 'meta' }, c.recordingUrl ? el('a', { href: c.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the recording (opens Sarvam; sign in to Sarvam needed)') : 'Recording: held by Sarvam (Shesh never receives audio).', ' Interaction ', el('code', {}, c.interactionId || c.id), '.'),
+    playHere(c.interactionId),
+    el('p', { class: 'meta' }, c.recordingUrl ? el('a', { href: c.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Sarvam (Sarvam sign-in needed)') : 'Recording: held by Sarvam (Shesh never receives audio).', ' Interaction ', el('code', {}, c.interactionId || c.id), '.'),
     el('p', {}, ...docButtons(c)),
     txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
       el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), el('span', { 'data-tr': '' }, l.text))))))));
@@ -453,3 +455,19 @@ $('#gNext').onclick = async () => {
 };
 $('#gReset').onclick = () => { localStorage.removeItem(G_KEY); $('#gSteps').replaceChildren(); $('#gLog').replaceChildren(); $('#gNow').textContent = 'Reset. Start a new demo case (the old one stays in the ledger; nothing is deleted).'; $('#gNext').disabled = true; $('#gRecord')?.remove(); };
 (async () => { const g = gLoad(); if (!g) return; try { await gEnsurePin(); $('#gScenario').value = g.scenario; await gRefresh(g); } catch { localStorage.removeItem(G_KEY); } })();
+
+// Play a real call's recording inside the console: the server fetches it from Sarvam for a signed-in officer and passes
+// it through; nothing is stored. The demo PIN is refused by the server.
+function playHere(interactionId) {
+  if (!interactionId) return el('span', {});
+  const box = el('p', { class: 'meta' }), b = el('button', { class: 'btn', type: 'button' }, '▶ Play the recording here');
+  b.onclick = async () => {
+    b.disabled = true; b.textContent = 'Fetching from Sarvam…';
+    try {
+      const r = await fetch('/api/cases/call-recording', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: callsPin && callsPin !== 'passkey' ? callsPin : pin, interactionId }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`);
+      const a = el('audio', { controls: '', src: URL.createObjectURL(await r.blob()) }); box.replaceChildren(a); a.play().catch(() => {});
+    } catch (e) { b.disabled = false; b.textContent = '▶ Play the recording here'; box.append(' ', e.message); }
+  };
+  box.append(b); return box;
+}

@@ -303,6 +303,22 @@ export async function handler(req,res){
       if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
       if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); return send(await C.createFromWeb(b)); }
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
+      if(url.pathname==='/api/cases/call-recording'){   // the call's audio, fetched from Sarvam's recordings API and passed through (never stored)
+        const S=await import('./channels/sarvam-agent.mjs');
+        if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(!officer&&!S.phoneCallsPinOk(b.pin)&&!C.realRoleOfPin(b.pin))return json(res,403,{error:'Sign in with the officer or phone-calls PIN (the demo PIN never opens real calls).'});
+        const iid=String(b.interactionId||'');
+        if(!/^\d{8}\/[A-Za-z0-9:._-]{4,80}$/.test(iid))return json(res,400,{error:'Bad interaction id.'});
+        if(!(await S.recentCalls()).some(c=>c.interactionId===iid))return json(res,404,{error:'Not a call in the last 7 days.'});
+        const m=/\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE||''));
+        const key=process.env.SARVAM_API_KEY||'';
+        if(!m||!key)return json(res,501,{error:'Recording playback needs SARVAM_API_KEY and SARVAM_CALL_LOG_BASE on the server. Use the Sarvam link instead.'});
+        const r=await fetch(`https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/recordings/${iid.split('/').map(encodeURIComponent).join('/')}`,{headers:{'X-API-Key':key},signal:AbortSignal.timeout(25000)}).catch(e=>({ok:false,status:502,statusText:e.message}));
+        if(!r.ok)return json(res,r.status===404?404:502,{error:r.status===404?'Sarvam has no recording for this call (yet). Recordings can take a minute after the call ends.':`Sarvam did not return the recording (HTTP ${r.status}).`});
+        res.writeHead(200,{'Content-Type':r.headers.get('content-type')||'audio/wav','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'});
+        for await(const chunk of r.body)res.write(chunk);
+        return res.end();
+      }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
