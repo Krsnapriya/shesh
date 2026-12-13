@@ -381,7 +381,8 @@ export async function handler(req,res){
     if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),phoneLine:{tool:(await import('./channels/sarvam-agent.mjs')).configured(),callState:(await import('./channels/store.mjs')).storeKind,languages:['hi-IN','en-IN','te-IN'],...(await import('./channels/store.mjs')).atRest},languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
-      if(!key&&!(url.pathname.startsWith('/api/read-')&&localDocs())){
+      // Without a provider, document routes still answer: the fictional sample files are known by fingerprint (channels/known-samples.mjs).
+      if(!key&&!url.pathname.startsWith('/api/read-')){
         const what=url.pathname==='/api/speak'?'Voice provider not configured':url.pathname==='/api/transcribe'?'Speech provider not configured. Use browser speech if available or the labelled typed demo.':'Speech provider not configured';
         return json(res,503,{error:what});
       }

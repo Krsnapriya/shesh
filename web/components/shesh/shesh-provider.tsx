@@ -494,7 +494,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       void runEvidence(async () => {
         let fields: Record<string, unknown> | null = null
         let note = ''
-        if (docsRef.current) {
+        if (true) {   // the server also knows the fictional sample files without a reader
           try {
             const doc = await api.readDocument(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 1600))
             fields = doc as unknown as Record<string, unknown>
@@ -560,7 +560,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: 'passbook', patch: { status: 'loading', image, error: null, result: null, note: null } })
       dispatch({ type: 'set', patch: { orb: 'thinking' } })
       void runEvidence(async () => {
-        if (docsRef.current) {
+        if (true) {   // the server also knows the fictional sample files without a reader
           try {
             const res = await api.readStatement(source === 'sample' ? await api.sampleToDataUrl(image) : await api.imageToDataUrl(image, 2000))
             finish(res.transactions || [], res.bank ?? null, `Read by ${names.vision}`)
@@ -595,7 +595,7 @@ export function SheshProvider({ children }: { children: React.ReactNode }) {
         let payouts: unknown[] | null = null
         let txns: unknown[] | null = null
         let note = `Read by ${names.vision}`
-        if (docsRef.current) {
+        if (true) {   // the server also knows the fictional sample files without a reader
           try {
             if (source === 'sample') {
               const [e, b] = await Promise.all([
