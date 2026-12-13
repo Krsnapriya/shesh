@@ -283,6 +283,9 @@ export async function handler(req,res){
         if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,6*1024*1024); if(officer)b.pin=process.env.OFFICER_PIN||'demo'; const dataUrl=String(b.image||'');
         if(!C.officerPinOk(b.pin))return json(res,403,{error:'Wrong officer PIN.'});
+        if(b.sample){ const {SAMPLE_PASSBOOK_ROWS}=await import('./public/sample-passbook-rows.js'); const rows=SAMPLE_PASSBOOK_ROWS[String(b.sample)];
+          if(!rows)return json(res,404,{error:'No such fictional passbook.'});
+          return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:rows,reader:'fictional sample rows (same as the photo)',expectedSeq:b.expectedSeq})); }
         if(!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl))return json(res,415,{error:'Send a PNG, JPEG or WebP photo'});
         if(!gem&&!localDocs())return json(res,501,{error:'Document reading is not available on this server.'});
         const st=await readStatement(dataUrl);

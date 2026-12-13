@@ -82,6 +82,20 @@ function render(v) {
   // Buttons follow the case: a step the rules do not allow yet is greyed out and says why.
   if (!$('#rejReason').options.length) $('#rejReason').replaceChildren(...Object.entries(v.rejectReasons || {}).map(([k, t]) => el('option', { value: k }, t)));
   for (const b of document.querySelectorAll('[data-act]')) { const why = v.allowed?.[b.dataset.act]; b.disabled = !!why; b.title = why || ''; }
+  // What moves this case forward now. A case counts as resolved only when the citizen confirms the money arrived.
+  const NEXT = {
+    submitted: 'Next: Take forward (accept) or Deny with a reason.',
+    acknowledged: 'Next: verify identity, then Record corrective action (or attach the passbook to check the money).',
+    investigating: 'Next: Return resolution (pick what was done), then set the callback message.',
+    authority_resolved: v.case.callbackMessage ? 'Next: Call back: the citizen says whether the money arrived. Only their yes closes the case.' : 'Next: Set callback message (e.g. "Credited on [date]"), then Call back.',
+    awaiting_payment: 'Money re-sent, not arrived yet: Call back again after the promised days.',
+    citizen_confirmed: 'Citizen says paid: attach the passbook or record payment evidence to verify.',
+    resolution_mismatch: 'The resolution does not fit the problem: return a fitting resolution.',
+    disputed: 'Citizen says it is not fixed: record corrective action and resolve again.',
+    verified_closed: '✓ Money received and confirmed by the citizen: resolved and verified. Nothing more to do.',
+    rejected: 'Denied. Only notes can be added.',
+  };
+  $('#nextStep').textContent = NEXT[v.headline.id] || '';
   const blocked = Object.entries(v.allowed || {}).filter(([, w]) => w);
   $('#actError').textContent = v.case.rejected ? `Denied${v.case.rejected.text ? ': ' + v.case.rejected.text : ''}. Only notes can be added.` : blocked.length ? `Not available yet: ${[...new Set(blocked.map(([, w]) => w))].join(' · ')}` : '';
   $('#dChecks').replaceChildren(...Object.entries(CHECK_NAMES).map(([k, name]) => {
@@ -244,7 +258,10 @@ const asDataUrl = blob => new Promise((ok, no) => { const r = new FileReader(); 
 $('#pbFile').onchange = async () => { const f = $('#pbFile').files[0]; if (f) await attachPassbook(await asDataUrl(f), f.name); $('#pbFile').value = ''; };
 $('#pbSample').onclick = async () => {
   const id = current?.member?.id || current?.case?.form?.memberId; if (!id) { $('#pbResult').textContent = 'This case has no fictional member.'; return; }
-  const b = await (await fetch(`./sample-passbook-${id}.png`)).blob(); await attachPassbook(await asDataUrl(b), `the fictional passbook for ${current.member?.name || id}`);
+  // The sample's rows are known, so this works on servers without a document reader too.
+  try { const j = await post('/api/cases/attach-passbook', { id: current.case.id, pin, sample: id, expectedSeq: current.events.length }); render(j); await loadList();
+    $('#pbResult').textContent = j.check ? `${VERDICT_TEXT[j.check.verdict] || j.check.verdict}${j.check.matched ? `: ₹${Number(j.check.matched.amount).toLocaleString('en-IN')} on ${j.check.matched.date}` : ''} (the fictional passbook for ${current.member?.name || id})` : '';
+  } catch (x) { $('#pbResult').textContent = x.message; }
 };
 for (const s of ['#cmKind', '#cmDate', '#cmDays', '#cmDetail']) $(s).addEventListener('input', renderMessage);
 $('#cmDays').replaceChildren(...RESENT_DAYS.map(d => el('option', { value: d }, `${d} working days`))); $('#cmDays').value = '7';
