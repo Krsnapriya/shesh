@@ -17,6 +17,7 @@ const T = (x, y, w, h, p, o = {}) => cur.items.push({ k: 'text', x, y, w, h, p, 
 const R = (x, y, w, h, o = {}) => cur.items.push({ k: 'rect', x, y, w, h, o });
 const D = (x, y, w, h, o = {}) => cur.items.push({ k: 'diamond', x, y, w, h, o });
 const L = (x1, y1, x2, y2, o = {}) => cur.items.push({ k: 'line', x1, y1, x2, y2, o });
+const IMG = (x, y, w, h, file) => cur.items.push({ k: 'img', x, y, w, h, file: path.resolve(__dirname, file) });
 const TB = (x, y, colW, rows, o = {}) => cur.items.push({ k: 'table', x, y, colW, rows, o });
 const title = (t, dark) => T(0.6, 0.35, 12.1, 0.85, t, { font: HEAD, size: 30, bold: true, color: dark ? WHITE : INK, valign: 'top' });
 const kicker = (t, dark) => T(0.6, 0.12, 12.1, 0.3, t, { size: 11, bold: true, color: dark ? 'E8A49D' : RED, valign: 'top' });
@@ -263,6 +264,23 @@ T(4.8, 4.13, 7.75, 1.8, [
   [{ t: 'Reach: ', b: true }, 'a phone number and help-desk tools for people who cannot use an app or read a form.'],
 ], { size: 12, color: WHITE, para: 4 });
 
+// 9b · Live proof
+slide(false, 'Proof, not a promise. This is the live site, captured today. In scenario B the authority says it paid, the citizen says no, there is no bank proof: ResolutionLock refuses to close and the case goes back. Scenario A closes only after a new passbook shows the credit and the citizen confirms. Mentors can run both themselves: authority.html, Guided demo, PIN 12345.');
+kicker('LIVE PROOF · shesh-alpha.vercel.app/authority.html');
+title('“Paid” is not proof: Shesh refuses a false closure');
+IMG(0.6, 1.3, 8.3, 3.64, '../img/proof-b.jpg');
+T(9.15, 1.3, 3.6, 3.8, [
+  [{ t: 'Scenario B, run live today', b: true, c: RED }],
+  'Authority: “payment traced and credited”, no bank proof.',
+  'Callback: the citizen says the money has not come.',
+  [{ t: 'ResolutionLock: ', b: true }, 'I ✓ M ✓ A ✓ G ✗ V ? U ✗ → closure refused; reopened.'],
+  [{ t: 'Scenario A: ', b: true }, 'payment re-made, new passbook shows the EPFO credit, citizen confirms → all six ✓ → closed.'],
+], { size: 12.5, para: 6 });
+T(0.6, 5.15, 12.1, 1.6, [
+  [{ t: 'Every Next Step is a real case-engine transition ', b: true }, 'appended to a SHA-256 hash-chained ledger (tamper-evident). Closure needs all six checks: identity, meaning, consent, a fitting resolution, independent evidence, the citizen’s own yes. 729 combinations tested; only all-true closes.'],
+  [{ t: 'Try it: ', b: true }, 'shesh-alpha.vercel.app/authority.html → Guided demo → Next step · demo PIN 12345 (fictional cases only; real callers stay private).'],
+], { size: 12.5, para: 6 });
+
 // 10 · Go to market
 slide(true, 'Close on adoption and honesty: free for workers, sold to the desks that already help them, measured from the first 100 cases. End on the number.');
 kicker('GO TO MARKET · NEXT', true);
@@ -320,6 +338,7 @@ async function toPptx(file) {
         if (o.text) sl.addText(runsFor(o.text, { ...o, align: o.align || 'center' }), { ...opts, shape, valign: o.valign || 'middle', margin: 4 });
         else sl.addShape(shape, opts);
       }
+      if (it.k === 'img') sl.addImage({ path: it.file, x: it.x, y: it.y, w: it.w, h: it.h });
       if (it.k === 'line') {
         const x = Math.min(it.x1, it.x2), y = Math.min(it.y1, it.y2), w = Math.abs(it.x2 - it.x1), h = Math.abs(it.y2 - it.y1);
         sl.addShape(pres.shapes.LINE, { x, y, w, h, flipH: it.x2 < it.x1, flipV: it.y2 < it.y1, line: { color: it.o.color || MUTED, width: it.o.width || 1.5, endArrowType: it.o.arrow ? 'triangle' : undefined } });
@@ -358,6 +377,7 @@ table{border-collapse:collapse;position:absolute;font-family:${BODY};color:#${IN
     const lines = [];
     for (const it of s.items) {
       const just = v => v === 'middle' ? 'center' : v === 'bottom' ? 'flex-end' : 'flex-start';
+      if (it.k === 'img') h += `<img src="file://${it.file}" style="position:absolute;left:${px(it.x)};top:${px(it.y)};width:${px(it.w)};height:${px(it.h)};border:1pt solid #${LINE}">`;
       if (it.k === 'text') h += `<div class="a" style="left:${px(it.x)};top:${px(it.y)};width:${px(it.w)};height:${px(it.h)};justify-content:${just(it.o.valign || 'top')}">${runsHtml(it.p, it.o)}</div>`;
       if (it.k === 'rect') {
         const o = it.o;
