@@ -31,7 +31,7 @@ test('callback message: only fixed choices, only when they make sense', async ()
   assert.equal((await act(ok, 'callback_message', { kind: 'credited', date: '11 Dec' })).status, 422);
   assert.equal((await act(ok, 'callback_message', { kind: 'resent', days: 4 })).status, 422, 'working days from the fixed list');
   const v = (await act(ok, 'callback_message', { kind: 'resent', days: 7, text: 'free text the officer typed', extra: 'x' })).body;
-  assert.deepEqual(v.events.at(-1).data, { kind: 'resent', days: 7, officer: 'demo officer (not EPFO)' }, 'only the fixed fields reach the ledger');
+  assert.deepEqual(v.events.at(-1).data, { kind: 'resent', days: 7, officer: 'officer PIN (officer, pin; demo, not EPFO)', role: 'officer' }, 'only the fixed fields reach the ledger');
 });
 
 test('credited on a date: the date is spoken in words; the case closes only on the citizen\'s confirmed yes', async () => {

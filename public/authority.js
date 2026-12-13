@@ -1,5 +1,6 @@
 // Demo authority console. Every number shown is computed by the server from the hash-chained ledger.
 import { startCallback, callbackMessageEn, DETAILS, RESENT_DAYS } from './resolution.js';
+import { PERSONAS } from './personas.js';
 const $ = s => document.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => { const n = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') n.className = v; else n.setAttribute(k, v); } for (const k of kids) n.append(k?.nodeType ? k : document.createTextNode(String(k ?? ''))); return n; };
 let pin = '', current = null, info = null;
@@ -10,12 +11,12 @@ async function post(path, body) {
 }
 const toast = m => { $('#actError').textContent = m; };
 
-const Y = { ramesh: 'हाँ', lakshmi: 'అవును' }, N = { ramesh: 'नहीं', lakshmi: 'కాదు' }, YEAR = { ramesh: 'उन्नीस सौ चौरासी', lakshmi: 'ఒకటి తొమ్మిది తొమ్మిది ఒకటి' };
-const FIX = { ramesh: 'कंपनी का नया नाम श्री गणेश टेक्सटाइल्स है', lakshmi: 'కంపెనీ పేరు ఇప్పుడు డెమో హెల్త్ కేర్' };
-// What the fictional caller says while Shesh fills the form (public/filing.js): year, member, claim, bank, problem, consent.
-const SCRIPTS = Object.fromEntries(['ramesh', 'lakshmi'].map(p => [p, {
-  yes: [YEAR[p], Y[p], Y[p], Y[p], Y[p], Y[p]],
-  correct: [YEAR[p], N[p], FIX[p], Y[p], Y[p], Y[p], Y[p], Y[p]],
+// Scripts for every fictional profile, built from public/personas.js (add a profile there and it appears here).
+const Y = {}, N = {}, YEAR = {}, FIX = {};
+for (const p of Object.values(PERSONAS)) { Y[p.id] = p.answers.yes; N[p.id] = p.answers.no; YEAR[p.id] = p.filing.birthYear; FIX[p.id] = p.filing.correct?.text || p.answers.yes; }
+const SCRIPTS = Object.fromEntries(Object.keys(PERSONAS).map(p => [p, {
+  yes: [YEAR[p], ...Array(9).fill(Y[p])],
+  correct: [YEAR[p], N[p], FIX[p], ...Array(9).fill(Y[p])],
   nomatch: ['1975', '1976', Y[p], Y[p]],
   wrong: [YEAR[p], Y[p], Y[p], Y[p], N[p]],
   unclear: ['हम्म', 'क्या?', 'हम्म'],
@@ -68,14 +69,14 @@ function render(v) {
   renderPortal(v); renderMemberAndForm(v);
   // A case sent from a phone call carries that call: recording (in Sarvam), the request document made on the call, the transcript.
   $('#dWeb').hidden = !v.webDoc;
-  if (v.webDoc) $('#dWebBody').replaceChildren(el('p', { class: 'meta' }, 'Request document the citizen prepared on the website (identity NOT verified: verify, then match the guest ID):'), el('blockquote', { class: 'cm-preview' }, v.webDoc.draft),
+  if (v.webDoc) $('#dWebBody').replaceChildren(el('p', { class: 'meta' }, 'Request document the citizen prepared on the website (identity NOT verified: verify, then match the guest ID):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, v.webDoc.draft),
     el('p', {}, ...docButtons({ id: v.case.id, deskCaseId: v.case.id, started: v.webDoc.at, status: { label: 'Filed on the website' }, draft: v.webDoc.draft, sheet: v.webDoc.sheet, log: [] })));
   $('#dCall').hidden = !v.callId;
   if (v.callId) $('#dCallBody').replaceChildren(...(v.call ? [
     el('p', {}, v.call.recordingUrl ? el('a', { href: v.call.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the call recording (Sarvam)') : `Recording held by Sarvam: interaction ${v.callId}`),
-    v.call.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request document made during the call (file it with the member, who signs in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, v.call.draft)) : el('p', { class: 'note' }, 'No request draft was finished on the call.'),
+    v.call.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request document made during the call (file it with the member, who signs in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, v.call.draft)) : el('p', { class: 'note' }, 'No request draft was finished on the call.'),
     el('p', {}, ...docButtons(v.call)),
-    el('details', {}, el('summary', {}, `Transcript (${v.call.log.length} lines)`), el('ol', { class: 'transcript' }, ...v.call.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), l.text))))]
+    el('details', {}, el('summary', {}, `Transcript (${v.call.log.length} lines)`), el('ol', { class: 'transcript' }, ...v.call.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), el('span', { 'data-tr': '' }, l.text)))))]
     : [el('p', { class: 'note' }, `The call record (${v.callId}) has expired (calls are kept 7 days) or was erased by the caller. The case itself stays 90 days.`)]));
   for (const tr of document.querySelectorAll('#caseRows tr')) tr.classList.toggle('on', tr.dataset.id === v.case.id);
   $('#dHeadline').replaceChildren(el('span', { class: `tag ${v.headline.id}` }, v.headline.text));
@@ -96,6 +97,7 @@ function render(v) {
     rejected: 'Denied. Only notes can be added.',
   };
   $('#nextStep').textContent = NEXT[v.headline.id] || '';
+  translateShown();
   const blocked = Object.entries(v.allowed || {}).filter(([, w]) => w);
   $('#actError').textContent = v.case.rejected ? `Denied${v.case.rejected.text ? ': ' + v.case.rejected.text : ''}. Only notes can be added.` : blocked.length ? `Not available yet: ${[...new Set(blocked.map(([, w]) => w))].join(' · ')}` : '';
   $('#dChecks').replaceChildren(...Object.entries(CHECK_NAMES).map(([k, name]) => {
@@ -183,7 +185,7 @@ function docButtons(c) {
 // Officer reads in any of the three languages: machine translation of what is on screen, original kept on hover.
 const trCache = new Map();
 async function translateShown() {
-  const target = $('#readIn').value, nodes = [...document.querySelectorAll('#paneCalls [data-tr]')];
+  const target = $('#readIn').value, nodes = [...document.querySelectorAll('[data-tr]')];
   for (const n of nodes) { if (!n.dataset.orig) n.dataset.orig = n.textContent; n.title = target ? `Original: ${n.dataset.orig}` : ''; if (!target) n.textContent = n.dataset.orig; }
   if (!target) { $('#readInNote').textContent = ''; return; }
   const need = [...new Set(nodes.map(n => n.dataset.orig).filter(t => !trCache.has(`${target}|${t}`)))];
@@ -297,7 +299,7 @@ $('#phoneCb').onsubmit = async e => {
     $('#cbPhoneNote').textContent = `Calling ${r.to}… The answer appears in the ledger when the call ends; reopen the case to see it.`;
   } catch (x) { $('#cbPhoneNote').textContent = x.message; }
 };
-$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { await loadList(); alertBox(''); $('#pinForm').hidden = true; if (!$('#paneMembers').hidden) await loadMembers(); } catch (x) { alertBox(x.message); } };
+$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { showRole(await post('/api/cases/whoami', { pin })); await loadList(); alertBox(''); $('#pinForm').hidden = true; if (!$('#paneMembers').hidden) await loadMembers(); } catch (x) { alertBox(x.message); } };
 $('#tabCases').onclick = () => showTab('cases');
 $('#tabMembers').onclick = () => showTab('members');
 // The desk fills the screen below the header.
@@ -322,8 +324,11 @@ if (!phoneReady) $('#cbPhoneNote').textContent = 'Real calls are off on this ser
 const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 async function pkPost(path, body) { const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify(body || {}) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Failed'); return j; }
-async function signedIn(name) {
-  $('#pkWho').textContent = `Signed in as ${name} (passkey)`; $('#pkLogout').hidden = false; $('#pkLogin').hidden = true; $('#pinForm').hidden = true; $('#pkEnrol').hidden = true;
+const ROLE_TEXT = { helpdesk: 'Help desk: verify identity, match guest IDs, request documents, check passbooks', officer: 'Officer: everything the help desk does, plus take forward, deny, act, resolve and call back', admin: 'Admin: manage people and roles; read-only on cases' };
+function showRole(r) { $('#roleLine').textContent = r ? `Role: ${ROLE_TEXT[r.role] || r.role}` : ''; }
+async function signedIn(name, role) {
+  showRole({ role }); $('#adminBox').hidden = role !== 'admin'; if (role === 'admin') loadOfficers();
+  $('#pkWho').textContent = `Signed in as ${name} (${role}, passkey)`; $('#pkLogout').hidden = false; $('#pkLogin').hidden = true; $('#pinForm').hidden = true; $('#pkEnrol').hidden = true;
   pin = 'passkey'; callsPin = 'passkey'; await loadList(); alertBox('');
 }
 $('#pkLogin').onclick = async () => {
@@ -333,18 +338,34 @@ $('#pkLogin').onclick = async () => {
     const cred = await navigator.credentials.get({ publicKey: { ...o, challenge: unb64u(o.challenge) } });
     const r = cred.response;
     const j = await pkPost('/api/auth/login', { challenge: o.challenge, id: cred.id, clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) });
-    await signedIn(j.name);
+    await signedIn(j.name, j.role);
   } catch (x) { alertBox(x.message); }
 };
 $('#pkEnrolForm').onsubmit = async e => {
   e.preventDefault();
   try {
-    const o = (await pkPost('/api/auth/register-options', { name: $('#pkName').value, pin: $('#pkPin').value })).publicKey; $('#pkPin').value = '';
+    const o = (await pkPost('/api/auth/register-options', { invite: $('#pkInvite').value.trim() || undefined, name: $('#pkName').value, pin: $('#pkPin').value })).publicKey; $('#pkPin').value = '';
     const cred = await navigator.credentials.create({ publicKey: { ...o, challenge: unb64u(o.challenge), user: { ...o.user, id: unb64u(o.user.id) }, excludeCredentials: o.excludeCredentials.map(c => ({ ...c, id: unb64u(c.id) })) } });
     const r = cred.response;
     const j = await pkPost('/api/auth/register', { challenge: o.challenge, id: cred.id, clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.getAuthenticatorData()), publicKey: b64u(r.getPublicKey()), publicKeyAlgorithm: r.getPublicKeyAlgorithm() });
-    await signedIn(j.name);
+    await signedIn(j.name, j.role);
   } catch (x) { alertBox(x.message); }
 };
 $('#pkLogout').onclick = async () => { await pkPost('/api/auth/logout'); location.reload(); };
-fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m.officer) signedIn(m.officer.name); if (m.passkeyOnly) $('#pinForm').hidden = true; }).catch(() => {});
+fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => r.json()).then(m => { if (m.officer) signedIn(m.officer.name, m.officer.role); if (m.passkeyOnly) $('#pinForm').hidden = true; }).catch(() => {});
+
+$('#simPersona').replaceChildren(...Object.values(PERSONAS).map(p => el('option', { value: p.id }, `${p.label.split(' · ')[0]} · ${p.label.split(' · ')[1] || ''} (${p.lang === 'te-IN' ? 'Telugu' : 'Hindi'})`)));
+
+// ---------- admin: invite people by role, see who is enrolled, revoke ----------
+async function loadOfficers() {
+  try {
+    const j = await (await fetch('/api/auth/officers', { credentials: 'same-origin' })).json(); if (!j.officers) return;
+    $('#officerList').replaceChildren(...j.officers.map(o => { const b = el('button', { type: 'button', class: 'linkish' }, 'Revoke');
+      b.onclick = async () => { try { await pkPost('/api/auth/revoke', { id: o.id }); loadOfficers(); } catch (x) { $('#invOut').textContent = x.message; } };
+      return el('li', {}, `${o.name} · ${o.role}${o.revoked ? ' · REVOKED' : ''} · enrolled ${o.enrolledAt.slice(0, 10)} (${o.enrolledFrom})${o.lastLogin ? ' · last sign-in ' + o.lastLogin.slice(0, 16).replace('T', ' ') : ''} `, o.revoked ? '' : b); }));
+  } catch { /* not admin */ }
+}
+$('#inviteForm').onsubmit = async e => { e.preventDefault();
+  try { const j = await pkPost('/api/auth/invite', { name: $('#invName').value, role: $('#invRole').value });
+    $('#invOut').textContent = `Invite for ${j.name} (${j.role}): ${j.code} · valid 24 hours, one use. They open this console on their own phone or laptop → Enrol a passkey → paste the code.`; }
+  catch (x) { $('#invOut').textContent = x.message; } };

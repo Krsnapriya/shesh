@@ -82,3 +82,16 @@ a silent caller are written in Hindi; Sarvam machine-translates them for callers
 The ledger refuses a match before identity is verified, a full UAN, or a second match.
 
 **Recordings** stay with Sarvam. Shesh never receives audio. The Phone calls tab shows each call's Sarvam interaction ID for finding the recording in Sarvam's call logs, plus the transcript and a downloadable desk document: the request draft, the helper sheet and the transcript.
+
+## Roles (RBAC), enforced on the server (added 2026-12-13)
+
+| Role | Can | Cannot |
+|---|---|---|
+| Help desk | read cases and calls; translate; verify identity; match the guest ID (last 4 UAN digits); request information; note; check a passbook | take a case forward, deny, record action, return a resolution, set or run the callback |
+| Officer | everything the help desk can, plus take forward, deny, corrective action, resolution, payment evidence, callback message, callback | manage people |
+| Admin | invite people with a role (one-time code, 24 h), see who is enrolled, revoke | act on cases (separation of duties) |
+
+- Sign-in: passkey (role stored with the credential) or a PIN (`OFFICER_PIN` = officer, `HELPDESK_PIN` = help desk; `PHONE_CALLS_PIN` only opens the Phone calls tab). The first passkey enrolled with `OFFICER_PIN` is the admin; everyone else needs an admin's invite.
+- Every action is checked in `channels/cases.mjs` (`PERMS`), not only greyed out in the page. Identities from passkeys carry a server-only marker, so a browser cannot claim a role in JSON.
+- A revoked passkey cannot sign in, and its open session stops on the next request.
+- `tests/e2e-console.test.mjs` runs all five fictional profiles through every console button over HTTP and checks the matrix: no sign-in, phone PIN, help-desk PIN, officer PIN, help-desk / officer / admin passkeys, a tampered cookie and a forged role.

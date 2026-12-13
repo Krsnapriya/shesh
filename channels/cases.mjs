@@ -19,6 +19,39 @@ export function officerPinOk(pin) {
   const h = s => createHash('sha256').update(String(s ?? '')).digest();
   return timingSafeEqual(h(pin), h(want));
 }
+// ---------- roles (RBAC), enforced here for every read and write ----------
+// helpdesk: meets the citizen. Reads cases and calls, verifies identity, matches the guest ID, asks for documents, checks the passbook.
+// officer:  decides. Everything the help desk does, plus take forward, deny, corrective action, resolution, evidence, callback.
+// admin:    manages people (passkeys, roles, invites). Reads cases; does not act on them (separation of duties).
+export const ROLES = Object.freeze(['helpdesk', 'officer', 'admin']);
+export const ROLE_NAME = Object.freeze({ helpdesk: 'help desk', officer: 'officer', admin: 'admin' });
+const HELPDESK_CAN = ['identity_verified', 'member_matched', 'info_requested', 'note', 'attach_passbook'];
+export const PERMS = Object.freeze({
+  helpdesk: Object.freeze(['read', ...HELPDESK_CAN]),
+  officer: Object.freeze(['read', ...HELPDESK_CAN, 'accepted', 'rejected', 'action_recorded', 'resolution_returned', 'evidence', 'callback_message', 'callback']),
+  admin: Object.freeze(['read']),
+});
+const TRUST = Symbol('shesh-auth');
+/* The server builds this from a verified passkey session; JSON from a browser can never carry the symbol. */
+export const trusted = who => Object.freeze({ role: who.role, name: String(who.name || '').slice(0, 60), via: who.via || 'passkey', [TRUST]: true });
+const pinEq = (pin, want) => { const h = x => createHash('sha256').update(String(x ?? '')).digest(); return typeof pin === 'string' && timingSafeEqual(h(pin), h(want)); };
+/* PIN sign-in: OFFICER_PIN acts as officer, HELPDESK_PIN as help desk (each 8+ characters). */
+export function roleOfPin(pin) {
+  if (officerPinOk(pin)) return 'officer';
+  const hd = process.env.HELPDESK_PIN || ''; if (hd.length >= 8 && pinEq(pin, hd)) return 'helpdesk';
+  return null;
+}
+/* Real callers' words (phone calls, translation) never open with the demo PIN. */
+export const realRoleOfPin = pin => (pin === 'demo' && !process.env.OFFICER_PIN) ? null : roleOfPin(pin);
+export function whoOf(pin) {
+  if (pin && typeof pin === 'object') return pin[TRUST] && ROLES.includes(pin.role) ? pin : null;
+  const r = roleOfPin(pin); return r ? { role: r, name: `${ROLE_NAME[r]} PIN`, via: 'pin' } : null;
+}
+export const can = (who, perm) => !!who && (PERMS[who.role] || []).includes(perm);
+const NO_SIGNIN = { status: 403, body: { error: 'Wrong PIN or not signed in.' } };
+const noRole = (who, what) => ({ status: 403, body: { error: `Your role (${ROLE_NAME[who.role]}) cannot ${what}.` } });
+const youOf = who => who ? { role: who.role, roleName: ROLE_NAME[who.role], name: who.name, via: who.via, perms: PERMS[who.role] } : null;
+
 export const consoleInfo = () => ({ demo: MOCK || !process.env.OFFICER_PIN, open: MOCK || (process.env.OFFICER_PIN || '').length >= 8,
   notice: 'Demo officer console. Not connected to EPFO. Records are fictional or supplied by the citizen; no action here moves money.',
   resolutionKinds: RESOLUTION_KINDS, fits: FITS });
@@ -27,16 +60,16 @@ export const consoleInfo = () => ({ demo: MOCK || !process.env.OFFICER_PIN, open
 const PROBE = { accepted: {}, identity_verified: { verified: true }, member_matched: { uanLast4: '0000', method: 'probe' }, rejected: { reason: 'duplicate' },
   info_requested: { text: 'x' }, action_recorded: { kind: 'corrective_action' }, resolution_returned: { kind: 'payment_reprocessed' }, evidence: { kind: 'credit_seen', value: true, source: 'officer' },
   callback_message: { kind: 'credited', date: '2026-01-01' } };
-function allowed(events) {
+function allowed(events, who) {
   const at = new Date().toISOString(), out = {};
-  for (const [type, data] of Object.entries(PROBE)) { try { foldCase([...events, { actor: 'officer', type, data, at }]); out[type] = null; } catch (e) { out[type] = e.message; } }
+  for (const [type, data] of Object.entries(PROBE)) { if (who && !can(who, type)) { out[type] = `Your role (${ROLE_NAME[who.role]}) cannot do this`; continue; } try { foldCase([...events, { actor: 'officer', type, data, at }]); out[type] = null; } catch (e) { out[type] = e.message; } }
   return out;
 }
-export function view(events) {
+export function view(events, who = null) {
   const c = foldCase(events);
   const member = c.form?.memberId ? MEMBERS[c.form.memberId] || null : null;
   return { case: c, predicates: predicates(c), headline: headline(c), missing: missing(c), chain: ledger.verify(events), events, issueText: ISSUE_EN[c.issue] || c.issue,
-    allowed: allowed(events), rejectReasons: REJECT_REASONS,
+    allowed: allowed(events, who), you: youOf(who), rejectReasons: REJECT_REASONS,
     grievanceNo: c.milestones.submitted ? grievanceNo(c.id) : null, portal: portalStages(c), member: member && memberCard(member) };
 }
 
@@ -80,6 +113,7 @@ const MAX_FILING_REPLIES = 24;
 export async function simulatedIntake({ persona: pid, replies, summary, pin }) {
   if (!MOCK && !deskPinOk(pin)) return { status: 403, body: { error: 'On this server a simulated call needs the help-desk PIN (the one used for real calls).' } };
   const p = PERSONAS[pid]; if (!p) return { status: 400, body: { error: 'Unknown persona' } };
+  summary = summary || p.summary || undefined;
   let { f, say } = startFiling({ member: p.member, record: p.record, summary, lang: p.lang }); const transcript = [{ who: 'shesh', text: say }];
   for (const said of (replies || []).slice(0, MAX_FILING_REPLIES)) {
     transcript.push({ who: 'caller', text: String(said).slice(0, 200) });
@@ -100,7 +134,7 @@ export const memberCard = m => ({ id: m.id, name: m.name, employer: m.employer, 
 
 /* Member records: the demo registry and, per member, every case filed for them (folded from the ledger). Officer PIN. */
 export async function listMembers(pin) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const who = whoOf(pin); if (!who) return NO_SIGNIN;
   const byMember = {};
   for (const id of (await ledger.list()).slice(0, 300)) {
     const ev = await ledger.read(id); if (!ev.length) continue;
@@ -126,16 +160,16 @@ export async function createFromWeb({ summary, lang, draft, sheet, filer, consen
   return { status: 200, body: { caseId: made.id } };
 }
 export async function getCase(id, pin) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const who = whoOf(pin); if (!who) return NO_SIGNIN;
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
-  const v = view(events);
+  const v = view(events, who);
   const web = await store.loadAny('web-doc', id); if (web) v.webDoc = web;
   if (events[0].data?.call) { const S = await import('./sarvam-agent.mjs'); v.call = await S.callForCase(events[0].data.call); v.callId = events[0].data.call; }
   return { status: 200, body: v };
 }
 
 export async function listCases(pin) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const who = whoOf(pin); if (!who) return NO_SIGNIN;
   const ids = await ledger.list(); const rows = [];
   for (const id of ids.slice(0, 200)) {
     const ev = await ledger.read(id); if (!ev.length) continue;
@@ -146,8 +180,9 @@ export async function listCases(pin) {
   return { status: 200, body: { cases: rows, counts } };
 }
 
-export async function officerAction(id, pin, { type, data, expectedSeq, officer = null }) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+export async function officerAction(id, pin, { type, data, expectedSeq }) {
+  const who = whoOf(pin); if (!who) return NO_SIGNIN;
+  if (OFFICER_TYPES.includes(type) && !can(who, type)) return noRole(who, `record "${type}"`);
   if (!OFFICER_TYPES.includes(type)) return { status: 400, body: { error: 'The officer cannot record that.' } };
   const d = { ...(data || {}) };
   if (type === 'evidence') { d.source = 'officer'; d.kind = d.kind === 'credit_seen' ? 'credit_seen' : String(d.kind || 'note').slice(0, 40); }
@@ -157,13 +192,13 @@ export async function officerAction(id, pin, { type, data, expectedSeq, officer 
     for (const k of Object.keys(d)) delete d[k]; Object.assign(d, m);
   }
   for (const k of Object.keys(d)) if (typeof d[k] === 'string') d[k] = d[k].slice(0, 500);
-  try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: officer ? `${String(officer).slice(0, 60)} (passkey, not EPFO)` : 'demo officer (not EPFO)' } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events) }; }
+  try { const r = await ledger.append(id, { actor: 'officer', type, data: { ...d, officer: `${who.name} (${ROLE_NAME[who.role]}, ${who.via}; demo, not EPFO)`, role: who.role } }, Number.isInteger(expectedSeq) ? expectedSeq : undefined); return { status: 200, body: view(r.events, who) }; }
   catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
 }
 
 /* Simulated callback: the case's own language, the citizen's replies from the console's simulator. */
 export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const who = whoOf(pin); if (!who) return NO_SIGNIN; if (!can(who, 'callback')) return noRole(who, 'call the citizen back');
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const c = foldCase(events);
   const ready = callbackReady(c); if (!ready.ok) return { status: 409, body: { error: ready.error } };
@@ -176,7 +211,7 @@ export async function simulatedCallback(id, pin, { replies, expectedSeq }) {
   if (!event) return { status: 200, body: { recorded: false, transcript } };
   try {
     const r = await ledger.append(id, { actor: 'callback', type: event.type, data: { ...event.data, simulated: true } }, Number.isInteger(expectedSeq) ? expectedSeq : events.length);
-    return { status: 200, body: { recorded: true, transcript, ...view(r.events) } };
+    return { status: 200, body: { recorded: true, transcript, ...view(r.events, who) } };
   } catch (e) { return { status: e.status || 500, body: { error: e.message, transcript } }; }
 }
 
@@ -195,7 +230,7 @@ export const CALLBACK_SCRIPTS = Object.freeze({
  * and the transactions are not stored: only the verdict, the matched credit and the page's date range. */
 export const MATCHED = Object.freeze(['MATCH_FULL', 'MATCH_TDS', 'MATCH_SPLIT']);
 export async function attachPassbook(id, pin, { transactions, reader, expectedSeq }) {
-  if (!officerPinOk(pin)) return { status: 403, body: { error: 'Wrong officer PIN.' } };
+  const who = whoOf(pin); if (!who) return NO_SIGNIN; if (!can(who, 'attach_passbook')) return noRole(who, 'attach a passbook');
   const events = await ledger.read(id); if (!events.length) return { status: 404, body: { error: 'Case not found or expired.' } };
   const c = foldCase(events);
   if (!c.milestones.submitted) return { status: 409, body: { error: 'The case has not been filed yet.' } };
@@ -206,9 +241,9 @@ export async function attachPassbook(id, pin, { transactions, reader, expectedSe
   const data = {
     kind: hit ? 'credit_seen' : 'passbook_check', value: hit ? true : r.verdict, source: 'document', verdict: r.verdict,
     matched: hit, coverage: { from: r.coverage?.from || null, to: r.coverage?.to || null }, rows: transactions.length,
-    explain: String(r.explainEn || '').slice(0, 300), reader: String(reader || 'document reader').slice(0, 80), attachedBy: 'help desk (demo)',
+    explain: String(r.explainEn || '').slice(0, 300), reader: String(reader || 'document reader').slice(0, 80), attachedBy: `${who.name} (${ROLE_NAME[who.role]})`,
   };
-  try { const a = await ledger.append(id, { actor: 'shesh', type: 'evidence', data }, Number.isInteger(expectedSeq) ? expectedSeq : events.length); return { status: 200, body: { check: data, ...view(a.events) } }; }
+  try { const a = await ledger.append(id, { actor: 'shesh', type: 'evidence', data }, Number.isInteger(expectedSeq) ? expectedSeq : events.length); return { status: 200, body: { check: data, ...view(a.events, who) } }; }
   catch (e) { return { status: e.status || 500, body: { error: e.message } }; }
 }
 export { issueOf };

@@ -14,9 +14,9 @@ Open it at **/call.html**.
 | Audio Shesh hears | The synthetic voice **resampled to 8 kHz mono**, like a phone line | The phone line |
 | Who can start it | Anyone (it calls nobody) | Only the help desk: PIN + allowed-numbers list |
 
-Both use the same engine (`public/conversation.js`), the same two fictional callers (`public/personas.js`) and the same voice provider.
+Both use the same engine (`public/conversation.js`), the same five fictional callers (`public/personas.js`) and the same voice provider.
 
-## The two fictional callers
+## The fictional callers (five; downloads at /samples.html)
 
 | | Ramesh | Lakshmi |
 |---|---|---|

@@ -54,16 +54,35 @@ function checkAuthData(ad, rpId) {
 const officers = async () => (await store.loadAny('auth', 'officers')) || {};
 const saveOfficers = o => store.saveAny('auth', 'officers', o, 3650 * 86400);
 
-/* Enrolment: the officer PIN (OFFICER_PIN) is a one-time code to register a passkey for a named officer. */
-export async function registerOptions(req, { name, pinOk }) {
-  if (!pinOk) return { status: 403, body: { error: 'Wrong enrolment code.' } };
-  if (String(process.env.OFFICER_PIN || '').length < 8 && rp(req).id !== 'localhost') return { status: 403, body: { error: 'Enrolment is closed: set OFFICER_PIN (8+ characters) on the server first. The demo PIN cannot create passkeys.' } };
-  const n = String(name || '').trim().slice(0, 60);
-  if (n.length < 2) return { status: 400, body: { error: 'Give the officer\'s name.' } };
+/* Enrolment. Two ways in, both one-time:
+   - the very first passkey, made with OFFICER_PIN, becomes the admin (there is no admin yet to invite anyone);
+   - everyone else enrols with an invite code an admin made for their name and role (24 hours, single use). */
+const ROLES = ['helpdesk', 'officer', 'admin'];
+const INVITE_SEC = 24 * 3600;
+export async function createInvite(admin, { name, role }) {
+  if (admin?.role !== 'admin') return { status: 403, body: { error: 'Only an admin can invite.' } };
+  const n = String(name || '').trim().slice(0, 60); if (n.length < 2) return { status: 400, body: { error: 'Give the person\'s name.' } };
+  if (!ROLES.includes(role)) return { status: 400, body: { error: 'Pick help desk, officer or admin.' } };
+  const code = randomBytes(9).toString('base64url');
+  await store.saveAny('auth-invite', code, { name: n, role, by: admin.name, at: Date.now() }, INVITE_SEC);
+  return { status: 200, body: { code, name: n, role, expiresInHours: 24 } };
+}
+export async function registerOptions(req, { name, pinOk, invite }) {
+  let n, role, how;
+  if (invite) {
+    const inv = await store.loadAny('auth-invite', String(invite)); if (!inv) return { status: 403, body: { error: 'Invite code not valid or expired.' } };
+    n = inv.name; role = inv.role; how = { invite: String(invite), by: inv.by };
+  } else {
+    if (!pinOk) return { status: 403, body: { error: 'Wrong enrolment code.' } };
+    if (String(process.env.OFFICER_PIN || '').length < 8 && rp(req).id !== 'localhost') return { status: 403, body: { error: 'Enrolment is closed: set OFFICER_PIN (8+ characters) on the server first. The demo PIN cannot create passkeys.' } };
+    if (Object.values(await officers()).some(o => o.role === 'admin' && !o.revoked)) return { status: 403, body: { error: 'An admin already exists: ask them for an invite code.' } };
+    n = String(name || '').trim().slice(0, 60); role = 'admin'; how = { firstAdmin: true };
+    if (n.length < 2) return { status: 400, body: { error: 'Give your name.' } };
+  }
   const r = rp(req), userId = b64u(randomBytes(16));
-  const challenge = await newChallenge('register', { name: n, userId });
+  const challenge = await newChallenge('register', { name: n, role, userId, ...how });
   const existing = Object.values(await officers()).filter(o => o.name === n).map(o => ({ type: 'public-key', id: o.credId }));
-  return { status: 200, body: { publicKey: { challenge, rp: { id: r.id, name: 'Shesh help desk' }, user: { id: userId, name: n, displayName: n },
+  return { status: 200, body: { role, name: n, publicKey: { challenge, rp: { id: r.id, name: 'Shesh help desk' }, user: { id: userId, name: n, displayName: `${n} (${role})` },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], timeout: 120000, attestation: 'none',
     authenticatorSelection: { residentKey: 'required', userVerification: 'required' }, excludeCredentials: existing } } };
 }
@@ -75,9 +94,11 @@ export async function registerFinish(req, b) {
   createPublicKey({ key: unb64u(b.publicKey), format: 'der', type: 'spki' });   // throws if not a real public key
   const credId = String(b.id || ''); if (!/^[A-Za-z0-9_-]{16,1400}$/.test(credId)) return { status: 400, body: { error: 'Bad credential id' } };
   const all = await officers(); if (all[credId]) return { status: 409, body: { error: 'This passkey is already enrolled.' } };
-  all[credId] = { credId, name: st.name, userId: st.userId, publicKey: b.publicKey, alg, signCount, enrolledAt: new Date().toISOString(), enrolledFrom: 'officer PIN' };
+  if (st.firstAdmin && Object.values(all).some(o => o.role === 'admin' && !o.revoked)) return { status: 403, body: { error: 'An admin already exists.' } };
+  all[credId] = { credId, name: st.name, role: st.role, userId: st.userId, publicKey: b.publicKey, alg, signCount, enrolledAt: new Date().toISOString(), enrolledFrom: st.invite ? `invite from ${st.by}` : 'officer PIN (first admin)' };
   await saveOfficers(all);
-  return { status: 200, body: { ok: true, name: st.name }, cookie: sessionCookie(st.name, credId, r) };
+  if (st.invite) await store.forgetAny('auth-invite', st.invite);   // single use
+  return { status: 200, body: { ok: true, name: st.name, role: st.role }, cookie: sessionCookie(st.name, st.role, credId, r) };
 }
 
 export async function loginOptions(req) {
@@ -87,7 +108,7 @@ export async function loginOptions(req) {
 export async function loginFinish(req, b) {
   const r = rp(req); await takeChallenge(b.challenge, 'login');
   const all = await officers(); const o = all[String(b.id || '')];
-  if (!o) return { status: 403, body: { error: 'This passkey is not enrolled here.' } };
+  if (!o || o.revoked) return { status: 403, body: { error: o ? 'This passkey was revoked by an admin.' : 'This passkey is not enrolled here.' } };
   checkClientData(b.clientDataJSON, 'webauthn.get', b.challenge, r.origin);
   const ad = unb64u(b.authenticatorData); const { signCount } = checkAuthData(ad, r.id);
   const signed = Buffer.concat([ad, createHash('sha256').update(unb64u(b.clientDataJSON)).digest()]);
@@ -96,11 +117,11 @@ export async function loginFinish(req, b) {
   if (!ok) return { status: 403, body: { error: 'Signature did not verify.' } };
   if ((signCount || o.signCount) && signCount <= o.signCount) return { status: 403, body: { error: 'Passkey counter went backwards: possible cloned key. Ask an admin.' } };
   o.signCount = signCount; o.lastLogin = new Date().toISOString(); await saveOfficers(all);
-  return { status: 200, body: { ok: true, name: o.name }, cookie: sessionCookie(o.name, o.credId, r) };
+  return { status: 200, body: { ok: true, name: o.name, role: o.role || 'officer' }, cookie: sessionCookie(o.name, o.role || 'officer', o.credId, r) };
 }
 
-function sessionCookie(name, credId, r) {
-  const p = b64u(JSON.stringify({ n: name, c: credId.slice(0, 24), e: Math.floor(Date.now() / 1000) + SESSION_SEC }));
+function sessionCookie(name, role, credId, r) {
+  const p = b64u(JSON.stringify({ n: name, r: role, c: credId.slice(0, 24), e: Math.floor(Date.now() / 1000) + SESSION_SEC }));
   const v = `${p}.${b64u(createHmac('sha256', KEY()).update(p).digest())}`;
   return `shesh_officer=${v}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${SESSION_SEC}${r.origin.startsWith('https') ? '; Secure' : ''}`;
 }
@@ -112,6 +133,27 @@ export function officerOf(req) {
   const [p, sig] = m[1].split('.'); if (!p || !sig) return null;
   const want = createHmac('sha256', KEY()).update(p).digest(), got = unb64u(sig);
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
-  try { const s = JSON.parse(unb64u(p).toString('utf8')); return s.e > Date.now() / 1000 ? { name: s.n } : null; } catch { return null; }
+  try { const s = JSON.parse(unb64u(p).toString('utf8')); return s.e > Date.now() / 1000 && ROLES.includes(s.r) ? { name: s.n, role: s.r, cred: s.c } : null; } catch { return null; }
 }
 export async function enrolledCount() { return Object.keys(await officers()).length; }
+
+/* Admin: who is enrolled, and revoke. A revoked passkey cannot sign in again; a live session ends within 8 hours,
+   and immediately on its next request (sessions are re-checked against the list). */
+export async function listOfficers(admin) {
+  if (admin?.role !== 'admin') return { status: 403, body: { error: 'Only an admin can see this.' } };
+  return { status: 200, body: { officers: Object.values(await officers()).map(o => ({ id: o.credId.slice(0, 24), name: o.name, role: o.role || 'officer', enrolledAt: o.enrolledAt, lastLogin: o.lastLogin || null, revoked: !!o.revoked, enrolledFrom: o.enrolledFrom })) } };
+}
+export async function revoke(admin, id) {
+  if (admin?.role !== 'admin') return { status: 403, body: { error: 'Only an admin can revoke.' } };
+  const all = await officers(); const o = Object.values(all).find(x => x.credId.slice(0, 24) === String(id || ''));
+  if (!o) return { status: 404, body: { error: 'No such passkey.' } };
+  if (o.credId.slice(0, 24) === admin.cred) return { status: 400, body: { error: 'You cannot revoke your own passkey.' } };
+  o.revoked = new Date().toISOString(); await saveOfficers(all);
+  return { status: 200, body: { ok: true } };
+}
+/* A session is valid only while its passkey is enrolled and not revoked. */
+export async function liveOfficer(req) {
+  const s = officerOf(req); if (!s) return null;
+  const o = Object.values(await officers()).find(x => x.credId.slice(0, 24) === s.cred);
+  return o && !o.revoked && (o.role || 'officer') === s.role ? s : null;
+}

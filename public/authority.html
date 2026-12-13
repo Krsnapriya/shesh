@@ -19,12 +19,20 @@
 <main class="desk desk2">
   <section class="desk-col" aria-labelledby="listTitle">
     <h2 class="desk-h" id="listTitle"><span class="num" aria-hidden="true">01</span>Officer desk <small id="counts"></small></h2>
+    <p class="note"><a href="/samples.html">Five fictional profiles: claim screenshots and passbooks to upload</a></p>
     <p class="note" id="demoNote"></p>
     <div id="passkeyBox" class="row"><button class="btn" type="button" id="pkLogin">Sign in with passkey</button> <span id="pkWho" class="note"></span> <button class="btn" type="button" id="pkLogout" hidden>Sign out</button></div>
-    <details id="pkEnrol"><summary>Enrol a passkey (first time, needs the officer PIN once)</summary>
-      <form id="pkEnrolForm" class="row"><input id="pkName" autocomplete="name" placeholder="Officer name" aria-label="Officer name"/> <input id="pkPin" type="password" autocomplete="off" placeholder="Officer PIN" aria-label="Officer PIN for enrolment"/> <button class="btn" type="submit">Create passkey</button></form>
+    <p id="roleLine" class="note"></p>
+    <p class="row"><label for="readIn">Read in</label> <select id="readIn"><option value="">As spoken</option><option value="en-IN">English</option><option value="hi-IN">हिंदी</option><option value="te-IN">తెలుగు</option></select> <small class="note" id="readInNote"></small></p>
+    <details id="pkEnrol"><summary>Enrol a passkey (invite code from your admin; the very first admin uses the officer PIN)</summary>
+      <form id="pkEnrolForm" class="row"><input id="pkInvite" autocomplete="off" placeholder="Invite code" aria-label="Invite code"/> <input id="pkName" autocomplete="name" placeholder="Your name (first admin only)" aria-label="Your name"/> <input id="pkPin" type="password" autocomplete="off" placeholder="Officer PIN (first admin only)" aria-label="Officer PIN for the first admin"/> <button class="btn" type="submit">Create passkey</button></form>
       <p class="note">A passkey lives in this phone or laptop (fingerprint, face or device PIN). It only works on this site, so a fake site cannot steal it. Shesh never asks for a UAN, portal password or OTP: members sign in to EPFO's own portals themselves.</p>
     </details>
+    <section id="adminBox" hidden><h3>Admin: people and roles</h3>
+      <form id="inviteForm" class="row"><input id="invName" placeholder="Name" aria-label="Name to invite"/> <select id="invRole" aria-label="Role"><option value="helpdesk">Help desk</option><option value="officer">Officer</option><option value="admin">Admin</option></select> <button class="btn" type="submit">Create invite code</button></form>
+      <p id="invOut" class="note"></p>
+      <ol id="officerList" class="note"></ol>
+    </section>
     <form id="pinForm" class="row"><input id="pin" type="password" autocomplete="off" placeholder="Officer PIN (demo: demo)" aria-label="Officer PIN"/> <button class="btn" type="submit">Sign in</button></form>
     <div class="tabs" role="tablist" aria-label="Officer views">
       <button type="button" role="tab" id="tabCases" aria-selected="true" aria-controls="paneCases">Cases</button>
@@ -38,7 +46,6 @@
     <div id="paneCalls" role="tabpanel" aria-labelledby="tabCalls" hidden>
       <p class="note">Calls to the helpline +91 80 6427 2179 (dial 080 6427 2179). Real callers' words, kept 7 days, so this tab has its own PIN. A call dropped mid-conversation continues when the same caller dials again within 48 hours; the draft below is what the help desk can file with them. The phone never takes UAN, Aadhaar or OTP: a case sent from a call arrives with identity not verified.</p>
       <form id="callsPinForm" class="row"><input id="callsPin" type="password" autocomplete="off" placeholder="Phone-calls PIN or officer PIN" aria-label="Phone-calls PIN"/> <button class="btn" type="submit">Show calls</button> <button class="btn" id="callsRefresh" type="button" hidden>Refresh</button></form>
-      <p class="row"><label for="readIn">Read in</label> <select id="readIn"><option value="">As spoken</option><option value="en-IN">English</option><option value="hi-IN">हिंदी</option><option value="te-IN">తెలుగు</option></select> <small class="note" id="readInNote"></small></p>
       <p class="note" id="callsUpdated"></p>
       <div id="callList" class="members calls"></div>
     </div>

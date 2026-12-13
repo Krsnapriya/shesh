@@ -1,6 +1,6 @@
 // Fixed English and Telugu replies, keyed by the Hindi sentence template (public/reply-i18n.js). tools/reply-phrases.mjs
 // lists any sentence the conversation can say that is missing here; tests/reply-i18n.test.mjs keeps every marker and fact.
-export const REPLY_EN = {"कृपया बताइए कि ⟪1⟫ का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।":"Please tell me how far your ⟪1⟫ money has got, or what is unclear.",
+export const REPLY_EN = {"आपने ⟦1⟧ बताया, जो क्लेम की राशि से अलग है।":"You said ⟦1⟧, which is different from the claim amount.","मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?":"Shall I write a message asking for the reference, to match it?","कृपया बताइए कि ⟪1⟫ का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।":"Please tell me how far your ⟪1⟫ money has got, or what is unclear.",
 "अभी तक यही जानकारी है।":"This is what I know so far.",
 "अगर कुछ बदल गया हो, तो “बदलो” कहकर नई जानकारी दे सकते हैं।":"If something has changed, say “change it” and tell me the new details.",
 "नीचे स्क्रीनशॉट के विवरण बदलें, फिर पुष्टि करें।":"Correct the screenshot details below, then confirm.",
@@ -255,7 +255,7 @@ export const REPLY_EN = {"कृपया बताइए कि ⟪1⟫ का 
 "डेथ क्लेम “Settled” दिखाया गया है।":"The death claim is shown as “Settled”.",
 "शिकायत ⟦1⟧ ⟬1⟭ को बंद हुई।":"The complaint was closed on ⟦1⟧ ⟬1⟭.",
 "स्क्रीनशॉट में ⟦1⟧ का क्लेम ⟦2⟧ ⟬1⟭ को ‘⟪1⟫ दिख रहा है।":"The screenshot shows a claim of ⟦1⟧ as ‘⟪1⟫ on ⟦2⟧ ⟬1⟭."};
-export const REPLY_TE = {"कृपया बताइए कि ⟪1⟫ का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।":"మీ ⟪1⟫ డబ్బు ఎక్కడి వరకు వచ్చిందో, లేదా ఏది స్పష్టంగా లేదో చెప్పండి.",
+export const REPLY_TE = {"आपने ⟦1⟧ बताया, जो क्लेम की राशि से अलग है।":"మీరు ⟦1⟧ అన్నారు, అది క్లెయిమ్ మొత్తానికి భిన్నంగా ఉంది.","मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?":"సరిపోల్చడానికి రిఫరెన్స్ అడిగే మెసేజ్ తయారు చేయనా?","कृपया बताइए कि ⟪1⟫ का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।":"మీ ⟪1⟫ డబ్బు ఎక్కడి వరకు వచ్చిందో, లేదా ఏది స్పష్టంగా లేదో చెప్పండి.",
 "अभी तक यही जानकारी है।":"ఇప్పటివరకు నాకు తెలిసింది ఇదే.",
 "अगर कुछ बदल गया हो, तो “बदलो” कहकर नई जानकारी दे सकते हैं।":"ఏదైనా మారితే, “మార్చండి” అని చెప్పి కొత్త వివరాలు చెప్పవచ్చు.",
 "नीचे स्क्रीनशॉट के विवरण बदलें, फिर पुष्टि करें।":"కింద స్క్రీన్‌షాట్ వివరాలు సరిచేసి, తర్వాత నిర్ధారించండి.",

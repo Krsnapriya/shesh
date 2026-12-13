@@ -30,7 +30,7 @@ test('enrol, sign in, session cookie names the officer', async () => {
   const { r } = await login(1); assert.equal(r.status, 200);
   const cookie = r.cookie.split(';')[0];
   assert.match(r.cookie, /HttpOnly/); assert.match(r.cookie, /SameSite=Strict/);
-  assert.deepEqual(A.officerOf({ headers: { cookie } }), { name: 'Officer Rao' });
+  assert.equal(A.officerOf({ headers: { cookie } }).name, 'Officer Rao'); assert.equal(A.officerOf({ headers: { cookie } }).role, 'admin');   // first passkey = admin
   assert.equal(A.officerOf({ headers: { cookie: cookie.slice(0, -2) + 'xx' } }), null);   // tampered
 });
 test('replayed challenge, other site, other rpId and a counter going backwards are refused', async () => {

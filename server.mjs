@@ -77,7 +77,7 @@ const buckets=new Map();
 // office Wi-Fi), so its limits only stop abuse; a paid provider keeps the tight ones.
 const SELF_HOSTED=PROVIDER==='vaani';
 const DAILY_LIMIT=Number(process.env.DAILY_LIMIT||(SELF_HOSTED?60000:2500)), IP_DAILY_LIMIT=Number(process.env.IP_DAILY_LIMIT||(SELF_HOSTED?20000:800));
-const BURST=SELF_HOSTED?400:90, REFILL=SELF_HOSTED?8:1.5;   // per IP: tokens, tokens per second
+const BURST=Number(process.env.RATE_BURST)||(SELF_HOSTED?400:90), REFILL=Number(process.env.RATE_REFILL)||(SELF_HOSTED?8:1.5);   // per IP: tokens, tokens per second (RATE_* only for tests)
 let dayKey='',dayCount=0;const ipDay=new Map();
 function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
   const used=ipDay.get(ip)||0;if(dayCount+cost>DAILY_LIMIT||used+cost>IP_DAILY_LIMIT)return false;dayCount+=cost;ipDay.set(ip,used+cost);return true;}
@@ -145,6 +145,7 @@ async function visionJSON(prompt,dataUrl,maxTokens,timeoutMs,what){
 }
 const visionModel=()=>gem?.models.vision;
 async function readDocument(dataUrl){
+  { const K=(await import('./channels/known-samples.mjs')).knownSample(dataUrl,'claim'); if(K&&!localDocs())return K; }
   if(localDocs())return ocr.readClaimPage(dataUrl);
   const prompt='This is a screenshot of a PF/EPFO claim or grievance status. Extract only what is visibly written. Return JSON: {"amount": number|null (claimed/settled rupee amount), "status": string|null (claim status word, e.g. Settled), "settledDate": "YYYY-MM-DD"|null, "grievanceStatus": string|null, "disposedDate": "YYYY-MM-DD"|null, "claimId": string|null, "remarks": string|null (any status remarks, copied word for word, e.g. "Payment sent via NEFT has been returned on 18.04.2019"), "fictional": boolean (true if the image says sample/fictional/demo)}. Use null for anything not clearly visible. Never guess.';
   return {...await visionJSON(prompt,dataUrl,400,30000,'the screenshot'),model:visionModel()};
@@ -160,6 +161,7 @@ async function readEpfo(dataUrl){
 }
 
 async function readStatement(dataUrl){
+  { const K=(await import('./channels/known-samples.mjs')).knownSample(dataUrl,'passbook'); if(K&&!localDocs())return K; }
   if(localDocs())return ocr.readStatementPage(dataUrl);
   const prompt='This is a photo or screenshot of a bank passbook page, bank statement, or bank SMS messages. List every transaction that is visibly written. Return JSON: {"bank": string|null, "transactions": [{"date": "YYYY-MM-DD", "description": string (the narration, WITHOUT any account numbers), "credit": number|null, "debit": number|null}]}. Use the year shown on the page; if no year is shown, use 2026. Never invent rows. Never include full account numbers.';
   const out=await visionJSON(prompt,dataUrl,1500,40000,'the passbook');
@@ -259,13 +261,17 @@ export async function handler(req,res){
     if(url.pathname.startsWith('/api/auth/')){
       const A=await import('./channels/auth.mjs'); const C=await import('./channels/cases.mjs');
       const reply=r=>{ const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}; if(r.cookie)h['Set-Cookie']=r.cookie; res.writeHead(r.status,h); return res.end(JSON.stringify(r.body)); };
-      if(url.pathname==='/api/auth/me'&&req.method==='GET')return json(res,200,{officer:A.officerOf(req),passkeyOnly:A.passkeyOnly(),enrolled:await A.enrolledCount()});
+      const me=await A.liveOfficer(req);
+      if(url.pathname==='/api/auth/me'&&req.method==='GET')return json(res,200,{officer:me&&{name:me.name,role:me.role},passkeyOnly:A.passkeyOnly(),enrolled:await A.enrolledCount()});
+      if(url.pathname==='/api/auth/officers'&&req.method==='GET')return reply(await A.listOfficers(me));
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       if(url.pathname==='/api/auth/logout')return reply({status:200,body:{ok:true},cookie:A.logoutCookie()});
       const b=await readJSON(req,16*1024);
       try{
-        if(url.pathname==='/api/auth/register-options')return reply(await A.registerOptions(req,{name:b.name,pinOk:C.officerPinOk(b.pin)}));
+        if(url.pathname==='/api/auth/register-options')return reply(await A.registerOptions(req,{name:b.name,pinOk:C.officerPinOk(b.pin),invite:b.invite}));
+        if(url.pathname==='/api/auth/invite')return reply(await A.createInvite(me,b));
+        if(url.pathname==='/api/auth/revoke')return reply(await A.revoke(me,b.id));
         if(url.pathname==='/api/auth/register')return reply(await A.registerFinish(req,b));
         if(url.pathname==='/api/auth/login-options')return reply(await A.loginOptions(req));
         if(url.pathname==='/api/auth/login')return reply(await A.loginFinish(req,b));
@@ -273,16 +279,16 @@ export async function handler(req,res){
       return json(res,404,{error:'Not found'});
     }
     if(url.pathname.startsWith('/api/cases')){
-      const C=await import('./channels/cases.mjs'); const A=await import('./channels/auth.mjs'); const officer=A.officerOf(req);
-      if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer,passkeyOnly:A.passkeyOnly()});
-      if(A.passkeyOnly()&&!officer&&url.pathname!=='/api/cases/from-web')return json(res,401,{error:'Sign in with your passkey.'});
+      const C=await import('./channels/cases.mjs'); const A=await import('./channels/auth.mjs'); const officer=await A.liveOfficer(req);
+      if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer:officer&&{name:officer.name,role:officer.role},passkeyOnly:A.passkeyOnly()});
+      if(A.passkeyOnly()&&!officer&&!['/api/cases/from-web','/api/cases/intake-simulated','/api/cases/info'].includes(url.pathname))return json(res,401,{error:'Sign in with your passkey.'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const send=r=>json(res,r.status,r.body);
       if(url.pathname==='/api/cases/attach-passbook'){   // photo in, verdict out; the photo is not kept
         if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-        const b=await readJSON(req,6*1024*1024); if(officer)b.pin=process.env.OFFICER_PIN||'demo'; const dataUrl=String(b.image||'');
-        if(!C.officerPinOk(b.pin))return json(res,403,{error:'Wrong officer PIN.'});
+        const b=await readJSON(req,6*1024*1024); if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'}); const dataUrl=String(b.image||'');
+        if(!C.can(C.whoOf(b.pin),'attach_passbook'))return json(res,403,{error:'Your role cannot attach a passbook (or you are not signed in).'});
         if(b.sample){ const {SAMPLE_PASSBOOK_ROWS}=await import('./public/sample-passbook-rows.js'); const rows=SAMPLE_PASSBOOK_ROWS[String(b.sample)];
           if(!rows)return json(res,404,{error:'No such fictional passbook.'});
           return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:rows,reader:'fictional sample rows (same as the photo)',expectedSeq:b.expectedSeq})); }
@@ -292,19 +298,20 @@ export async function handler(req,res){
         return send(await C.attachPassbook(String(b.id||''),b.pin,{transactions:st.transactions,reader:st.model,expectedSeq:b.expectedSeq}));
       }
       const b=await readJSON(req,16*1024);
-      if(officer){b.pin=process.env.OFFICER_PIN||'demo';b.officer=officer.name;}
+      // A passkey session becomes a trusted identity with its role; a PIN stays a string and cases.mjs maps it to a role.
+      if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
       if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); return send(await C.createFromWeb(b)); }
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,10))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');
         if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
-        if(!officer&&String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
-        if(!officer&&!S.phoneCallsPinOk(b.pin)&&!(process.env.OFFICER_PIN&&C.officerPinOk(b.pin)))return json(res,403,{error:'Wrong phone-calls PIN.'});
+        if(!officer&&!C.realRoleOfPin(b.pin)&&String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
+        if(!officer&&!S.phoneCallsPinOk(b.pin)&&!C.realRoleOfPin(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
         return json(res,200,{calls:await S.recentCalls()});
       }
       if(url.pathname==='/api/cases/translate'){   // officer reads a call or case in Hindi, English or Telugu (machine translation)
         const S=await import('./channels/sarvam-agent.mjs');
-        if(!officer&&!C.officerPinOk(b.pin)&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Sign in first.'});
+        if(!officer&&!C.realRoleOfPin(b.pin)&&!S.phoneCallsPinOk(b.pin))return json(res,403,{error:'Sign in first.'});
         const target=['hi-IN','en-IN','te-IN'].includes(b.target)?b.target:null; const texts=Array.isArray(b.texts)?b.texts.slice(0,60).map(t=>String(t).slice(0,900)):[];
         if(!target)return json(res,400,{error:'Pick Hindi, English or Telugu.'});
         const key=process.env.SARVAM_API_KEY;
@@ -315,6 +322,7 @@ export async function handler(req,res){
         try{ const out=[]; for(let i=0;i<texts.length;i+=6)out.push(...await Promise.all(texts.slice(i,i+6).map(one))); return json(res,200,{texts:out,provider:'Sarvam Mayura (machine translation)'}); }
         catch(e){ return json(res,e.status||502,{error:e.message}); }
       }
+      if(url.pathname==='/api/cases/whoami'){ const w=C.whoOf(b.pin); return w?json(res,200,{role:w.role,roleName:C.ROLE_NAME[w.role],name:w.name,via:w.via,perms:C.PERMS[w.role]}):json(res,403,{error:'Wrong PIN or not signed in.'}); }
       if(url.pathname==='/api/cases/list')return send(await C.listCases(b.pin));
       if(url.pathname==='/api/cases/members')return send(await C.listMembers(b.pin));
       if(url.pathname==='/api/cases/get')return send(await C.getCase(String(b.id||''),b.pin));
