@@ -21,6 +21,7 @@ An EPFO member’s PF withdrawal shows **Settled**. Their bank shows nothing the
 3. **Download the final case record** at the end (events, hashes, the six checks).
 4. Sample documents to upload: **/samples.html** (five fictional profiles). On Vercel there is no OCR: those exact files are recognised by SHA-256 fingerprint and labelled “known fictional sample, not read by OCR”; other photos need the Docker build (Tesseract).
 5. Call **080 6427 2179** (dial the 0; +91 80 6427 2179) for the real phone agent.
+   Verified on a real call (13 Dec 2026, 13:57 IST, 3 min): all 25 lines appeared in the console's **Phone calls** tab (phone-calls or officer PIN, never 12345) and on the help-desk case it opened, with the request document and a link to the recording, which stays in Sarvam and needs a Sarvam login. No audio is stored by Shesh or committed here.
 
 **What 12345 can and cannot do:** it acts as an officer on fictional profile cases only. It never lists or opens real callers' cases, website filings, phone calls, or passkey enrolment (tested in `tests/e2e-console.test.mjs`). Real staff use passkeys or `OFFICER_PIN` / `HELPDESK_PIN`.
 
