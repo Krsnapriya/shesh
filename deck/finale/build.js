@@ -240,10 +240,10 @@ risks.forEach(([a, b], i) => {
 });
 
 // 9 · Market and competition
-slide(false, 'PF is the beachhead; the same engine extends to every payment the state marks as sent. Competitors take complaints or answer FAQs; none diagnoses from the worker’s own evidence by voice on any phone.');
+slide(false, 'PF is the beachhead; the same engine extends to every payment the state marks as sent. Competitors take complaints or answer FAQs; none diagnoses from the worker’s own evidence by voice on any phone. Bottom-up start, say it as assumptions: 16 lakh EPFiGMS grievances a year (PIB); if 5% are settled-but-not-received cases that reach a help desk, that is 80,000 cases; at about ₹50 a case paid by CSCs, unions or payroll firms, about ₹4 crore a year, against about ₹12 cost for a 4-minute call. The 5% and the ₹50 are hypotheses the pilot tests; we have not measured them.');
 kicker('MARKET · COMPETITION · MOAT');
 title('Every payment the state says it sent');
-const mk = [['33.5 cr', 'EPF member accounts updated, FY 2024-25'], ['16 lakh', 'EPFiGMS grievances, FY 2024-25'], ['₹9,330 cr', 'in inoperative EPF accounts (as reported)'], ['1,206', 'DBT schemes, ₹6.83 lakh cr in 2024-25 (as reported): the next markets']];
+const mk = [['33.5 cr', 'EPF member accounts updated, FY 2024-25'], ['16 lakh', 'EPFiGMS grievances, FY 2024-25'], ['80,000', 'cases a year to start: 5% of those grievances (our assumption) × ₹50/case ≈ ₹4 cr/yr'], ['1,206', 'DBT schemes, ₹6.83 lakh cr in 2024-25 (as reported): the next markets']];
 mk.forEach(([n, l], i) => {
   const y = 1.35 + i * 1.12;
   T(0.6, y, 2.4, 0.6, n, { font: HEAD, size: 26, bold: true, color: RED });
@@ -263,6 +263,7 @@ T(4.8, 4.13, 7.75, 1.8, [
   [{ t: 'MeaningLock + the Breaker: ', b: true }, 'a decision layer that works after any speech engine, with reproducible attacks.'],
   [{ t: 'Evidence and India-specific causes: ', b: true }, 'passbook reading, merged-bank IFSC, names across nine scripts.'],
   [{ t: 'Reach: ', b: true }, 'a phone number and help-desk tools for people who cannot use an app or read a form.'],
+  [{ t: 'Adoption we expect: ', b: true }, '1 union desk, 100 cases in month 1 → 1,000 cases by month 3. Workers arrive through desks they already trust.'],
 ], { size: 12, color: WHITE, para: 4 });
 
 // 9b · Live proof
