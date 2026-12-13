@@ -38,6 +38,7 @@ T(8.65, 4.42, 3.9, 0.45, 'A landline: dial the 0 (or +91 80 6427 2179). Say “�
 T(0.6, 5.35, 12.1, 1.2, [
   [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai) · try it: /authority.html → Guided demo → Next Step, demo PIN 12345 (fictional cases only)'],
   [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 284 tests · CI'],
+  [{ t: 'Phone: ', b: true }, 'anyone may call 080 6427 2179 and talk to Shesh. The recording stays with Sarvam and is not shown on the site; officers see the transcript.'],
   [{ t: 'Shesh (शेष) means “what remains”. ', i: true }, 'Independent prototype, not affiliated with EPFO or the Government of India. Fictional data only.'],
 ], { size: 12.5, color: 'C9C5BC', para: 4 });
 
