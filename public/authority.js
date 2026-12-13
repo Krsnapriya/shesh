@@ -133,7 +133,7 @@ async function loadCalls() {
     c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
     c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
-    el('p', { class: 'meta' }, 'Recording: held by Sarvam (Shesh never receives audio). Find it in Sarvam Indus call logs under interaction ', el('code', {}, c.interactionId || c.id), '.'),
+    el('p', { class: 'meta' }, c.recordingUrl ? el('a', { href: c.recordingUrl, target: '_blank', rel: 'noopener noreferrer' }, '▶ Listen to the recording (opens Sarvam; sign in to Sarvam needed)') : 'Recording: held by Sarvam (Shesh never receives audio).', ' Interaction ', el('code', {}, c.interactionId || c.id), '.'),
     el('p', {}, ...docButtons(c)),
     txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
       el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : l.who === 'shesh-check' ? 'Check: ' : 'Shesh: '), l.text)))))));

@@ -365,6 +365,8 @@ export async function recentCalls() {
     log: st.log || [],
     // Sarvam holds the recording; Shesh never receives audio. The full interaction ID finds it in Sarvam's call logs.
     interactionId: id,
+    // Sarvam's own call-log page (recording + per-line audio). Opens only for someone signed in to the Sarvam account.
+    recordingUrl: process.env.SARVAM_CALL_LOG_BASE && /^https:\/\/indus\.sarvam\.ai\//.test(process.env.SARVAM_CALL_LOG_BASE) ? process.env.SARVAM_CALL_LOG_BASE.replace(/\/+$/, '') + '/' + id.split('/').map(encodeURIComponent).join('/') : null,
     // The document the help desk works from: the same helper sheet the web flow downloads.
     sheet: st.conv?.activeCase ? sheetOf(st.conv.activeCase) : null,
   }));
