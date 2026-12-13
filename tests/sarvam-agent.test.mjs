@@ -123,3 +123,29 @@ test('a call dropped mid-conversation continues when the same caller dials again
     assert.equal(r.status, 403, 'without PHONE_CALLS_PIN the tab stays closed');
   });
 });
+
+test('a ready case: Shesh offers the help desk; yes opens a console case with identity NOT verified (no UAN on the phone)', async () => {
+  const C = await import('../public/conversation.js');
+  const { PERSONAS, personaAnswer } = await import('../public/personas.js');
+  const store = await import('../channels/store.mjs');
+  const A = await import('../channels/sarvam-agent.mjs');
+  const K = await import('../channels/cases.mjs');
+  const p = PERSONAS.ramesh;
+  let c = C.newConversation({ today: '2026-12-13', lang: 'auto' }); c.replyLang = 'hi-IN';
+  let o = C.startDocument(c, { ...p.record, source: 'record' }); c = o.conv;
+  let n = 0; while (!(c.activeCase && !c.diag.step) && n++ < 14) { o = await C.turn(c, personaAnswer(p, c), {}); c = o.conv; }
+  assert.ok(c.activeCase);
+  await store.saveAny('sarvam', 'desk1', { consent: true, asked: 0, conv: c, turns: n, said: [{ say: 'x', lang: 'hi-IN' }], lang: 'hi-IN' }, 600);
+  const a = await A.agentTurn({ interaction_id: 'desk1', utterance: 'अगला कदम क्या है' });
+  assert.match(a.say, /हेल्प डेस्क को भेज दूँ\?/); assert.match(a.say, /UAN और OTP/);
+  const b = await A.agentTurn({ interaction_id: 'desk1', utterance: 'हाँ' });
+  const id = /केस नंबर है (SH [0-9]+ [0-9A-F]+)/.exec(b.say)?.[1]?.replaceAll(' ', '-');
+  assert.ok(id, b.say); assert.equal(b.end_call, false);
+  const v = await K.getCase(id, 'demo');
+  assert.equal(v.status, 200); assert.match(JSON.stringify(v.body.events[0].data.record), /identity NOT verified/);
+  assert.notEqual(v.body.case.identity?.value, true, 'identity is left for the officer to verify');
+  const st = await A.callLog('desk1'); assert.ok(st);
+  // A second case-ready turn does not ask again.
+  const d = await A.agentTurn({ interaction_id: 'desk1', utterance: 'ठीक है' });
+  assert.doesNotMatch(d.say, /भेज दूँ\?/);
+});

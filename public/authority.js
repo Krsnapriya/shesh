@@ -114,21 +114,38 @@ function showTab(which) {
 // Phone calls from the Sarvam helpline: status, the caller's words and Shesh's replies, the draft for the desk.
 let callsPin = '';
 const LANG_NAME = { 'hi-IN': 'Hindi', 'en-IN': 'English', 'te-IN': 'Telugu' };
+const openTx = new Set();   // transcripts the officer opened stay open across refreshes
 async function loadCalls() {
   const j = await post('/api/cases/phone-calls', { pin: callsPin });
+  $('#callsUpdated').textContent = `Updated ${new Date().toLocaleTimeString('en-IN')} · refreshes every 3 s while this tab is open`;
   if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls in the last 7 days.')); return; }
   $('#callList').replaceChildren(...j.calls.map(c => el('article', { class: `call call-${c.status.key}` },
     el('h4', {}, new Date(c.started).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), ' ', el('small', { class: 'note' }, `call ${c.id}`)),
     el('p', { class: 'meta' }, el('span', { class: `pill call-pill-${c.status.key}` }, c.status.label), ` · ${LANG_NAME[c.language] || c.language} · ${c.turns} turns`,
       c.resumedFrom ? ` · continues call ${c.resumedFrom}` : '', c.resumedBy ? ` · continued in call ${c.resumedBy}` : ''),
     c.caseId ? el('p', {}, el('b', {}, `Case ${c.caseId}`), c.nextStep ? ` · first step: ${c.nextStep}` : '') : '',
+    c.deskCaseId ? el('p', {}, 'Sent to the help desk as ', deskLink(c.deskCaseId), '. Identity NOT verified: the phone takes no UAN, Aadhaar or OTP. Verify the caller when they come or call with this number, then file with their own UAN and OTP.') : '',
+    c.deskState === 'asked' ? el('p', { class: 'note' }, 'Shesh has asked the caller whether to send the case to the help desk.') : '',
+    c.deskState === 'declined' ? el('p', { class: 'note' }, 'The caller chose not to send the case to the help desk.') : '',
     c.status.key === 'dropped' && c.waitingFor ? el('p', { class: 'note' }, 'Waiting for the caller to answer: ', el('q', {}, c.waitingFor)) : '',
     c.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request draft for the help desk to file with the caller (they sign in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview' }, c.draft)) : '',
-    el('details', {}, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
+    txDetails(c, el('summary', {}, `Transcript (${c.log.length} lines, as Shesh heard and decided them)`),
       el('ol', { class: 'transcript' }, ...c.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), l.text)))))));
 }
+function txDetails(c, ...kids) {
+  const d = el('details', {}, ...kids);
+  if (c.status.key === 'live' || openTx.has(c.id)) d.open = true;
+  d.ontoggle = () => { if (d.open) openTx.add(c.id); else openTx.delete(c.id); };
+  return d;
+}
+function deskLink(id) { const b = el('button', { type: 'button', class: 'linkish' }, id); b.onclick = () => { showTab('cases'); openCase(id); }; return b; }
+let callsTimer = null;
 $('#callsPinForm').onsubmit = async e => { e.preventDefault(); callsPin = $('#callsPin').value;
-  try { await loadCalls(); $('#callsRefresh').hidden = false; } catch (x) { $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)); } };
+  try {
+    await loadCalls(); $('#callsRefresh').hidden = false; $('#callsPin').hidden = true; e.submitter && (e.submitter.hidden = true);
+    clearInterval(callsTimer);
+    callsTimer = setInterval(() => { if (!$('#paneCalls').hidden && !document.hidden) loadCalls().catch(() => {}); }, 3000);
+  } catch (x) { $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)); } };
 $('#callsRefresh').onclick = () => loadCalls().catch(x => $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)));
 $('#tabCalls').onclick = () => showTab('calls');
 function alertBox(m) { $('#demoNote').textContent = m; }

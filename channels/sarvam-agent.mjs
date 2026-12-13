@@ -14,6 +14,7 @@ import { classifyUtterance, PHASES } from '../public/meaninglock.js';
 import { gateTranslate, scriptLanguage } from '../public/speech-text.js';
 import { READBACK_PHRASES } from '../public/readback-i18n.js';
 import * as store from './store.mjs';
+import { issueOf } from '../public/resolution.js';
 
 // A call's record (caller's words after consent, Shesh's replies, the draft) is kept 7 days so a help desk can follow
 // up; the start line says so and "मेरा डेटा हटाओ" erases it. A dropped call can be resumed by the same caller for 48 h.
@@ -70,6 +71,24 @@ const LINES = {
     'hi-IN': 'पिछली कॉल बीच में कट गई थी। वहीं से आगे बढ़ते हैं।',
     'en-IN': 'Your last call was cut off. Let us continue from there.',
     'te-IN': 'మీ గత కాల్ మధ్యలో ఆగిపోయింది. అక్కడి నుంచే కొనసాగిద్దాం.',
+  },
+  // The phone never takes UAN, Aadhaar or OTP, so a case sent to the desk arrives with identity NOT verified: the officer
+  // checks identity when the caller comes or calls with the case number, and the grievance is filed with the member's own
+  // UAN and OTP. Telugu lines are not native-reviewed.
+  deskAsk: {
+    'hi-IN': 'क्या यह केस हेल्प डेस्क को भेज दूँ? फ़ोन पर पहचान नहीं होती, इसलिए अधिकारी केस नंबर से आपकी पहचान जाँचेंगे, और शिकायत आपके अपने UAN और OTP से दर्ज होगी। भेजूँ? हाँ या नहीं।',
+    'en-IN': 'Shall I send this case to the help desk? Identity is not checked on the phone, so an officer will verify you with the case number, and the grievance is filed with your own UAN and OTP. Send it? Yes or no.',
+    'te-IN': 'ఈ కేసును హెల్ప్ డెస్క్‌కు పంపమంటారా? ఫోన్‌లో గుర్తింపు తనిఖీ జరగదు, కాబట్టి అధికారి కేసు నంబర్‌తో మిమ్మల్ని గుర్తిస్తారు, ఫిర్యాదు మీ స్వంత UAN, OTP తో నమోదవుతుంది. పంపాలా? అవును లేదా కాదు.',
+  },
+  deskSent: {
+    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए; वहाँ आपकी पहचान जाँचकर शिकायत दर्ज होगी। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
+    'en-IN': n => `Sent. Your help-desk case number is ${n}. Give this number at the help desk or EPFO office; they will verify you and file the grievance with you. Ask anything else, or say “stop”.`,
+    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; అక్కడ మీ గుర్తింపు చూసి ఫిర్యాదు నమోదు చేస్తారు. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
+  },
+  deskNo: {
+    'hi-IN': 'ठीक है, केस हेल्प डेस्क को नहीं भेजा। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।',
+    'en-IN': 'Okay, the case was not sent to the help desk. Ask anything else, or say “stop”.',
+    'te-IN': 'సరే, కేసు హెల్ప్ డెస్క్‌కు పంపలేదు. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.',
   },
   deleted: {
     'hi-IN': 'ठीक है। इस कॉल की आपकी सारी बातें Shesh से मिटा दी गईं। Sarvam की रिकॉर्डिंग Sarvam के पास रहती है। धन्यवाद।',
@@ -171,14 +190,28 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
   } else if (++st.turns > MAX_TURNS) {
     note(st, 'caller', heard); st.ended = 'long';
     r = out(st, LINES.long[LANG_OF(st.conv.replyLang)], LANG_OF(st.conv.replyLang), true);
+  } else if (st.desk?.state === 'asked' && ['yes', 'no'].includes(classifyUtterance(heard, PHASES.CONSENT).kind)) {
+    note(st, 'caller', heard);
+    const lang = LANG_OF(st.conv.replyLang);
+    if (classifyUtterance(heard, PHASES.CONSENT).kind === 'yes') {
+      const C = await import('./cases.mjs'); const sum = st.conv.activeCase.summary || {};
+      const made = await C.createFromHandoff({ issue: issueOf({}, sum), lang, record: null, summary: sum,
+        origin: 'Sarvam phone call: identity NOT verified (no UAN, Aadhaar or OTP is taken on the phone)' });
+      st.desk = { state: 'sent', caseId: made.id, at: now() };
+      r = out(st, LINES.deskSent[lang](made.id.replaceAll('-', ' ')), lang);
+    } else { st.desk = { state: 'declined', at: now() }; r = out(st, LINES.deskNo[lang], lang); }
   } else {
     note(st, 'caller', heard);
+    if (st.desk?.state === 'asked') st.desk.state = 'skipped';   // they talked about something else: do not ask again
     const o = await turn(st.conv, heard, { understand });
     st.conv = o.conv;
     const hindi = o.replies.filter(Boolean).join(' ').trim() || 'कृपया फिर से बोलिए।';
     // English and Telugu from the checked fixed lines; anything without one is said in Hindi (no live translation).
     const g = await gateTranslate(hindi, st.conv.replyLang || 'hi-IN', async () => { throw new Error('no live translation on calls'); }, READBACK_PHRASES);
-    r = out(st, g.text, g.lang);
+    // The first time a case is ready, offer to send it to the help desk (who verifies identity and files with the member).
+    const ask = st.conv.activeCase && !st.desk ? ' ' + LINES.deskAsk[LANG_OF(g.lang)] : '';
+    if (ask) st.desk = { state: 'asked' };
+    r = out(st, g.text + ask, g.lang);
   }
   await store.saveAny('sarvam', id, st, TTL);
   if (st.consent && st.caller) await store.saveAny('sarvam-caller', st.caller, { id, at: st.lastAt }, RESUME_SEC);
@@ -196,8 +229,9 @@ export function callStatus(st, at = Date.now()) {
   if (st.ended === 'caller') return { key: 'ended', label: 'Ended by the caller' };
   if (st.ended === 'long') return { key: 'ended', label: 'Ended: the call ran too long' };
   if (st.resumedBy) return { key: 'resumed', label: 'Dropped, then continued in a later call' };
-  if (st.conv?.activeCase) return { key: 'case', label: 'Case ready' };
   if (at - Date.parse(st.lastAt || 0) < LIVE_MS) return { key: 'live', label: 'Live now' };
+  if (st.desk?.state === 'sent') return { key: 'case', label: 'Sent to the help desk: verify identity, then file with the caller' };
+  if (st.conv?.activeCase) return { key: 'case', label: 'Case ready (not sent to the help desk)' };
   return { key: 'dropped', label: 'Dropped mid-conversation: the caller can call again within 48 h and continue' };
 }
 export async function recentCalls() {
@@ -207,7 +241,7 @@ export async function recentCalls() {
     id: id.length > 18 ? '…' + id.slice(-12) : id,
     started: st.startedAt || st.consentAt, last: st.lastAt, status: callStatus(st),
     language: LANG_OF(st.conv?.replyLang || st.lang), turns: st.turns || 0,
-    caseId: st.conv?.activeCase?.id || null, nextStep: st.conv?.activeCase?.ladder?.[0]?.hi || null,
+    caseId: st.conv?.activeCase?.id || null, deskCaseId: st.desk?.caseId || null, deskState: st.desk?.state || null, nextStep: st.conv?.activeCase?.ladder?.[0]?.hi || null,
     draft: st.conv?.session?.draft || null,
     waitingFor: st.said?.length ? st.said[st.said.length - 1].say : null,
     resumedFrom: st.resumedFrom ? '…' + st.resumedFrom.slice(-12) : null, resumedBy: st.resumedBy ? '…' + st.resumedBy.slice(-12) : null,

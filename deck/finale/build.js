@@ -36,7 +36,7 @@ T(8.65, 3.72, 3.9, 0.7, '080 6427 2179', { font: HEAD, size: 32, bold: true, col
 T(8.65, 4.42, 3.9, 0.45, 'A landline: dial the 0 (or +91 80 6427 2179). Say “हाँ”, then your PF problem.', { size: 11.5, color: 'FBE9E7' });
 T(0.6, 5.35, 12.1, 1.2, [
   [{ t: 'Live: ', b: true }, { t: 'shesh-alpha.vercel.app', b: true }, ' (Vercel, Mumbai): the web app and the phone line, one address that never changes'],
-  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 259 tests · CI'],
+  [{ t: 'Code: ', b: true }, 'github.com/Krsnapriya/shesh · docker compose up runs it with no keys · 260 tests · CI'],
   [{ t: 'Shesh (शेष) means “what remains”. ', i: true }, 'Independent prototype, not affiliated with EPFO or the Government of India. Fictional data only.'],
 ], { size: 12.5, color: 'C9C5BC', para: 4 });
 
@@ -182,7 +182,7 @@ T(8.25, 4.55, 4.45, 1.3, [[{ t: 'Tested 12 Dec 2026 ', b: true }, 'in Sarvam’s
 slide(false, 'Build depth is half of round one. These are the parts that are ours, beyond any API, and the published limits.');
 kicker('BUILD DEPTH · PROOF');
 title('Depth beyond the APIs, and how we tried to break it');
-const big = [['259', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
+const big = [['260', 'automated tests (npm test, CI)'], ['2,269', 'adversarial attacks · 1 published limit'], ['0', 'language models deciding the next step: rules decide'], ['9 + 15', 'scripts for name matching · merged banks checked']];
 big.forEach(([n, l], i) => {
   const x = 0.6 + i * 3.08;
   T(x, 1.3, 2.9, 0.75, n, { font: HEAD, size: 34, bold: true, color: RED });

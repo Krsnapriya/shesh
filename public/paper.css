@@ -179,3 +179,5 @@ details.real summary{cursor:pointer;font-weight:600}
 .calls .call-pill-live{background:var(--marigold)}
 .calls .transcript{font-size:13px;margin:6px 0 0;padding-left:18px}
 .calls .tx-caller b{color:#b3261e}
+.calls .linkish{font:inherit;font-weight:700;background:none;border:0;padding:0;text-decoration:underline;cursor:pointer;color:inherit}
+.calls .call-live{border-color:var(--marigold);box-shadow:3px 3px 0 var(--marigold)}

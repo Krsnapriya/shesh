@@ -102,6 +102,12 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
   and their last call stopped mid-conversation, Shesh says "पिछली कॉल बीच में कट गई थी। वहीं से आगे बढ़ते हैं।" after
   the consent yes and repeats the question that was waiting. A call ended with "बंद करो", or one whose case is
   already ready, starts fresh.
+- **Identity and filing.** The phone never takes UAN, Aadhaar or OTP (Sarvam records the call, and a voice proves
+  nothing about who is speaking). When a case is ready Shesh asks "क्या यह केस हेल्प डेस्क को भेज दूँ?"; on a yes it opens
+  a console case (Cases tab) whose record says *identity NOT verified*, and tells the caller its number. The officer
+  verifies identity when the caller comes or calls with that number (`identity_verified` in the console), and the
+  grievance is filed with the member's own UAN and OTP on EPFiGMS. The Phone calls tab refreshes every 3 seconds, so
+  the desk watches the call, the draft and the case form while the caller is still speaking.
 - **Not built: calling back or texting the caller.** Shesh never receives the number (Sarvam's tool offers only the
   hash), SMS to Indian numbers needs DLT template registration and WhatsApp needs a verified Meta business. The draft
   waits on the Phone calls tab for the desk; the caller continues by dialling again.
