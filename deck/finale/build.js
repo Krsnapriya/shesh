@@ -152,7 +152,7 @@ R(0.6, 6.0, 12.1, 0.85, { fill: INK, rounded: true });
 T(0.8, 6.05, 11.7, 0.75, [[{ t: 'Deploys: ', b: true, c: 'F0B3AC' }, 'Vercel = the live web app and the phone line’s tool at one fixed address · ', { t: 'docker compose up', b: true }, ' = the same app anywhere, no keys or .env needed, plus self-hosted voice and photo reading · CI builds and smoke-tests the image']], { size: 12.5, color: WHITE, valign: 'middle' });
 
 // 6 · Phone
-slide(false, 'This is live now. Sarvam carries the call; Shesh decides the words. Be honest if asked: word for word is instructed and was held in tests, not guaranteed, and every decided reply is logged so it can be compared.');
+slide(false, 'This is live now. Sarvam carries the call; Shesh decides the words. Be honest if asked: word for word is instructed and was held in tests, not guaranteed, and every decided reply is logged so it can be compared. Phone calls history: calls before 09:28 on 13 Dec are only in Sarvam’s call log (the index started then); later calls should list with transcript, document, case number and a Sarvam recording link, but no real call has passed through it yet, so do not claim it works until one has. The tab needs the phone-calls or officer PIN; the demo PIN 12345 cannot open real callers’ words.');
 kicker('THE PHONE LINE · LIVE SINCE 12 DEC 2026');
 title('A real helpline: Sarvam is the voice, Shesh decides');
 const lane = (x, t, s, fill, c) => box(x, 1.4, 2.25, 0.85, [[{ t, b: true, c }], [s]], { fill, size: 12 });
@@ -178,7 +178,7 @@ TB(8.25, 1.4, [1.85, 2.6], [
   ['case ready · “हाँ”', 'To the help desk. Whose PF? A nominee gives only the relation'],
   ['“बंद करो”', '“ठीक है, कॉल बंद करती हूँ। धन्यवाद।” Call ends.'],
 ], { size: 11, header: true });
-T(8.25, 5.3, 4.45, 1.5, [[{ t: 'Real call, 13 Dec 2026: ', b: true }, '144 s in English: consent, claim, bank, a name mismatch flagged, case opened; Sarvam spoke Shesh’s text word for word. The officer console shows every call live (transcript, draft, help-desk case marked identity NOT verified). 12 automated tests for the line.']], { size: 10.5 });
+T(8.25, 5.3, 4.45, 1.5, [[{ t: 'Real call, 13 Dec 2026: ', b: true }, '144 s in English: consent, claim, bank, a name mismatch flagged, case opened; Sarvam spoke Shesh’s text word for word. Calls since 13 Dec 09:28 list in the console’s Phone calls tab (own PIN): transcript, help-desk document, case no., recording link (opens in Sarvam). Not yet confirmed on a real call.']], { size: 10.5 });
 
 // 7 · Build depth
 slide(false, 'Build depth is half of round one. These are the parts that are ours, beyond any API, and the published limits.');

@@ -152,7 +152,7 @@ const openTx = new Set();   // transcripts the officer opened stay open across r
 async function loadCalls() {
   const j = await post('/api/cases/phone-calls', { pin: callsPin });
   $('#callsUpdated').textContent = `Updated ${new Date().toLocaleTimeString('en-IN')} · refreshes every 3 s while this tab is open`;
-  if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls in the last 7 days.')); return; }
+  if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls listed. Calls are kept 7 days, and only calls made after 13 Dec 2026 09:28 IST (when this list started) appear here; earlier calls, with their audio, are only in Sarvam’s call log. Call 080 6427 2179 and press Refresh to see a new one.')); return; }
   $('#callList').replaceChildren(...j.calls.map(c => el('article', { class: `call call-${c.status.key}` },
     el('h4', {}, new Date(c.started).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), ' ', el('small', { class: 'note' }, `call ${c.id}`)),
     el('p', { class: 'meta' }, el('span', { class: `pill call-pill-${c.status.key}` }, c.status.label), ` · ${LANG_NAME[c.language] || c.language} · ${c.turns} turns`,
