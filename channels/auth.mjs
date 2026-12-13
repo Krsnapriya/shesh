@@ -57,6 +57,7 @@ const saveOfficers = o => store.saveAny('auth', 'officers', o, 3650 * 86400);
 /* Enrolment: the officer PIN (OFFICER_PIN) is a one-time code to register a passkey for a named officer. */
 export async function registerOptions(req, { name, pinOk }) {
   if (!pinOk) return { status: 403, body: { error: 'Wrong enrolment code.' } };
+  if (String(process.env.OFFICER_PIN || '').length < 8 && rp(req).id !== 'localhost') return { status: 403, body: { error: 'Enrolment is closed: set OFFICER_PIN (8+ characters) on the server first. The demo PIN cannot create passkeys.' } };
   const n = String(name || '').trim().slice(0, 60);
   if (n.length < 2) return { status: 400, body: { error: 'Give the officer\'s name.' } };
   const r = rp(req), userId = b64u(randomBytes(16));
