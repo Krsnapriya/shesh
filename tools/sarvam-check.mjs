@@ -31,6 +31,6 @@ try {
   const c = await turn('बंद करो');
   if (c.end_call !== true) fail('"बंद करो" did not end the call');
   await turn('मेरा डेटा हटाओ');   // erase this test call so it does not show on the console's Phone calls tab
-  console.log(`OK: ${url}\n  call state: ${caps.phoneLine.callState} · 3 turns kept one call · replies in ${times.join(' / ')} ms\n  turn 2: "${b.say}"`);
+  console.log(`OK: ${url}\n  call state: ${caps.phoneLine.callState} (${caps.phoneLine.encrypted ? 'encrypted at rest' : 'NOT encrypted: set SESSION_KEY'}, ${caps.phoneLine.ownSalt ? 'own salt' : 'default salt: set PHONE_SALT'}) · 3 turns kept one call · replies in ${times.join(' / ')} ms\n  turn 2: "${b.say}"`);
   console.log('Sarvam\'s shesh_turn tool must call exactly this address, in the agent version the helpline uses.');
 } catch (e) { fail(`${base} unreachable: ${e.message}`); }

@@ -334,7 +334,7 @@ export async function handler(req,res){
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
       return json(res,200,o);
     }
-    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),phoneLine:{tool:(await import('./channels/sarvam-agent.mjs')).configured(),callState:(await import('./channels/store.mjs')).storeKind},languages:LANGS});
+    if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),phoneLine:{tool:(await import('./channels/sarvam-agent.mjs')).configured(),callState:(await import('./channels/store.mjs')).storeKind,languages:['hi-IN','en-IN','te-IN'],...(await import('./channels/store.mjs')).atRest},languages:LANGS});
     const POSTS=['/api/transcribe','/api/speak','/api/understand','/api/translate','/api/read-document','/api/read-statement','/api/read-epfo'];
     if(POSTS.includes(url.pathname)&&req.method==='POST'){
       if(!key&&!(url.pathname.startsWith('/api/read-')&&localDocs())){

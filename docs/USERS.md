@@ -12,6 +12,15 @@ Evidence points to tests and docs in this repo. All testing so far uses fictiona
 | Service and retail staff on a payroll (clerks, hotel staff, guards, drivers, delivery staff) | **Served** | Same as factory workers; voice-first, no reading needed. | Delivery and gig workers who are *not* on a company payroll are not EPFO members, so not in scope. |
 | Healthcare and education staff | **Served** | Fictional caller Lakshmi, a nurse: a returned payment, a merged bank, a joint account with her father, in Telugu. | Staff of exempted establishments (many school and hospital trusts) have no EPFO passbook; Shesh says so (booklet Q39) but cannot check their trust's records. |
 
+## Families of members who have died (nominees and dependants)
+
+When a member dies, the PF, pension and insurance are claimed by the nominee or a dependant: a spouse, a parent, an
+adult child, often with less paperwork knowledge than the member had. Shesh recognises a death or family claim in the
+caller's words, explains which forms apply (Form 20, 10D, 5(IF)), and on the phone asks only the caller's relation to
+the member, never names. The help-desk case says *Filed by: nominee or dependant (relation)* and tells the officer to
+check the caller's own ID, the nomination or relation proof, and the death certificate. Tested in
+`tests/family-helper.test.mjs` and `tests/sarvam-agent.test.mjs`; not yet tried with a real family.
+
 ## Civic services staff using voice tools
 
 | Group | Status | What Shesh does for them | Gap |

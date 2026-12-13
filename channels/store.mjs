@@ -49,6 +49,8 @@ function upstashBackend(url, token) {
 const R_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, R_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const backend = R_URL && R_TOKEN ? upstashBackend(R_URL, R_TOKEN) : memoryBackend();
 export const storeKind = backend.kind;
+// What /api/capabilities reports (booleans only, never the values): encryption at rest, and a salt of our own.
+export const atRest = { encrypted: !!KEY, ownSalt: !!process.env.PHONE_SALT };
 // A real deployment must have shared storage (Vercel runs many instances), encryption and a secret phone key.
 export function productionReady() {
   const missing = [];

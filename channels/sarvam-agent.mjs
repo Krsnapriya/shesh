@@ -83,14 +83,14 @@ const LINES = {
     'te-IN': 'ఈ కేసును హెల్ప్ డెస్క్‌కు పంపమంటారా? ఫోన్‌లో గుర్తింపు తనిఖీ జరగదు, కాబట్టి అధికారి కేసు నంబర్‌తో మిమ్మల్ని గుర్తిస్తారు, ఫిర్యాదు మీ స్వంత UAN, OTP తో నమోదవుతుంది. పంపాలా? అవును లేదా కాదు.',
   },
   deskSent: {
-    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए; वहाँ आपकी पहचान जाँचकर शिकायत दर्ज होगी। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
-    'en-IN': n => `Sent. Your help-desk case number is ${n}. Give this number at the help desk or EPFO office; they will verify you and file the grievance with you. Ask anything else, or say “stop”.`,
-    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; అక్కడ మీ గుర్తింపు చూసి ఫిర్యాదు నమోదు చేస్తారు. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
+    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए; वहाँ आपकी पहचान जाँचकर शिकायत दर्ज होगी। केस 90 दिन हेल्प डेस्क के पास रहेगा। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
+    'en-IN': n => `Sent. Your help-desk case number is ${n}. Give this number at the help desk or EPFO office; they will verify you and file the grievance with you. The case stays with the help desk for 90 days. Ask anything else, or say “stop”.`,
+    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; అక్కడ మీ గుర్తింపు చూసి ఫిర్యాదు నమోదు చేస్తారు. కేసు 90 రోజులు హెల్ప్ డెస్క్ దగ్గర ఉంటుంది. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
   },
   deskSentNominee: {
-    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। यह केस सदस्य के नॉमिनी या आश्रित की ओर से है। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए, और अपना पहचान पत्र, सदस्य का PF नंबर, नॉमिनेशन या रिश्ते का सबूत, और सदस्य की मृत्यु हुई हो तो मृत्यु प्रमाण पत्र साथ लाइए। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
-    'en-IN': n => `Sent. Your help-desk case number is ${n}, filed for a nominee or dependant of the member. Give this number at the help desk or EPFO office, and bring your own ID, the member's PF number, proof of nomination or relation, and the death certificate if the member has died. Ask anything else, or say “stop”.`,
-    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}, సభ్యుని నామినీ లేదా ఆధారపడిన వారి తరఫున. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; మీ గుర్తింపు కార్డు, సభ్యుని పీఎఫ్ నంబర్, నామినేషన్ లేదా సంబంధం రుజువు, సభ్యుడు చనిపోయి ఉంటే మరణ ధృవీకరణ పత్రం తీసుకురండి. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
+    'hi-IN': n => `भेज दिया। हेल्प डेस्क का केस नंबर है ${n}। यह केस सदस्य के नॉमिनी या आश्रित की ओर से है। हेल्प डेस्क या EPFO दफ़्तर में यही नंबर बताइए, और अपना पहचान पत्र, सदस्य का PF नंबर, नॉमिनेशन या रिश्ते का सबूत, और सदस्य की मृत्यु हुई हो तो मृत्यु प्रमाण पत्र साथ लाइए। केस 90 दिन हेल्प डेस्क के पास रहेगा। और कुछ पूछना हो तो पूछिए, नहीं तो “बंद करो” कहिए।`,
+    'en-IN': n => `Sent. Your help-desk case number is ${n}, filed for a nominee or dependant of the member. Give this number at the help desk or EPFO office, and bring your own ID, the member's PF number, proof of nomination or relation, and the death certificate if the member has died. The case stays with the help desk for 90 days. Ask anything else, or say “stop”.`,
+    'te-IN': n => `పంపాను. మీ హెల్ప్ డెస్క్ కేసు నంబర్ ${n}, సభ్యుని నామినీ లేదా ఆధారపడిన వారి తరఫున. హెల్ప్ డెస్క్ లేదా EPFO ఆఫీసులో ఈ నంబర్ చెప్పండి; మీ గుర్తింపు కార్డు, సభ్యుని పీఎఫ్ నంబర్, నామినేషన్ లేదా సంబంధం రుజువు, సభ్యుడు చనిపోయి ఉంటే మరణ ధృవీకరణ పత్రం తీసుకురండి. కేసు 90 రోజులు హెల్ప్ డెస్క్ దగ్గర ఉంటుంది. ఇంకేమైనా అడగండి, లేదా “ఆపు” అనండి.`,
   },
   filerAsk: {
     'hi-IN': 'यह शिकायत किसके PF की है: आपके अपने, या आप किसी सदस्य के नॉमिनी या आश्रित, यानी परिवार के रूप में कर रहे हैं? “मेरा अपना” या “नॉमिनी” बोलिए।',
@@ -248,6 +248,7 @@ export async function agentTurn(body = {}, { understand = null, today = new Date
     await store.forgetAny('sarvam', id); await indexDrop(id);
     if (st.caller) await store.forgetAny('sarvam-caller', st.caller);
     if (st.resumedFrom) { await store.forgetAny('sarvam', st.resumedFrom); await indexDrop(st.resumedFrom); }
+    if (st.desk?.caseId) await (await import('./ledger.mjs')).erase(st.desk.caseId);   // the help-desk case goes too
     const lang = LANG_OF(st.conv.replyLang);
     return { say: LINES.deleted[lang], language: lang, end_call: true };
   } else if (STOP.test(heard)) {

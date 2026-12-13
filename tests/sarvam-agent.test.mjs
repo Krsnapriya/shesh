@@ -151,6 +151,10 @@ test('a ready case: Shesh offers the help desk; yes opens a console case with id
   // A second case-ready turn does not ask again.
   const d = await A.agentTurn({ interaction_id: 'desk1', utterance: 'ठीक है' });
   assert.doesNotMatch(d.say, /भेज दूँ\?/);
+  assert.match(b.say, /90 दिन/, 'the caller hears how long the help desk keeps the case');
+  // "Delete my data" also erases the help-desk case.
+  await A.agentTurn({ interaction_id: 'desk1', utterance: 'मेरा डेटा हटाओ' });
+  assert.equal((await K.getCase(id, 'demo')).status, 404);
 });
 
 test('a nominee or dependant files: Shesh asks the relation (no names), the case says who files and what to bring', async () => {

@@ -160,7 +160,7 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
    `node tools/sarvam-check.mjs` (Vercel by default: token present, call state shared, a three-turn call holds).
 
 **Live since 12 Dec 2026:** 080 6427 2179 (Sarvam Managed, Vobiz), inbound deployment "Shesh PF helpline", agent
-"Shesh PF helper" v4 (tool on Vercel since 13 Dec; v3 adds the caller field, v4 the Hindi nudges), every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
+"Shesh PF helper" v5 (tool on Vercel since 13 Dec; v3 adds the caller field, v4 the Hindi nudges, v5 limits the line to Hindi, English and Telugu), every day 00:00–23:59 IST. Sarvam's own "Call summary" output variable is kept on purpose (the
 team reads calls with it); it is Sarvam's model's summary, stored by Sarvam.
 
 ### Tested without an account

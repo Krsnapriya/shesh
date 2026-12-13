@@ -4,13 +4,13 @@ Status on 13 Dec 2026. Everything here is checked against the code; open items a
 
 ## Languages
 
-Shesh's own replies exist in **three languages**. Speech recognition can hear more, but a caller in any other language
-is answered in Hindi.
+Shesh's own replies exist in **three languages**, and since 13 Dec (agent v5) the phone line listens only for those
+three: Hindi, English and Telugu. On the website, a caller in any other language is answered in Hindi.
 
 | | Hindi | English | Telugu | Kannada | Bengali, Tamil, Marathi, Gujarati, Malayalam, Punjabi, Odia |
 |---|---|---|---|---|---|
 | **Shesh's replies** (rules, read-backs, case, filing) | yes, primary | yes, 253 checked lines | yes, 253 checked lines, **not native-reviewed** | no: Hindi reply | no: Hindi reply |
-| **Phone line 080 6427 2179: Sarvam** (Sarvam's speech recognition and voice "Maya"; Shesh decides every word) | yes, call opens in Hindi | yes, tested on a real call (13 Dec, 144 s) | yes in tests, not yet on a real call | heard, answered in Hindi | heard (Sarvam auto-switches among its 11 languages), answered in Hindi |
+| **Phone line 080 6427 2179: Sarvam** (Sarvam's speech recognition and voice "Maya"; Shesh decides every word) | yes, call opens in Hindi | yes, tested on a real call (13 Dec, 144 s) | yes in tests, not yet on a real call | not allowed on the line | not allowed on the line (Sarvam offers 11; limited to Shesh's 3) |
 | **Website on Vercel: browser speech** (Chrome's Web Speech) | yes | yes | yes | — | — |
 | **Self-hosted VAANI on a Mac** (SraVaani recognition fine-tune + DhVaani voice; `tools/vaani-local.sh`, not on Vercel) | yes | yes | yes | heard and spoken, but Shesh has no Kannada lines: Hindi reply | — |
 
@@ -18,8 +18,6 @@ So: **Sarvam carries the phone line; VAANI is the self-hosted speech option for 
 Mac (non-commercial DhVaani licence); the public website uses the browser's own speech.** Sarvam's two "nudge" lines for
 a silent caller are written in Hindi; Sarvam machine-translates them for callers in other languages.
 
-Recommended, not done (needs a decision): limit Sarvam's allowed languages to Hindi, English and Telugu, so that a caller
-is never heard in a language Shesh cannot answer in.
 
 ## Tech stack
 
@@ -46,7 +44,7 @@ is never heard in a language Shesh cannot answer in.
 | **The speaker changes** mid-call | Shesh never receives audio, so it cannot tell voices apart. It watches a text signal: the speaker's gender in Hindi first-person verbs. If that flips after two consistent turns, Shesh asks the member to speak, once per call, and notes a relation if one is given; the console flags the call |
 | A **forged tool call** to `/api/sarvam/turn` | Bearer token (24+ characters), constant-time comparison, 401 otherwise; checked daily by `sarvam-check` |
 | **Tracking callers** | Shesh never receives the phone number; Sarvam's tool gives a hashed "User identifier", which Shesh hashes again with `PHONE_SALT` |
-| **Keeping too much** | Nothing about the problem is kept before the caller's yes; a call record is kept 7 days (said at the start); "मेरा डेटा हटाओ" / "delete my data" erases it on the call; a passbook photo is read and not stored |
+| **Keeping too much** | Nothing about the problem is kept before the caller's yes; a call record is kept 7 days (said at the start), a help-desk case 90 days (said when it is sent); "मेरा डेटा हटाओ" / "delete my data" erases both on the call; a passbook photo is read and not stored |
 | **Real callers' words exposed** | The officer console's Phone calls tab needs its own `PHONE_CALLS_PIN` (8+ characters, constant-time check); the demo PIN does not open it; per-IP rate limits |
 | **Tampering with a case's history** | Hash-chained ledger; the console shows the chain check |
 | **XSS / script injection** on the website | Strict Content-Security-Policy with exact SHA-256 hashes and no `unsafe-inline`; the page builds DOM with text nodes, not HTML strings |
@@ -58,9 +56,11 @@ is never heard in a language Shesh cannot answer in.
 
 ### Open items (not yet done)
 
-- `SESSION_KEY` and `PHONE_SALT` are **not set on Vercel**: call records in Upstash are not encrypted at rest (keys are
-  hashed), and the caller hash uses the code's default salt. Setting both fixes this; records written earlier remain
-  readable.
+- Fixed on 13 Dec: `SESSION_KEY` and `PHONE_SALT` are set on Vercel, so call records are encrypted at rest and the caller
+  hash uses a salt of our own. `/api/capabilities` reports both as booleans, and `tools/sarvam-check.mjs` prints them.
+  Records written before that stay readable; they are not re-encrypted (call records expire within 7 days).
+- Sarvam's greeting translations are marked outdated in its dashboard; the greeting is always spoken in Hindi (the
+  starting language), so callers hear the right text, but the translated copies should be regenerated.
 - Telugu lines are not native-reviewed (docs/native-review).
 - Sarvam keeps its own recording and transcript of every call (disclosed in the greeting); Shesh cannot delete those.
 - No call-back or SMS: Shesh has no caller number, and SMS needs DLT registration.

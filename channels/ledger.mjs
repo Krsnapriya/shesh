@@ -59,4 +59,10 @@ async function addToIndex(caseId) {
   if (!ids.includes(caseId)) ids.unshift(caseId);
   await store.saveAny(INDEX, 'all', ids.slice(0, 500), TTL);
 }
+// The citizen's right to erase: drops the whole case and its index entry (used when a caller says "delete my data").
+export async function erase(caseId) {
+  await store.forgetAny(NS, caseId);
+  const ids = (await store.loadAny(INDEX, 'all')) || [];
+  if (ids.includes(caseId)) await store.saveAny(INDEX, 'all', ids.filter(x => x !== caseId), TTL);
+}
 export async function list() { return (await store.loadAny(INDEX, 'all')) || []; }

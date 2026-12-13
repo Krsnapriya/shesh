@@ -88,7 +88,7 @@ T(0.8, 4.5, 5.7, 2.2, [
   [{ t: 'Three ways in, one brain', b: true, c: RED }],
   [{ t: 'Phone: ', b: true }, '080 6427 2179, answered by a Sarvam voice agent that asks Shesh what to say on every turn.'],
   [{ t: 'Web: ', b: true }, 'shesh-alpha.vercel.app, browser voice, nothing to install; docker compose adds self-hosted VAANI voice and photo reading.'],
-  [{ t: 'Help desk: ', b: true }, 'the officer console, a helper sheet for the OTP step, and voice filing on a call.'],
+  [{ t: 'Help desk: ', b: true }, 'the officer console (phone calls appear live, with the draft), a helper sheet for the OTP step, and voice filing.'],
 ], { size: 12.5, color: INK, para: 5 });
 T(6.8, 4.5, 5.7, 2.2, [
   [{ t: 'What it never does', b: true, c: RED }],
@@ -139,9 +139,9 @@ kicker('ARCHITECTURE');
 title('One engine behind every channel');
 const cols = [
   ['HOW PEOPLE REACH IT', 0.6, [['Phone · Sarvam agent', '080 6427 2179, 24×7'], ['Browser', 'Next.js static UI, mic, hands-free'], ['Help-desk call console', 'Twilio channel (optional)'], ['WhatsApp / API', 'same controller (simulator-tested)']]],
-  ['SERVER · server.mjs (zero dependencies)', 3.75, [['/api/sarvam/turn', 'bearer token · consent · 60 turns'], ['/api/transcribe · /api/speak', 'voice in, voice out, sentence cache'], ['/api/turn · /api/read-*', 'conversation · documents'], ['/api/cases (PIN)', 'officer console · rate limits, caps']]],
+  ['SERVER · server.mjs (zero dependencies)', 3.75, [['/api/sarvam/turn', 'token · consent · resume · help desk'], ['/api/transcribe · /api/speak', 'voice in, voice out, sentence cache'], ['/api/turn · /api/read-*', 'conversation · documents'], ['/api/cases (PIN)', 'officer console · rate limits, caps']]],
   ['ENGINE · public/*.js (shared, tested)', 6.9, [['conversation.js · meaninglock.js', 'turn() and the decision gate'], ['reconcile.js · diagnose.js', 'PassbookMatch · IFSC · names'], ['speech-text.js · casefile.js', 'checked replies · case ladder'], ['filing.js · resolution.js', 'voice filing · ResolutionLock']]],
-  ['RUNS ON · DATA', 10.05, [['Vercel (Mumbai)', 'web app + phone tool, fixed URL'], ['Upstash Redis', 'call state + case ledger, shared'], ['Sarvam (phone only)', 'its ASR, model and voice'], ['Self-host option', 'VAANI voice + Tesseract OCR']]],
+  ['RUNS ON · DATA', 10.05, [['Vercel (Mumbai)', 'web app + phone tool, fixed URL'], ['Upstash Redis', 'call state + case ledger, encrypted'], ['Sarvam (phone only)', 'its ASR, model and voice'], ['Self-host option', 'VAANI voice + Tesseract OCR']]],
 ];
 cols.forEach(([h, x, rows], ci) => {
   T(x, 1.3, 2.75, 0.5, h, { size: 11, bold: true, color: RED, valign: 'bottom' });
@@ -170,13 +170,15 @@ msg(6.0, 1.725, 4.275, '“बंद करो”');
 msg(6.6, 6.825, 4.275, 'end_call: true → hang up', RED);
 TB(8.25, 1.4, [1.85, 2.6], [
   [{ t: 'Caller said', b: true }, { t: 'Shesh replied, through Sarvam', b: true }],
-  ['(call opens)', 'Consent line; never say UAN, Aadhaar, OTP'],
   ['“हाँ”', '“ठीक है। अपनी PF की बात अपने शब्दों में बताइए…”'],
   ['“PF क्लेम settled दिखा रहा है पर पैसा नहीं आया”', '“…“Settled” से यह पक्का नहीं होता कि पैसा आया। मैं सही समझी?”'],
   ['“मेरा OTP 482913 है”', 'Next question. The OTP is never repeated.'],
+  ['(silence)', '“मुझे आपकी आवाज़ नहीं आई…” + the waiting question'],
+  ['rings back after a drop', '“पिछली कॉल बीच में कट गई थी…”, then continues'],
+  ['case ready · “हाँ”', 'To the help desk. Whose PF? A nominee gives only the relation'],
   ['“बंद करो”', '“ठीक है, कॉल बंद करती हूँ। धन्यवाद।” Call ends.'],
 ], { size: 11, header: true });
-T(8.25, 4.55, 4.45, 1.3, [[{ t: 'Tested 12 Dec 2026 ', b: true }, 'in Sarvam’s test chat on the agent the number uses, and by 6 automated tests. The consent line says Sarvam keeps a recording, transcript and call summary. Word for word is instructed (temperature “Compliant”) and held in every test turn; it is not guaranteed, so every reply Shesh decided is logged.']], { size: 11, color: MUTED });
+T(8.25, 5.3, 4.45, 1.5, [[{ t: 'Real call, 13 Dec 2026: ', b: true }, '144 s in English: consent, claim, bank, a name mismatch flagged, case opened; Sarvam spoke Shesh’s text word for word. The officer console shows every call live (transcript, draft, help-desk case marked identity NOT verified). 12 automated tests for the line.']], { size: 10.5 });
 
 // 7 · Build depth
 slide(false, 'Build depth is half of round one. These are the parts that are ours, beyond any API, and the published limits.');
@@ -193,7 +195,7 @@ const cards = [
   ['PassbookMatch · two-ledger', 'Scores each bank credit on amount, TDS, splits, timing, wording and monthly pattern; checks PF and pension parts separately.'],
   ['Output gate', 'English and Telugu come only from checked lines; amounts and dates must match the verified Hindi, else Hindi is spoken.'],
   ['Voice filing on a call', 'Matches the caller with one question (birth year), fills the complaint field by field with read-back and consent.'],
-  ['Case ledger · officer console', 'Append-only, hash-chained, encrypted when a key is set; the portal status is read off the same ledger; ResolutionLock runs six checks.'],
+  ['Case ledger · officer console', 'Append-only, hash-chained, encrypted at rest (AES-256-GCM); the portal status is read off the same ledger; ResolutionLock runs six checks.'],
   ['A fallback for every provider', 'No VAANI → browser speech; slow voice → wait, never switch voice; no translation → checked line or Hindi; tool down → a safe phrase.'],
 ];
 cards.forEach(([a, b], i) => {
@@ -225,7 +227,7 @@ const risks = [
   ['Sarvam’s model rewords', 'Instruction + “Compliant” temperature; Shesh’s read-back makes the caller confirm; every decided reply logged.'],
   ['Vendor or price change', 'The phone layer is swappable (a Twilio channel is built); the web needs no paid voice vendor.'],
   ['Hosting', 'Vercel at one fixed address, checked each morning by a 3-turn test call (tools/sarvam-check.mjs); same image on any Docker host.'],
-  ['Data and trust', 'Consent first; OTPs redacted; nothing filed automatically; Sarvam keeps recordings, transcripts and summaries in India, and the greeting says so.'],
+  ['Data and trust', 'Consent first; OTPs redacted; calls kept 7 days, erasable by voice, encrypted; identity checked by an officer, never on the phone; Sarvam keeps its recordings (disclosed).'],
   ['Voice licence', 'DhVaani (self-host option) is CC-BY-NC-4.0: a licensed voice before any paid use.'],
   ['No real users yet', 'Correct. Pilot: 100 consented cases with one help desk. We measure cause found, right first step, days to money, zero unsupported commitments.'],
 ];
