@@ -211,7 +211,7 @@ $('#callsPinForm').onsubmit = async e => { e.preventDefault(); callsPin = $('#ca
     callsTimer = setInterval(() => { if (!$('#paneCalls').hidden && !document.hidden) loadCalls().catch(() => {}); }, 3000);
   } catch (x) { $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)); } };
 $('#callsRefresh').onclick = () => loadCalls().catch(x => $('#callList').replaceChildren(el('p', { class: 'note' }, x.message)));
-$('#tabCalls').onclick = () => showTab('calls');
+$('#tabCalls').onclick = () => { showTab('calls'); if (!callsPin && $('#callsPin').value) $('#callsPinForm').requestSubmit(); };
 function alertBox(m) { $('#demoNote').textContent = m; }
 
 async function act(type) {
@@ -299,7 +299,9 @@ $('#phoneCb').onsubmit = async e => {
     $('#cbPhoneNote').textContent = `Calling ${r.to}… The answer appears in the ledger when the call ends; reopen the case to see it.`;
   } catch (x) { $('#cbPhoneNote').textContent = x.message; }
 };
-$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { showRole(await post('/api/cases/whoami', { pin })); await loadList(); alertBox(''); $('#pinForm').hidden = true; if (!$('#paneMembers').hidden) await loadMembers(); } catch (x) { alertBox(x.message); } };
+$('#pinForm').onsubmit = async e => { e.preventDefault(); pin = $('#pin').value; try { showRole(await post('/api/cases/whoami', { pin })); await loadList(); alertBox(''); $('#pinForm').hidden = true; if (!$('#paneMembers').hidden) await loadMembers();
+  // One real sign-in opens the Phone calls tab too (the server still decides: the demo PIN never sees real calls).
+  if (pin !== '12345') { $('#callsPin').value = pin; if (!$('#paneCalls').hidden) $('#callsPinForm').requestSubmit(); } } catch (x) { alertBox(x.message); } };
 $('#tabCases').onclick = () => showTab('cases');
 $('#tabMembers').onclick = () => showTab('members');
 // The desk fills the screen below the header.
