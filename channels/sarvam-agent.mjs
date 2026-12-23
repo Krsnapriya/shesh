@@ -412,7 +412,8 @@ export async function forgetImported(id) {
    only Sarvam's masked form. Already-imported calls are skipped. */
 export async function syncFromSarvam({ since = '2026-11-01T00:00:00+05:30', maxPages = 10, by = 'sync' } = {}) {
   const m = /\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE || ''));
-  const key = (process.env.SARVAM_ANALYTICS_KEY || process.env.SARVAM_API_KEY || '').trim();
+  const keys = [['SARVAM_ANALYTICS_KEY', process.env.SARVAM_ANALYTICS_KEY], ['SARVAM_API_KEY', process.env.SARVAM_API_KEY]].filter(([, v]) => v && v.trim()).map(([n, v]) => [n, v.trim()]);
+  let [keyName, key] = keys[0] || [];
   if (!m || !key) return { status: 501, body: { error: `Missing on the server: ${!key ? 'SARVAM_API_KEY ' : ''}${!m ? 'SARVAM_CALL_LOG_BASE (the call-log URL with /org/…/workspace/…/app/…)' : ''}`.trim() } };
   const base = `https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/interactions`;
   const end = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19) + '+05:30';
@@ -420,8 +421,13 @@ export async function syncFromSarvam({ since = '2026-11-01T00:00:00+05:30', maxP
   let offset = 0, added = 0, seen = 0, skipped = 0, total = null;
   for (let page = 0; page < maxPages; page++) {
     const q = new URLSearchParams({ start_datetime: since, end_datetime: end, limit: '200', offset: String(offset), include_transcript: 'true', sort_by: 'start_datetime', sort_order: 'asc' });
-    const r = await fetch(`${base}?${q}`, { headers: { 'X-API-Key': key, 'api-subscription-key': key }, signal: AbortSignal.timeout(25000) }).catch(e => ({ ok: false, status: 502, text: async () => e.message }));
-    if (!r.ok) return { status: 502, body: { error: `Sarvam said HTTP ${r.status} using ${process.env.SARVAM_ANALYTICS_KEY ? 'SARVAM_ANALYTICS_KEY' : 'SARVAM_API_KEY'}${r.status === 401 || r.status === 403 ? ' (the key is not accepted for analytics; an analytics/workspace key may be needed as SARVAM_ANALYTICS_KEY)' : ''}`, added, seen } };
+    let r; const tried = [];
+    for (const [n, k] of keys.filter(([n]) => !tried.length || true)) {
+      r = await fetch(`${base}?${q}`, { headers: { 'X-API-Key': k, 'api-subscription-key': k }, signal: AbortSignal.timeout(25000) }).catch(e => ({ ok: false, status: 502 }));
+      tried.push(`${n}: HTTP ${r.status}`); if (r.ok) { keyName = n; break; } if (r.status !== 401 && r.status !== 403) break;
+    }
+    keys.sort(([a]) => a === keyName ? -1 : 1);
+    if (!r.ok) return { status: 502, body: { error: `Sarvam refused (${tried.join(', ')})${r.status === 401 || r.status === 403 ? ' (the key is not accepted for analytics; an analytics/workspace key may be needed as SARVAM_ANALYTICS_KEY)' : ''}`, added, seen } };
     const j = await r.json(); total = j.total ?? total;
     for (const it of j.items || []) {
       seen++;
