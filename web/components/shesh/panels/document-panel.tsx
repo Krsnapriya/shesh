@@ -8,7 +8,8 @@ import { ActionButton, EmptyNote, ErrorNote, MonoNote, SkeletonRows } from '../u
 import { ScanThumb, UploadButton } from './upload-button'
 
 export function DocumentPanel() {
-  const { state, loadDocument } = useShesh()
+  const { state, loadDocument, caps } = useShesh()
+  const sampleOnly = !caps?.documentsConfigured
   const { status, image, fields, error, note } = state.doc
   // Only what the document itself says: a worker's spoken "it bounced" is shown in the case, labelled as theirs.
   const returned = (!!state.doc.returned && !state.doc.returned.said) || /return/i.test(fields?.status ?? '')
@@ -21,7 +22,7 @@ export function DocumentPanel() {
         Try the sample screenshot
       </ActionButton>
       <UploadButton
-        label="Upload a screenshot"
+        label={sampleOnly ? 'Upload a sample file' : 'Upload a screenshot'}
         icon={<Upload className="size-4" aria-hidden="true" />}
         disabled={disabled}
         onImage={(img) => loadDocument({ image: img })}
@@ -39,6 +40,12 @@ export function DocumentPanel() {
         <>
           {status === 'skipped' && <EmptyNote>No screenshot. Tell me what the screen said; I will only use what you say.</EmptyNote>}
           {!state.readOnly && actions}
+          {!state.readOnly && sampleOnly && (
+            <EmptyNote>
+              Beta: this server cannot read real screenshots. Use the sample, a file from{' '}
+              <a className="underline" href="/samples.html">the fictional samples page</a>, or just talk. Please do not upload real documents.
+            </EmptyNote>
+          )}
           {state.readOnly && <EmptyNote>No document was shared in this case.</EmptyNote>}
         </>
       )}

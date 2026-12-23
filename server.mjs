@@ -301,7 +301,7 @@ export async function handler(req,res){
       const b=await readJSON(req,16*1024);
       // A passkey session becomes a trusted identity with its role; a PIN stays a string and cases.mjs maps it to a role.
       if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
-      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); return send(await C.createFromWeb(b)); }
+      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); if(!(await (await import('./channels/store.mjs')).countToday('web-desk-ip:'+ip,Number(process.env.WEB_DESK_PER_IP||5))))return json(res,429,{error:'This connection has sent the most cases allowed today. Try tomorrow or call the helpline.'}); return send(await C.createFromWeb(b)); }
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/call-recording'){   // the call's audio, fetched from Sarvam's recordings API and passed through (never stored)
         const S=await import('./channels/sarvam-agent.mjs');
@@ -394,7 +394,7 @@ export async function handler(req,res){
       const ev={t:new Date().toISOString(),sid,page,action,detail:sanitize(String(b.detail||'').slice(0,160)).text||undefined,
         device:/mobile|android|iphone/i.test(String(req.headers['user-agent']||''))?'mobile':'desktop',country:String(req.headers['x-vercel-ip-country']||'').slice(0,2)||undefined};
       if(b.optIn===true&&b.text)ev.text=sanitize(String(b.text).slice(0,600)).text;
-      try{await (await import('./channels/store.mjs')).logActivity(ev);}catch{}
+      try{const St=await import('./channels/store.mjs');if(await St.countToday('act-ip:'+ip,Number(process.env.ACTIVITY_PER_IP||1500)))await St.logActivity(ev);}catch{}
       return json(res,200,{ok:true});
     }
     if(url.pathname==='/api/activity/list'&&req.method==='POST'){

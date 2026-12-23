@@ -24,6 +24,7 @@ export function SheshApp() {
         <p className="flex flex-wrap gap-x-4 gap-y-2 border-t-[1.5px] border-ink pt-4">
           <span>Fictional demo · not an official government app.</span>
           <span>We count anonymous page views and button presses (never what you type).</span>
+          <span>Voice here uses your browser’s own speech service (in Chrome, Google processes the audio). Typing always works; the phone line uses Sarvam.</span>
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="/breaker.html">
             How we test it: try to break it
           </a>

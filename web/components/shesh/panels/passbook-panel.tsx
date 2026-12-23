@@ -39,7 +39,7 @@ const LABEL_TAG: Record<CreditLabel, { text: string; tone: Tone }> = {
 }
 
 export function PassbookPanel() {
-  const { state, loadPassbook } = useShesh()
+  const { state, loadPassbook, caps } = useShesh()
   const [smsOpen, setSmsOpen] = useState(false)
   const [sms, setSms] = useState('')
   const { status, image, result, error, note } = state.passbook
@@ -54,7 +54,7 @@ export function PassbookPanel() {
             Try the sample passbook
           </ActionButton>
           <UploadButton
-            label="Photo of passbook"
+            label={caps?.documentsConfigured ? 'Photo of passbook' : 'Sample passbook file'}
             icon={<Camera className="size-4" aria-hidden="true" />}
             disabled={disabled}
             onImage={(img) => loadPassbook({ image: img })}
@@ -189,7 +189,7 @@ function TxnRow({ c }: { c: Credit }) {
 const LEDGER_GLOW = { sage: 'glow-sage', red: 'glow-red', warn: 'glow-warn', ink: 'glow-ink' } as const
 
 function TwoLedger() {
-  const { state, loadLedger } = useShesh()
+  const { state, loadLedger, caps } = useShesh()
   const { status, result, error, note } = state.ledger
   const disabled = state.readOnly || status === 'loading'
 
@@ -202,7 +202,7 @@ function TwoLedger() {
             Try the two-ledger sample
           </ActionButton>
           <UploadButton
-            label="Photo of EPFO passbook / claims"
+            label={caps?.documentsConfigured ? 'Photo of EPFO passbook / claims' : 'Sample EPFO passbook file'}
             icon={<Camera className="size-4" aria-hidden="true" />}
             disabled={disabled}
             onImage={(img) => loadLedger({ image: img })}
