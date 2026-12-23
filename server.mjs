@@ -130,7 +130,8 @@ async function understand(body){
   const utter=String(body.utterance||'').slice(0,800);
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
   const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
-  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
+  const known=body.facts&&typeof body.facts==='object'?Object.entries(body.facts).slice(0,8).map(([k,v])=>`${String(k).slice(0,20)}=${String(v).slice(0,20)}`).join(', '):'';
+  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nFacts the worker already said (reported, not verified): ${known||'none'}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
   if(!gem)throw Object.assign(new Error('No understanding model configured: the rules reader is used.'),{status:501});
   const out=await gem.understand(SYSTEM_PROMPT+`\nJSON fields: kind, confidence, amount (number or null), origin ("pf", "salary" or null), date (YYYY-MM-DD or null), readings (array of {kind, likelihood, meaning}), gloss, language.`,ctx);
   if(phase==='source'&&(out.kind==='yes'||out.kind==='correct_origin')&&(out.origin==='pf'||out.origin==='salary'))out.kind=out.origin;

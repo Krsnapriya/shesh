@@ -242,7 +242,7 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
 async function interpret(o, text, { understand = null, lang = null } = {}) {
   const c = o.conv;
   let llm = null;
-  if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, language: lang }); } catch { llm = null; } }
+  if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, facts: Object.fromEntries(Object.entries(c.session.facts || {}).map(([k, v]) => [k, v.value])), language: lang }); } catch { llm = null; } }
   // Defence in depth: whatever model sits behind `understand`, a kind that isn't allowed in this phase abstains.
   if (llm && ![...(PHASE_KINDS[c.session.phase] || PHASE_KINDS.problem), ...COMMAND_KINDS].includes(llm.kind)) llm = { ...llm, kind: 'unrecognized' };
   const { intent, reader } = lockIntent(c.session, text, llm);

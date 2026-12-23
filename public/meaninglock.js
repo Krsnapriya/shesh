@@ -4,21 +4,31 @@
  */
 import { DEMO_DATE, DEMO_EVIDENCE, rupees, spokenDate } from './fixture.js';
 import { HI_0_99 } from './speech-text.js';
+import { claimStatusSaid, withdrawalSaid, evidenceSaid, elapsedDays, claimCue, receivedCue, correctionLead, setFact } from './context.js';
 export const PHASES = Object.freeze({WELCOME:'welcome',EVIDENCE:'evidence',EVIDENCE_EDIT:'evidence_edit',PROBLEM:'problem',PROBLEM_CONFIRM:'problem_confirm',SOURCE:'source',AMOUNT:'amount',FULL_CONFIRM:'full_confirm',CONSENT:'consent',REVIEW:'review',SUMMARY:'summary'});
 const has = (s, re)=>re.test(String(s||'').normalize('NFKC'));
 const norm = s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[।!?.,:;]+/g,' ').replace(/\s+/g,' ').trim();
 const yes = s=>has(norm(s),/(?:^|\s)(?:haan|han|ha|yes|yeah|yep|ji|जी|हाँ|हां|सही|ठीक|theek|bilkul|बिल्कुल|అవును|అవునండి|ఔను|సరే|సరేనండి|అవ్)(?:\s|$)/i);
-const no = s=>has(norm(s),/(?:^|\s)(?:nahi|nahin|nhi|no|nope|नहीं|नही|गलत|లేదు|లేదండి|కాదు|కాదండి|వద్దు|వద్దండి|తప్పు)(?:\s|$)/i);
+const no = s=>has(norm(s),/(?:^|\s)(?:nahi|nahin|nhi|nai|no|nope|नहीं|नही|गलत|లేదు|లేదండి|కాదు|కాదండి|వద్దు|వద్దండి|తప్పు)(?:\s|$)/i);
 const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|unsure|पता\s*नहीं|समझ\s*नहीं|unknown|maloom\s*nahi|తెలియదు|తెలీదు|తెలియట్లేదు|గుర్తు\s*లేదు/i);
 const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages|జీతం|జీతము|శాలరీ|సాలరీ/i);
 const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ|పీఎఫ్|పిఎఫ్|ఈపీఎఫ్ఓ/i);
 const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha|డబ్బు|పైసలు|పేమెంట్|అమౌంట్|వచ్చింది|వచ్చాయి/i);
 const observed=s=>observedEnglish(s)||has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited|receive\s*(?:kar|ho)\s*(?:liya|liye|gaya|gaye|gayi))|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
-const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
+const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|pement|paymnt|pf|पीएफ|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ|credit).{0,40}(nahi|nahin|nhi|nai|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|nai|नहीं).{0,14}(paisa|paise|payment|pement|पैसा|पैसे)/i)
+  // Romanised Telugu and Kannada (not native-reviewed): "dabbulu raledu", "account lo ledu", "ಹಣ ಬಂದಿಲ್ಲ".
+  ||has(norm(s),/(dabbu|dabbulu|amount|paisa|money|credit|payment|account|pf).{0,40}\b(raledu|raaledu|ledu|padaledu|kaledu|jama\s*kaledu)\b|(ಹಣ|ದುಡ್ಡು|ಪೇಮೆಂಟ್|ಅಮೌಂಟ್|ಖಾತೆ|ಅಕೌಂಟ್).{0,30}(ಬಂದಿಲ್ಲ|ಬರಲಿಲ್ಲ|ಆಗಿಲ್ಲ|ಇಲ್ಲ)/i)
   // Hindi often puts the negation AFTER the verb: "पैसा आया नहीं", "paise aaye hi nahi", "paisa mila nahi".
   ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i)
   // Telugu (not native-reviewed): the negation is fused into the verb: రాలేదు (didn't come), పడలేదు, జమ కాలేదు, అందలేదు.
   ||has(norm(s),/(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్|ఏమీ|ఏం|ఏ\s*పేమెంట్|ఇంకా|ఇప్పటి\s*వరకు).{0,40}(రాలేదు|రాలే|పడలేదు|జమ\s*కాలేదు|క్రెడిట్\s*కాలేదు|అందలేదు|రావడం\s*లేదు)/i);
+// Ellipsis: in answer to "tell me about your PF money", "mila nahi" / "abhi tak nahi aaya" has no subject because the
+// subject is the question's. Only used in the PROBLEM phases, where the open question is about the PF money.
+const bareNotArrived=s=>has(norm(s),/\b(?:mila|mile|mili|aaya|aaye|aya|aye|pahuncha|credit\s*hua|hua)\s*(?:hi\s*)?(?:abhi\s*tak\s*)?(?:nahi|nahin|nhi|nai)\b|\b(?:nahi|nahin|nhi|nai)\s+(?:mila|mile|aaya|aaye|aya|pahuncha)\b|(?:मिला|आया|आए|आये)\s*(?:ही\s*)?(?:नहीं|नही)|(?:नहीं|नही)\s*(?:मिला|आया|आए)|\bnothing\s+(?:came|in\s+(?:my\s+)?(?:the\s+)?account)|\bstill\s+nothing\b/i);
+// A question about a word is not an answer: "reference number kya hota hai?", "what is a UTR?", "complaint ka matlab?".
+const isQuestion=s=>/\?\s*$/.test(String(s||'').trim())||has(norm(s),/\bkya\s+(?:hota|hoti|hai|hain)\b|\bmatlab\b|\bmeaning\b|\bwhat\s+(?:is|are|does)\b|\bwhat'?s\b|\bkaun\s*sa\b|\bkyon\b|\bkyun\b|\bwhy\b|\bhow\b|\bkaise\b|क्या\s+होता|मतलब|क्यों|కి\s*అర్థం|అంటే\s*ఏమిటి|ఏమిటి/i);
+// "mat banao", "ruko, abhi nahi", "don't", "pehle ... pooch": a refusal or a hold, even after a "haan".
+const refuse=s=>has(norm(s),/\b(?:mat|na)\s+(?:banao|banaiye|banana|karo|bhejo)\b|मत\s*(?:बनाओ|बनाइए|करो)|\babhi\s+(?:nahi|nahin|mat)\b|अभी\s*नहीं|\bdon'?t\b|\bdo\s+not\b|\bnot\s+now\b|\blater\b|\bbaad\s+mein\b|बाद\s*में|\bpehle\b.{0,30}\b(?:pooch|puchh|dekh|baat)|వద్దు|ఇప్పుడు\s*కాదు|ಬೇಡ/i);
 // English (mentors, English-speaking workers): "did not get any money", "money not credited", "still waiting for my PF".
 const negEnglish=s=>has(norm(s),/\b(?:did\s*not|didn'?t|have\s*not|haven'?t|has\s*not|hasn'?t|not|never|yet\s*to)\s+(?:yet\s+|even\s+|been\s+)?(?:get|got|gotten|receive|received|come|came|reach|reached|arrive|arrived|credited|deposited|see|seen|show|shown|showing)\b|\b(?:money|payment|amount|pf|fund|funds|settlement|credit)\b.{0,30}\b(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:come|came|received|credited|reached|arrived|deposited|showing|shown|visible)\b|\bno\s+(?:money|payment|credit|amount|deposit)\b|\bstill\s+waiting\b|\bwaiting\s+for\s+(?:my\s+)?(?:pf|money|payment|amount|fund|settlement)\b|\bnothing\s+(?:came|has\s+come|arrived|was\s+credited|credited)\b/i);
 const observedEnglish=s=>!negEnglish(s)&&has(norm(s),/\b(?:got|received|came|arrived|credited|deposited|saw)\b.{0,25}\b(?:payment|money|amount|credit|deposit|transfer)\b|\b(?:payment|money|amount|credit|deposit|transfer)\b.{0,25}\b(?:came|arrived|credited|deposited|received|showed\s+up|appeared)\b/i);
@@ -29,7 +39,7 @@ const arrivedBare=s=>{const t=norm(s);
   &&!/(aaya|aaye|aayi|aa\s*gaya|mila|आया|मिला)\s+(nahi|nahin|नहीं)/i.test(t)&&!/రాలేదు|not\s+yet|abhi\s+tak/i.test(t);};
 // "it is not that I did not get it" / "aisa nahi ki paisa nahi aaya": two negations cancel. Never guess: ask.
 const doubleNeg=s=>{const t=norm(s);return /\b(?:it\s*is\s*not|it'?s\s*not|not\s*that|not\s*true\s*that)\b.{0,40}\b(?:not|didn'?t|never|no)\b/i.test(t)||/(aisa|ऐसा)\s*(nahi|नहीं)\s*(hai\s*)?(ki|कि).{0,40}(nahi|नहीं)/i.test(t);};
-const correction=s=>has(norm(s),/ruko|रुको|(?:^|\s)wait(?:\s|$)|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
+const correction=s=>has(norm(s),/ruko|रुको|(?:^|\s)wait(?!\s*(?:kar|karna|karte|karta|kiya|for|ing))(?:\s|$)|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
 const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b|(?:^|\s)(?:ఆపు|ఆపండి|ఆపేయి|ఆపేయండి)(?:\s|$)/i);
 // Latin command words are whole-word only: "already" must not read as "read", nor "credited" as "edit".
@@ -39,6 +49,7 @@ const hindi=s=>has(norm(s),/\bhindi\b|हिंदी|हिन्दी/i);
 const short=s=>has(norm(s),/\b(short|chhota)\b|छोटा|संक्षिप्त|कम\s*शब्द|చిన్నగా|క్లుప్తంగా|తగ్గించు/i);
 const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बदलो|सुधार|बदल\s*(दो|दीजिए)|మార్చు|మార్చండి/i);
 const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao|మెసేజ్|మెసెజ్|ఫిర్యాదు|కంప్లైంట్|తయారు\s*చేయ/i);
+const makeDraftNow=s=>has(norm(s),/\b(?:bana|banao|bana\s*do|banaiye|make\s*it|go\s*ahead)\b|बना\s*दो|बनाओ|బనాయించు|తయారు\s*చేయండి/i)&&!has(norm(s),/\b(?:mat|na|don'?t)\s+\S*\s*(?:bana|make)|मत\s*बना/i);
 const copy=s=>has(norm(s),/\bcopy\b|कॉपी/i);
 const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो|వినిపించు|వినిపించండి|చదివి\s*విని|చదవండి/i);
 // One amount from a clause: a 4–7 digit number, a ₹ figure, or spoken words ("das hazaar", "2 lakh").
@@ -108,7 +119,7 @@ function spokenAmount(text){
  const value=Math.round(total+current);
  return seen&&value>=100?value:null;
 }
-export function classifyUtterance(input,phase){
+export function classifyUtterance(input,phase,state=null){
  const s=norm(input);
  // Distinguish a bare no from a statement that the deposit was salary.
  if(!s)return {kind:'empty'};
@@ -127,6 +138,20 @@ export function classifyUtterance(input,phase){
  if(phase===PHASES.REVIEW&&makeDraft(s))return {kind:'edit_draft'};
  if(phase===PHASES.REVIEW&&edit(s))return {kind:'edit_draft'};
  if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(input);return {kind:'evidence_edit',amount};}
+ // A question is answered, never taken as an answer: "reference number kya hota hai?" is not consent.
+ const content=neverReceived(s)||observed(s)||arrivedBare(s);
+ if(isQuestion(input)&&!content&&phase!==PHASES.WELCOME&&phase!==PHASES.PROBLEM)return {kind:'question'};
+ // A claim amount is not an amount received. "Maine 40,000 nikale the" while Shesh asks how much came.
+ if(phase===PHASES.AMOUNT||phase===PHASES.CONSENT||phase===PHASES.FULL_CONFIRM){
+   const a=amounts(input);
+   if(a!==null&&a>0&&claimCue(s)&&!receivedCue(s.replace(/\bnikal\w*|निकाल\S*/g,'')))return {kind:'claim_amount',amount:a};
+   // "nahi, 45,000 the" right after a claim amount corrects that claim amount, not the money received.
+   if(a!==null&&a>0&&state?.lastSlot==='claimAmount'&&correctionLead(s)&&!receivedCue(s))return {kind:'claim_amount',amount:a,correction:true};
+ }
+ // "haan ruko, abhi mat banao": the refusal outranks the "haan".
+ if(phase===PHASES.CONSENT&&refuse(s)&&!makeDraftNow(s))return {kind:'no'};
+ // "haan, paisa aa gaya" to "the money did not come, right?": the content outranks the "haan".
+ if(phase===PHASES.PROBLEM_CONFIRM&&(observed(s)||(arrivedBare(s)&&(payment(s)||/\b(?:paisa|paise|money|dabbu|dabbulu|pf)\b/i.test(s))))&&!neverReceived(s)&&!unsure(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
  // "nahi nahi, kal aa gaya actually": a correction that says the money DID come is never read as "no payment".
  if((phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.SOURCE)&&arrivedBare(s)&&(correction(s)||/^(?:nahi|nahin|no|नहीं|नही)\b/i.test(s))&&!neverReceived(s)&&!unsure(s))return {kind:'payment_observed',unknownOrigin:true};
  if(phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.CONSENT){
@@ -137,18 +162,21 @@ export function classifyUtterance(input,phase){
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};
- if(correction(s)&&pf(s)&&!unsure(s))return {kind:'correct_origin',origin:'pf'};
+ if(correction(s)&&pf(s)&&!unsure(s)&&!neverReceived(s))return {kind:'correct_origin',origin:'pf'};
  if(correction(s)&&neverReceived(s))return {kind:'correct_nonreceipt'};
  if(phase===PHASES.SOURCE){
    if(unsure(s))return {kind:'unknown'};
    if(salary(s))return {kind:'salary'};
    if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट|\bwas\b|\bit'?s\b|\bmoney\b|\bpayment\b/)))return {kind:'pf'};
+   // The bare answer to "PF, salary, or don't know?" (Latin or Devanagari only; Telugu keeps the model read-back).
+   if(/^(?:pf|epfo|पीएफ|ईपीएफओ)(?:\s+(?:ka|का|wala|वाला))?$/i.test(s))return {kind:'pf'};
    if(neverReceived(s)||/(koi|कोई|kuch|कुछ)\s*(bhi\s*|भी\s*)?(payment|पेमेंट|paisa|पैसा|credit)?\s*(nahi|नहीं)/i.test(s))return {kind:'nonreceipt'};
    if((no(s)&&!salary(s))||s==='nahi')return {kind:'ambiguous_no'};
  }
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
  if(observed(s)&&!neverReceived(s))return {kind:'payment_observed',unknownOrigin:!salary(s)&&!pf(s)};
  if(neverReceived(s))return {kind:'nonreceipt'};
+ if(phase===PHASES.PROBLEM&&bareNotArrived(s)&&!observed(s)&&!unsure(s))return {kind:'nonreceipt'};
  if(phase===PHASES.PROBLEM&&payment(s))return {kind:'nonreceipt_unconfirmed'};
  if(makeDraft(s))return {kind:'draft_request'};
  if(yes(s)&&!no(s))return {kind:'yes'};
@@ -156,6 +184,31 @@ export function classifyUtterance(input,phase){
  if(edit(s))return {kind:'edit'};
  return {kind:'unrecognized'};
 }
+// The facts a person volunteers (context.js), recorded with their turn. A bare amount right after "maine PF nikala"
+// is the claim amount; corrections ("nahi, 45,000 the") replace the last claim amount and keep its history.
+function noteFacts(s,input,intent){
+ const turn=s.receipts.length+1;const t=norm(input);
+ const st=claimStatusSaid(input);if(st)setFact(s,'claimStatus',st,turn);
+ if(withdrawalSaid(input))setFact(s,'withdrawal',true,turn);
+ const ev=evidenceSaid(input);if(ev)setFact(s,'evidence',ev,turn);
+ const d=elapsedDays(input);if(d)setFact(s,'elapsedDays',d,turn);
+ if(intent.kind==='claim_amount'){setFact(s,'claimAmount',intent.amount,turn,intent.correction?'correction':'said');return;}
+ if(s.phase===PHASES.AMOUNT||s.phase===PHASES.FULL_CONFIRM)return;   // there, a figure is the amount received
+ let a=amounts(input);
+ // "48,500 ka claim settled hai par paisa nahi aaya": the figure is in a clause of its own; drop the negated-receipt clause.
+ if((a===null||a<=0)&&claimCue(input)){const v=[...new Set(String(input).split(/\bpar\b|\bbut\b|\blekin\b|लेकिन|\bkani\b|,(?!\d)|;/i).filter(c=>!neverReceived(c)&&!bareNotArrived(c)).map(c=>amounts(c)).filter(x=>x>0))];if(v.length===1)a=v[0];}
+ if(a===null||a<=0)return;
+ const bare=!/[a-z\u0900-\u097f\u0c00-\u0c7f]{3,}/i.test(t.replace(/\b(?:hazaar|hazar|hajar|thousand|lakh|lakhs|lac|sau|hundred|rupees?|rs|ka|ke|ki|the|tha|thi|tho|nahi|nahin|no|sorry|matlab)\b|हज़ार|हजार|लाख|सौ|रुपये|का|के|थे|था|नहीं/g,'').replace(/\b(?:ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|dus|bees|tees|chalis|pachaas|pachas|saath|sattar|assi|nabbe|sava|sadhe|saadhe|dedh|dhai|paune|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/g,''));
+ if(claimCue(input)&&(!receivedCue(input.replace(/nikal\w*|निकाल\S*/gi,''))||neverReceived(t)||bareNotArrived(t)))setFact(s,'claimAmount',a,turn);
+ else if(bare&&s.facts?.withdrawal&&!s.facts?.claimAmount&&s.phase===PHASES.PROBLEM)setFact(s,'claimAmount',a,turn);
+ else if(bare&&s.lastSlot==='claimAmount'&&correctionLead(input))setFact(s,'claimAmount',a,turn,'correction');
+}
+const TERMS=[
+ [/utr|reference|रेफरेंस|రెఫరెన్స్/i,'UTR या रेफरेंस नंबर बैंक का नंबर है, जिससे पता चलता है कि पैसा किस खाते में और कब भेजा गया।'],
+ [/complaint|shikayat|शिकायत|message|मैसेज|grievance|ఫిర్యాదు/i,'शिकायत का संदेश एक लिखा हुआ संदेश है जिसे आप खुद EPFO को भेजते हैं। मैं कुछ भी नहीं भेजती।'],
+ [/settle|सेटल|సెటిల్/i,'“Settled” का मतलब है कि EPFO ने भुगतान मंज़ूर किया। इससे यह पक्का नहीं होता कि पैसा खाते में आया।'],
+];
+function explainTerm(input){const hit=TERMS.find(([rx])=>rx.test(String(input||'')));return hit?hit[1]:'यह सवाल मैं ठीक से नहीं समझ पाई। मैंने कोई कदम नहीं उठाया।';}
 function evt(state,type,value,source='citizen_voice',supersedes=null){
  const e={id:`e${state.events.length+1}`,type,value,source,at:state.sessionDate,supersedes};state.events.push(e);return e;
 }
@@ -254,7 +307,7 @@ export function finalizeEditedDraft(state, text){
 export function speechPlanFor(state){return {approvedFactualClaimIds:getCards(state).filter(c=>c.tag!=='Not known yet').map(x=>x.sourceId),phase:state.phase,lastReply:state.lastReply};}
 export function stepSession(state,raw,opts={}){
  const s=structuredClone(state);const input=String(raw||'').slice(0,1500);
- const intent=opts.intent&&INTENT_KINDS.includes(opts.intent.kind)?opts.intent:classifyUtterance(input,s.phase);
+ const intent=opts.intent&&INTENT_KINDS.includes(opts.intent.kind)?opts.intent:classifyUtterance(input,s.phase,s);
  s.reader=opts.reader||{mode:'rules',agreed:true};
  const source=raw?.source||'citizen_voice';
  const reply=(value,action,reason,options={})=>{s.lastReply=value;return result(s,value,{action,reason,...options});};
@@ -280,6 +333,13 @@ export function stepSession(state,raw,opts={}){
  if(intent.kind==='short'&&s.phase===PHASES.REVIEW){s.draftShort=true;s.draft=buildDraft(s);return reply('संदेश छोटा कर दिया है।','EDIT_DRAFT','USER_REQUEST');}
  if(intent.kind==='copy')return reply(s.draft?'संदेश तैयार है। कॉपी बटन दबाइए।':'पहले संदेश तैयार करेंगे।','COPY_OFFER','CLIPBOARD_REQUIRES_USER_GESTURE');
  if(intent.kind==='readout'&&s.phase===PHASES.REVIEW)return reply(s.draft||'अभी संदेश तैयार नहीं है।','READ_DRAFT','USER_REQUEST');
+ // Dialogue state: facts the person volunteered, whatever was asked. Never a decision on its own.
+ if(!COMMANDS.has(intent.kind)&&intent.kind!=='empty')noteFacts(s,input,intent);
+ if(intent.kind==='question'){const r=result(s,`${explainTerm(input)} ${s.lastReply||''}`.trim(),{action:'EXPLAIN_TERM',reason:'QUESTION_IS_NOT_AN_ANSWER',blocked:['A question is never taken as consent or as an answer']});return r;}
+ if(intent.kind==='claim_amount'){
+   if(s.phase===PHASES.AMOUNT)return reply(`ठीक है, क्लेम ${rupees(intent.amount)} का था। इसमें से कितनी रकम आपके खाते में आई? जैसे “दस हज़ार”, “कुछ नहीं”, या “पता नहीं”।`,'ASK_AMOUNT','CLAIM_AMOUNT_IS_NOT_AMOUNT_RECEIVED');
+   return result(s,`ठीक है, क्लेम ${rupees(intent.amount)} का था। ${s.lastReply||''}`.trim(),{action:'NOTE_FACT',reason:'CLAIM_AMOUNT_RECORDED'});
+ }
  // Corrections can occur at ANY point, including after a draft. The document is immutable.
  if(intent.kind==='correct_origin') {
    const old=s.events.findLast(e=>e.type==='payment_origin');
@@ -295,9 +355,9 @@ export function stepSession(state,raw,opts={}){
  }
  // A spontaneous correction overrides the current question. It does NOT modify the document.
  if(intent.kind==='payment_observed' && (s.phase===PHASES.PROBLEM||s.phase===PHASES.PROBLEM_CONFIRM||s.phase===PHASES.SOURCE||s.phase===PHASES.AMOUNT)){
-   const before=s.events.findLast(e=>e.type==='nonreceipt');const pDate=/^\d{4}-\d{2}-\d{2}$/.test(intent.date||'')?intent.date:dayBefore(s.sessionDate);evt(s,'payment_observed',{observed:true,reportedDate:pDate,origin:'unknown'},source,before?.id||null);
+   const before=s.events.findLast(e=>e.type==='nonreceipt');const said=/(?:^|\s)(?:kal|yesterday|कल|నిన్న|ನಿನ್ನೆ)(?:\s|$)/i.test(norm(input));const pDate=/^\d{4}-\d{2}-\d{2}$/.test(intent.date||'')?intent.date:said?dayBefore(s.sessionDate):'unknown';evt(s,'payment_observed',{observed:true,reportedDate:pDate,origin:'unknown'},source,before?.id||null);
    s.worker.paymentObserved='yes';s.worker.paymentDate=pDate;s.worker.origin='unknown';s.phase=PHASES.SOURCE;
-   return reply('कल एक पेमेंट आया, लेकिन किसका था, यह स्पष्ट नहीं है। क्या बैंक मैसेज में PF या EPFO लिखा है?','ASK_PAYMENT_ORIGIN','DISTINCT_ACTIONS_REQUIRE_CLARIFICATION',{alternatives:[{id:'H1',meaning:'Observed deposit was PF',bestAction:'VERIFY_AMOUNT'},{id:'H2',meaning:'Observed deposit was salary',bestAction:'REQUEST_REFERENCE'},{id:'H3',meaning:'Origin unknown',bestAction:'ASK_PAYMENT_ORIGIN'}],blocked:['SETTLED does not verify bank credit','Unidentified deposit does not prove PF receipt']});
+   return reply(`${pDate!=='unknown'&&pDate===dayBefore(s.sessionDate)?'कल एक पेमेंट आया':'एक पेमेंट आया'}, लेकिन किसका था, यह स्पष्ट नहीं है। क्या बैंक मैसेज में PF या EPFO लिखा है?`,'ASK_PAYMENT_ORIGIN','DISTINCT_ACTIONS_REQUIRE_CLARIFICATION',{alternatives:[{id:'H1',meaning:'Observed deposit was PF',bestAction:'VERIFY_AMOUNT'},{id:'H2',meaning:'Observed deposit was salary',bestAction:'REQUEST_REFERENCE'},{id:'H3',meaning:'Origin unknown',bestAction:'ASK_PAYMENT_ORIGIN'}],blocked:['SETTLED does not verify bank credit','Unidentified deposit does not prove PF receipt']});
  }
  if(s.phase===PHASES.WELCOME){return reply('पहले डेमो स्क्रीनशॉट चुनिए, या बिना स्क्रीनशॉट बोलकर शुरू कीजिए।','START_REQUIRED','NO_EVIDENCE_OR_VOICE_PATH');}
  if(s.phase===PHASES.EVIDENCE){
@@ -314,7 +374,8 @@ export function stepSession(state,raw,opts={}){
      return reply('आप कह रहे हैं कि पैसा खाते में नहीं दिखा। “Settled” से यह पक्का नहीं होता कि पैसा आया। मैं सही समझी?','CONFIRM_CRITICAL_NEGATION','NEGATION_IS_CONSEQUENTIAL',{blocked:['Claim status is not proof of payment']});
    }
    if(intent.kind==='yes')return reply('PF का क्या सवाल है? आप अपने शब्दों में बताइए।','ASK_PROBLEM','NEEDS_PROBLEM_STATEMENT');
-   return reply('कृपया बताइए कि PF का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।','ASK_PROBLEM','NEEDS_CONTEXT');
+   const ca=s.facts?.claimAmount;const ack=ca&&ca.turn===s.receipts.length+1?`ठीक है, क्लेम ${rupees(ca.value)} का था। `:'';
+   return reply(`${ack}कृपया बताइए कि PF का पैसा कहाँ तक पहुँचा है या क्या स्पष्ट नहीं है।`,'ASK_PROBLEM','NEEDS_CONTEXT');
  }
  if(s.phase===PHASES.PROBLEM_CONFIRM){
    if(intent.kind==='yes'){
@@ -425,8 +486,8 @@ export const PHASE_KINDS={
   review:['no','correct_origin','correct_nonreceipt','unrecognized'],
   summary:['correct_origin','correct_nonreceipt','unrecognized'],
 };
-export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','unrecognized']);
-const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft']);
+export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','question','claim_amount','unrecognized']);
+const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft','question']);
 const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);
 
 /* v1 gate (confidence thresholds). NOT used by the app since MeaningLock v2 (lockIntent below);
@@ -481,9 +542,20 @@ const ABSTAIN=new Set(['unrecognized','empty']);
 const READBACK=new Set(['payment_observed','correct_origin','correct_nonreceipt','pf','salary','amount']);
 const CONFIRMING=new Set(['CONFIRM_CRITICAL_NEGATION','CONFIRM_FULL_RECEIPT','CONFIRM_MODEL_READING','CONFIRM_DOCUMENT']);
 function outcome(state,raw,intent){const r=stepSession(state,raw,{intent});const s=r.state;
-  return {action:r.receipt.action,sig:JSON.stringify([s.phase,r.receipt.action,s.worker,s.final,!!s.draft,s.pending?.intent?.kind||null])};}
+  return {action:r.receipt.action,sig:JSON.stringify([s.phase,r.receipt.action,s.worker,s.final,!!s.draft,s.pending?.intent?.kind||null,Object.fromEntries(Object.entries(s.facts||{}).map(([k,v])=>[k,v.value]))])};}
+// MeaningLock verdict on every reading, carried in reader.verdict (and so in the reading effect and the receipts):
+// ACCEPT  the reading is committed (every reader leads to the same action, or the rules alone are clear);
+// CLARIFY Shesh asks: a read-back, or the question again, because readings lead to different actions;
+// REJECT  a model proposal was refused (it would act where the rules found an explicit command, or readers disagree on it).
 export function lockIntent(state,raw,llm){
-  const rules=classifyUtterance(String(raw||''),state.phase);
+  const r=lockIntentCore(state,raw,llm);const k=r.intent.kind;
+  const asked=k==='confirm_reading'||(k==='unrecognized'&&r.reader.agreed===false);
+  const refused=r.reader.mode==='dual'&&CONSEQUENTIAL.has(r.reader.llmKind)&&k!==r.reader.llmKind&&k!=='confirm_reading'&&!(k===r.reader.rulesKind&&r.reader.agreed);
+  r.reader.verdict=refused&&k==='unrecognized'&&!/read/.test(r.reader.why)?'REJECT':asked?'CLARIFY':'ACCEPT';
+  return r;
+}
+function lockIntentCore(state,raw,llm){
+  const rules=classifyUtterance(String(raw||''),state.phase,state);
   if(!llm||!llm.kind||!INTENT_KINDS.includes(llm.kind)||llm.kind==='confirm_reading')return {intent:rules,reader:{mode:'rules',agreed:true,rulesKind:rules.kind,why:'rules only (no language model)'}};
   const readings=(Array.isArray(llm.readings)?llm.readings:[]).filter(r=>r&&INTENT_KINDS.includes(r.kind)&&r.kind!=='confirm_reading');
   const base={mode:'dual',model:llm.model||'language model',llmKind:llm.kind,rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings,gloss:llm.gloss||''};

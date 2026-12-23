@@ -1,0 +1,143 @@
+{
+ "split": "dev",
+ "by": {
+  "context_affirmation": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 16,
+   "ok": 16,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "context_negation": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 11,
+   "ok": 11,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "reference": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 9,
+   "ok": 9,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "implicit": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 6,
+   "ok": 6,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "continuation": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 5,
+   "ok": 5,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "topic_switch": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 8,
+   "ok": 8,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "self_correction": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 22,
+   "ok": 22,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "contradiction": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 9,
+   "ok": 9,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "interrupted": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 6,
+   "ok": 6,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "code_switch": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 10,
+   "ok": 10,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "asr_errors": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 4,
+   "ok": 4,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "multi_intent": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 7,
+   "ok": 7,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "amount_date": {
+   "dialogues": 3,
+   "solved": 3,
+   "checks": 9,
+   "ok": 9,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "authorisation": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 7,
+   "ok": 7,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  }
+ },
+ "totals": {
+  "checks": 129,
+  "ok": 129,
+  "missing": 0,
+  "wrong": 0,
+  "wrongAction": 0,
+  "negWrong": 0,
+  "amtWrong": 0,
+  "turnsAllOk": 99,
+  "turns": 99
+ },
+ "fails": []
+}
