@@ -32,6 +32,7 @@ export async function registerFinish(req, b) {
   const uid = 'u' + W.b64u(randomBytes(9));
   await store.saveAny('user-cred', credKey(credId), { uid, publicKey: b.publicKey, alg, signCount }, KEEP_SEC);
   await store.saveAny('user', uid, { uid, name: st.name, role: st.role, cred: credKey(credId), createdAt: new Date().toISOString(), reports: [], cases: [] }, KEEP_SEC);
+  const ix = (await store.loadAny('user-index', 'all')) || []; ix.unshift(uid); await store.saveAny('user-index', 'all', ix.slice(0, 20000), KEEP_SEC);
   return { status: 200, body: { ok: true, name: st.name, role: st.role }, cookie: cookie(uid, r) };
 }
 export async function loginOptions(req) {
@@ -68,9 +69,23 @@ export async function remember(user, kind, id) {
   (u[kind] ||= []).unshift({ id, at: new Date().toISOString() }); u[kind] = u[kind].slice(0, 200);
   await store.saveAny('user', u.uid, u, KEEP_SEC);
 }
-export async function deleteAccount(user) {
+/* Only the owner (a team admin) deletes accounts. A person asks; the request shows in the owner's list. */
+export async function requestDeletion(user, reason) {
   if (!user) return err(401, 'Not signed in.');
-  await store.forgetAny('user-cred', user.cred); await store.forgetAny('user', user.uid);
-  return { status: 200, body: { ok: true }, cookie: logoutCookie() };
+  const u = await store.loadAny('user', user.uid); u.deleteRequested = { at: new Date().toISOString(), reason: String(reason || '').replace(/\d{6,}/g, '').slice(0, 300) };
+  await store.saveAny('user', u.uid, u, KEEP_SEC); return { status: 200, body: { ok: true } };
 }
-export const publicView = u => u && { name: u.name, role: u.role, createdAt: u.createdAt, reports: u.reports || [], cases: u.cases || [] };
+export async function adminList(admin) {
+  if (admin !== 'admin') return err(403, 'Only the owner (admin) can manage accounts.');
+  const ix = (await store.loadAny('user-index', 'all')) || [];
+  const us = (await Promise.all(ix.map(id => store.loadAny('user', id)))).filter(Boolean);
+  return { status: 200, body: { accounts: us.map(u => ({ uid: u.uid, name: u.name, role: u.role, createdAt: u.createdAt, reports: (u.reports || []).length, cases: (u.cases || []).length, deleteRequested: u.deleteRequested || null })) } };
+}
+export async function adminDelete(admin, uid) {
+  if (admin !== 'admin') return err(403, 'Only the owner (admin) can delete accounts.');
+  const u = await store.loadAny('user', String(uid || '')); if (!u) return err(404, 'No such account.');
+  await store.forgetAny('user-cred', u.cred); await store.forgetAny('user', u.uid);
+  const ix = (await store.loadAny('user-index', 'all')) || []; await store.saveAny('user-index', 'all', ix.filter(x => x !== u.uid), KEEP_SEC);
+  return { status: 200, body: { ok: true } };
+}
+export const publicView = u => u && { name: u.name, role: u.role, createdAt: u.createdAt, deleteRequested: !!u.deleteRequested, reports: u.reports || [], cases: u.cases || [] };

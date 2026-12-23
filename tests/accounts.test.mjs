@@ -29,7 +29,7 @@ async function login(dev) {
   return post('/api/account/login', { challenge: ch, id: dev.id, clientDataJSON: c.toString('base64url'), authenticatorData: ad.toString('base64url'), signature: sig.toString('base64url') });
 }
 
-test('a tester signs up, sends a report, sees it; signs in again; deletes the account', async () => {
+test('a tester signs up, sends a report, sees it; signs in again; can only ASK for deletion; the admin passkey deletes', async () => {
   const dev = device();
   assert.equal((await signup(dev, { name: 'Asha', role: 'admin' })).status, 400, 'no self-made team roles');
   const s = await signup(dev, { name: 'Asha 9876543210', role: 'tester' }); assert.equal(s.status, 200); assert.equal(s.body.name.trim(), 'Asha', 'digits stripped from names');
@@ -37,7 +37,18 @@ test('a tester signs up, sends a report, sees it; signs in again; deletes the ac
   assert.deepEqual((await me(s.cookie)).reports.map(x => x.id), [f.body.id]);
   const l = await login(dev); assert.equal(l.status, 200); assert.equal((await me(l.cookie)).name.trim(), 'Asha');
   assert.equal((await post('/api/transcripts/list', {}, l.cookie)).status, 403, 'a public account never opens transcripts');
-  assert.equal((await post('/api/account/delete', {}, l.cookie)).status, 200);
+  assert.equal((await post('/api/account/delete', {}, l.cookie)).status, 404, 'no self-delete');
+  assert.equal((await post('/api/account/request-delete', { reason: 'leaving 9876543210' }, l.cookie)).status, 200);
+  assert.equal((await me(l.cookie)).deleteRequested, true);
+  assert.equal((await post('/api/account/admin-list', { pin: 'acc-officer-pin-1' })).status, 403, 'the officer PIN cannot manage accounts');
+  assert.equal((await post('/api/account/admin-list', {}, l.cookie)).status, 403, 'a tester cannot manage accounts');
+  // the owner: first admin passkey, made with the officer PIN
+  const adm = device(); const ao = await post('/api/auth/register-options', { name: 'Owner', pin: 'acc-officer-pin-1' }); const ch = ao.body.publicKey.challenge;
+  const a = await post('/api/auth/register', { challenge: ch, id: adm.id, clientDataJSON: cd('webauthn.create', ch).toString('base64url'), authenticatorData: authData(0).toString('base64url'),
+    publicKey: adm.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url'), publicKeyAlgorithm: -7 }); assert.equal(a.body.role, 'admin');
+  const list = await post('/api/account/admin-list', {}, a.cookie); const row = list.body.accounts.find(x => x.name.trim() === 'Asha');
+  assert.ok(row.deleteRequested); assert.doesNotMatch(row.deleteRequested.reason, /9876543210/);
+  assert.equal((await post('/api/account/admin-delete', { uid: row.uid }, a.cookie)).status, 200);
   assert.equal(await me(l.cookie), null); assert.equal((await login(dev)).status, 403, 'deleted account cannot sign in');
 });
 

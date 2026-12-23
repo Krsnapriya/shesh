@@ -410,7 +410,11 @@ export async function handler(req,res){
       if(url.pathname==='/api/account/login-options')return reply(await U.loginOptions(req));
       if(url.pathname==='/api/account/login')return reply(await U.loginFinish(req,b));
       if(url.pathname==='/api/account/logout')return reply({status:200,body:{ok:true},cookie:U.logoutCookie()});
-      if(url.pathname==='/api/account/delete')return reply(await U.deleteAccount(await U.userOf(req)));
+      if(url.pathname==='/api/account/request-delete')return reply(await U.requestDeletion(await U.userOf(req),b.reason));
+      if(url.pathname==='/api/account/admin-list'||url.pathname==='/api/account/admin-delete'){
+        const A=await import('./channels/auth.mjs'),C=await import('./channels/cases.mjs');const o=await A.liveOfficer(req);const role=o?.role||C.realRoleOfPin(b.pin);
+        return reply(url.pathname.endsWith('list')?await U.adminList(role):await U.adminDelete(role,b.uid));
+      }
       return json(res,404,{error:'Not found'});
     }
     // Team-only call transcripts: Shesh's own record of every helpline call plus transcripts the team uploads.
@@ -423,6 +427,7 @@ export async function handler(req,res){
       const by=officer?.name||role;
       if(url.pathname==='/api/transcripts/list')return json(res,200,{calls:await S.recentCalls(),imported:await S.importedTranscripts(),you:{name:by,role}});
       if(url.pathname==='/api/transcripts/import'){const o=await S.importTranscript({title:b.title,text:b.text,by});return json(res,o.status,o.body);}
+      if(url.pathname==='/api/transcripts/sync'){if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Only an officer or admin can import from Sarvam.'});const o=await S.syncFromSarvam({by});return json(res,o.status,o.body);}
       if(url.pathname==='/api/transcripts/delete'){await S.forgetImported(b.id);return json(res,200,{ok:true});}
       return json(res,404,{error:'Not found'});
     }

@@ -37,3 +37,9 @@ $('#xUp').onsubmit = async e => {
   $('#xMsg').textContent = `Uploaded ${ok} of ${files.length}.${errs.length ? ' ' + errs.join('; ') : ''}`; $('#xFiles').value = ''; load();
 };
 fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => r.ok ? r.json() : null).then(j => { if (j?.officer?.name) load(); }).catch(() => {});
+$('#xSync').onclick = async () => {
+  $('#xMsg').textContent = 'Importing from Sarvam…';
+  const r = await post('/api/transcripts/sync', {}); const j = await r.json().catch(() => ({}));
+  $('#xMsg').textContent = r.ok ? `Sarvam: ${j.added} new, ${j.skipped} already here (${j.seen} of ${j.total ?? '?'} calls read).` : (j.error || `HTTP ${r.status}`);
+  if (r.ok) load();
+};

@@ -362,11 +362,20 @@ $('#simPersona').replaceChildren(...Object.values(PERSONAS).map(p => el('option'
 
 // ---------- admin: invite people by role, see who is enrolled, revoke ----------
 async function loadOfficers() {
+  loadUsers();
   try {
     const j = await (await fetch('/api/auth/officers', { credentials: 'same-origin' })).json(); if (!j.officers) return;
     $('#officerList').replaceChildren(...j.officers.map(o => { const b = el('button', { type: 'button', class: 'linkish' }, 'Revoke');
       b.onclick = async () => { try { await pkPost('/api/auth/revoke', { id: o.id }); loadOfficers(); } catch (x) { $('#invOut').textContent = x.message; } };
       return el('li', {}, `${o.name} · ${o.role}${o.revoked ? ' · REVOKED' : ''} · enrolled ${o.enrolledAt.slice(0, 10)} (${o.enrolledFrom})${o.lastLogin ? ' · last sign-in ' + o.lastLogin.slice(0, 16).replace('T', ' ') : ''} `, o.revoked ? '' : b); }));
+  } catch { /* not admin */ }
+}
+async function loadUsers() {
+  try {
+    const j = await pkPost('/api/account/admin-list'); if (!j.accounts) return;
+    $('#userList').replaceChildren(...j.accounts.map(u => { const b = el('button', { type: 'button', class: 'linkish' }, 'Delete account');
+      b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Press again to delete for good'; return; } try { await pkPost('/api/account/admin-delete', { uid: u.uid }); loadUsers(); } catch (x) { $('#invOut').textContent = x.message; } };
+      return el('li', {}, `${u.name} · ${u.role} · since ${u.createdAt.slice(0, 10)} · ${u.reports} reports, ${u.cases} cases${u.deleteRequested ? ` · ⚠ ASKED TO BE DELETED ${u.deleteRequested.at.slice(0, 10)}${u.deleteRequested.reason ? ': ' + u.deleteRequested.reason : ''}` : ''} `, b); }));
   } catch { /* not admin */ }
 }
 $('#inviteForm').onsubmit = async e => { e.preventDefault();

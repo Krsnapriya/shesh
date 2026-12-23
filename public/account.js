@@ -7,7 +7,8 @@ const msg = t => { $('#uMsg').textContent = t; };
 const nice = e => /NotAllowed|AbortError|timed out/i.test(e.name + e.message) ? 'Cancelled, or the passkey prompt timed out. Try again.' : e.message;
 function show(u) {
   $('#uOut').hidden = !!u; $('#uIn2').hidden = !u; if (!u) return;
-  $('#uHello').textContent = `Hello, ${u.name} (${u.role === 'tester' ? 'beta tester' : 'worker'})`;
+  $('#uHello').textContent = `Hello, ${u.name} (${u.role === 'tester' ? 'beta tester' : 'worker'})${u.deleteRequested ? ' · deletion requested' : ''}`;
+  $('#uDelete').disabled = !!u.deleteRequested;
   const list = (title, xs, fmt) => { const d = document.createElement('div'); const h = document.createElement('h3'); h.textContent = `${title} (${xs.length})`; d.append(h);
     if (!xs.length) { const p = document.createElement('p'); p.className = 'note'; p.textContent = 'None yet.'; d.append(p); }
     const ul = document.createElement('ul'); for (const x of xs) { const li = document.createElement('li'); li.textContent = fmt(x); ul.append(li); } d.append(ul); return d; };
@@ -36,8 +37,7 @@ $('#uIn').onclick = async () => {
 };
 $('#uLogout').onclick = async () => { await post('/api/account/logout'); msg('Signed out.'); show(null); };
 $('#uDelete').onclick = async () => {
-  const b = $('#uDelete'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Press again to delete for good'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete my account'; }, 6000); return; }
-  await post('/api/account/delete'); msg('Account deleted.'); show(null);
+  try { await post('/api/account/request-delete'); msg('Request sent. The Shesh owner will delete your account.'); load(); } catch (x) { msg(x.message); }
 };
 async function load() { const j = await fetch('/api/account/me', { credentials: 'same-origin' }).then(r => r.json()).catch(() => ({})); show(j.user || null); }
 load();

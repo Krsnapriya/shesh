@@ -406,3 +406,39 @@ export async function forgetImported(id) {
   await store.forgetAny('call-import', String(id));
   const ix = (await store.loadAny('call-import-index', 'all')) || []; await store.saveAny('call-import-index', 'all', ix.filter(x => x !== id), IMPORT_TTL);
 }
+
+/* Pull every call transcript from Sarvam's analytics API into the team archive. Uses SARVAM_ANALYTICS_KEY or
+   SARVAM_API_KEY and the org/workspace/app ids in SARVAM_CALL_LOG_BASE. The caller's full number is never stored:
+   only Sarvam's masked form. Already-imported calls are skipped. */
+export async function syncFromSarvam({ since = '2026-11-01T00:00:00+05:30', maxPages = 10, by = 'sync' } = {}) {
+  const m = /\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE || ''));
+  const key = (process.env.SARVAM_ANALYTICS_KEY || process.env.SARVAM_API_KEY || '').trim();
+  if (!m || !key) return { status: 501, body: { error: `Missing on the server: ${!key ? 'SARVAM_API_KEY ' : ''}${!m ? 'SARVAM_CALL_LOG_BASE (the call-log URL with /org/…/workspace/…/app/…)' : ''}`.trim() } };
+  const base = `https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/interactions`;
+  const end = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 19) + '+05:30';
+  const ix = (await store.loadAny('call-import-index', 'all')) || [];
+  let offset = 0, added = 0, seen = 0, skipped = 0, total = null;
+  for (let page = 0; page < maxPages; page++) {
+    const q = new URLSearchParams({ start_datetime: since, end_datetime: end, limit: '200', offset: String(offset), include_transcript: 'true', sort_by: 'start_datetime', sort_order: 'asc' });
+    const r = await fetch(`${base}?${q}`, { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(25000) }).catch(e => ({ ok: false, status: 502, text: async () => e.message }));
+    if (!r.ok) return { status: 502, body: { error: `Sarvam said HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (the key is not accepted for analytics; an analytics/workspace key may be needed as SARVAM_ANALYTICS_KEY)' : ''}`, added, seen } };
+    const j = await r.json(); total = j.total ?? total;
+    for (const it of j.items || []) {
+      seen++;
+      const id = 'sarvam-' + String(it.interaction_id).replace(/[^\w-]+/g, '_');
+      if (ix.includes(id)) { skipped++; continue; }
+      const tr = it.original_transcript || [], en = it.translate_transcript || [];
+      const lines = tr.map((t, i) => `${t.role === 'agent' ? 'SHESH (agent)' : 'CALLER'}: ${t.text}${en[i]?.text && en[i].text !== t.text ? `\n    [en] ${en[i].text}` : ''}`);
+      const head = [`Sarvam interaction ${it.interaction_id}`, `Start: ${it.start_datetime || '?'} UTC · Duration: ${Math.round(it.duration_in_seconds || 0)} s · Language: ${it.language_name || '?'}`,
+        `Direction: ${it.channel_direction || '?'} · Caller: ${it.user_contact_masked || 'hidden'} · Ended by: ${it.ended_by || '?'}${it.is_debug_call ? ' · DEBUG CALL' : ''}`, ''];
+      const text = (head.join('\n') + (lines.length ? lines.join('\n') : '(no transcript: the call did not connect or nothing was said)')).replace(/(?<!\d)\d{6,18}(?!\d)/g, '[number removed]');
+      await store.saveAny('call-import', id, { id, title: `Sarvam call ${String(it.start_datetime || '').slice(0, 16).replace('T', ' ')} · ${it.language_name || ''} · ${Math.round(it.duration_in_seconds || 0)} s`,
+        text, by, at: new Date().toISOString(), source: 'sarvam', started: it.start_datetime || null }, IMPORT_TTL);
+      ix.unshift(id); added++;
+    }
+    if (!j.next_page_uri || !(j.items || []).length) break;
+    offset += (j.items || []).length;
+  }
+  await store.saveAny('call-import-index', 'all', ix.slice(0, 5000), IMPORT_TTL);
+  return { status: 200, body: { ok: true, added, skipped, seen, total } };
+}
