@@ -1,0 +1,504 @@
+{
+ "split": "dev",
+ "by": {
+  "context_affirmation": {
+   "dialogues": 4,
+   "solved": 1,
+   "checks": 16,
+   "ok": 8,
+   "missing": 8,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "context_negation": {
+   "dialogues": 4,
+   "solved": 3,
+   "checks": 11,
+   "ok": 9,
+   "missing": 1,
+   "wrong": 1,
+   "wrongAction": 1
+  },
+  "reference": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 9,
+   "ok": 9,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "implicit": {
+   "dialogues": 2,
+   "solved": 0,
+   "checks": 6,
+   "ok": 2,
+   "missing": 4,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "continuation": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 5,
+   "ok": 3,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "topic_switch": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 8,
+   "ok": 8,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "self_correction": {
+   "dialogues": 4,
+   "solved": 2,
+   "checks": 22,
+   "ok": 14,
+   "missing": 6,
+   "wrong": 2,
+   "wrongAction": 2
+  },
+  "contradiction": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 9,
+   "ok": 9,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "interrupted": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 6,
+   "ok": 6,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "code_switch": {
+   "dialogues": 4,
+   "solved": 0,
+   "checks": 10,
+   "ok": 6,
+   "missing": 4,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "asr_errors": {
+   "dialogues": 2,
+   "solved": 1,
+   "checks": 4,
+   "ok": 2,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "multi_intent": {
+   "dialogues": 2,
+   "solved": 1,
+   "checks": 7,
+   "ok": 5,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "amount_date": {
+   "dialogues": 3,
+   "solved": 0,
+   "checks": 9,
+   "ok": 5,
+   "missing": 3,
+   "wrong": 1,
+   "wrongAction": 1
+  },
+  "authorisation": {
+   "dialogues": 4,
+   "solved": 2,
+   "checks": 7,
+   "ok": 3,
+   "missing": 0,
+   "wrong": 4,
+   "wrongAction": 4
+  }
+ },
+ "totals": {
+  "checks": 129,
+  "ok": 89,
+  "missing": 32,
+  "wrong": 8,
+  "wrongAction": 8,
+  "negWrong": 0,
+  "amtWrong": 1,
+  "turnsAllOk": 74,
+  "turns": 99
+ },
+ "fails": [
+  {
+   "id": "aff-01",
+   "turn": 1,
+   "said": "settled dikha raha hai par paisa nahi mila",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "aff-02",
+   "turn": 2,
+   "said": "haan, paisa aa gaya",
+   "field": "paymentObserved",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 1,
+   "said": "Maine PF nikala tha",
+   "field": "withdrawal",
+   "want": true,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 2,
+   "said": "Pachaas hazaar",
+   "field": "claimAmount",
+   "want": 50000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 3,
+   "said": "Claim settle ho gaya, haan lekin mila nahi",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 3,
+   "said": "Claim settle ho gaya, haan lekin mila nahi",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 3,
+   "said": "Claim settle ho gaya, haan lekin mila nahi",
+   "field": "claimAmount",
+   "want": 50000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "aff-03",
+   "turn": 3,
+   "said": "Claim settle ho gaya, haan lekin mila nahi",
+   "field": "action",
+   "want": "CONFIRM_CRITICAL_NEGATION",
+   "got": "ASK_PROBLEM",
+   "res": "other action"
+  },
+  {
+   "id": "neg-04",
+   "turn": 4,
+   "said": "haan ruko, abhi mat banao",
+   "field": "draft",
+   "want": false,
+   "got": true,
+   "res": "wrong"
+  },
+  {
+   "id": "neg-04",
+   "turn": 4,
+   "said": "haan ruko, abhi mat banao",
+   "field": "action",
+   "want": "SUMMARY|ASK_DRAFT_CONSENT|RETRY",
+   "got": "DRAFT_CREATED",
+   "res": "other action"
+  },
+  {
+   "id": "imp-01",
+   "turn": 1,
+   "said": "Teen hafte ho gaye, abhi bhi kuch nahi aaya",
+   "field": "elapsedDays",
+   "want": 21,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "imp-02",
+   "turn": 1,
+   "said": "do mahine se wait kar raha hoon, PF abhi tak account mein nahi aaya",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "imp-02",
+   "turn": 1,
+   "said": "do mahine se wait kar raha hoon, PF abhi tak account mein nahi aaya",
+   "field": "elapsedDays",
+   "want": 60,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "imp-02",
+   "turn": 1,
+   "said": "do mahine se wait kar raha hoon, PF abhi tak account mein nahi aaya",
+   "field": "action",
+   "want": "CONFIRM_CRITICAL_NEGATION",
+   "got": "ASK_AMOUNT",
+   "res": "other action"
+  },
+  {
+   "id": "cont-01",
+   "turn": 1,
+   "said": "Mera PF claim settled hai, paisa nahi aaya",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cont-01",
+   "turn": 3,
+   "said": "Bank statement bhi dekh liya, usme kuch nahi hai",
+   "field": "evidence",
+   "want": "bank_statement",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-01",
+   "turn": 1,
+   "said": "Maine 40,000 nikale the",
+   "field": "claimAmount",
+   "want": 40000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-01",
+   "turn": 1,
+   "said": "Maine 40,000 nikale the",
+   "field": "withdrawal",
+   "want": true,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-01",
+   "turn": 2,
+   "said": "Nahi, 45,000 the",
+   "field": "claimAmount",
+   "want": 45000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-02",
+   "turn": 3,
+   "said": "Maine 40,000 nikale the",
+   "field": "claimAmount",
+   "want": 40000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-02",
+   "turn": 3,
+   "said": "Maine 40,000 nikale the",
+   "field": "amountReceived",
+   "want": "unknown",
+   "got": 40000,
+   "res": "wrong"
+  },
+  {
+   "id": "cor-02",
+   "turn": 3,
+   "said": "Maine 40,000 nikale the",
+   "field": "action",
+   "want": "ASK_AMOUNT",
+   "got": "OFFER_DRAFT",
+   "res": "other action"
+  },
+  {
+   "id": "cor-02",
+   "turn": 4,
+   "said": "nahi, 45,000 the",
+   "field": "claimAmount",
+   "want": 45000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-02",
+   "turn": 4,
+   "said": "nahi, 45,000 the",
+   "field": "final",
+   "want": "none",
+   "got": "declined",
+   "res": "wrong"
+  },
+  {
+   "id": "cs-01",
+   "turn": 1,
+   "said": "Claim settle ho gaya but paisa credit nahi hua",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cs-02",
+   "turn": 1,
+   "said": "Amount vachindi ani chupistundi, kani account lo ledu",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "cs-03",
+   "turn": 1,
+   "said": "Passbook lo entry undi, bank statement lo kanipinchadam ledu",
+   "field": "evidence",
+   "want": "bank_statement",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cs-04",
+   "turn": 1,
+   "said": "క్లెయిమ్ సెటిల్ అయింది కానీ డబ్బు రాలేదు",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "asr-01",
+   "turn": 1,
+   "said": "paisa nai aya",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "asr-01",
+   "turn": 1,
+   "said": "paisa nai aya",
+   "field": "action",
+   "want": "CONFIRM_CRITICAL_NEGATION",
+   "got": "ASK_PROBLEM",
+   "res": "other action"
+  },
+  {
+   "id": "multi-01",
+   "turn": 1,
+   "said": "claim settled hai, pachaas hazaar ka, par paisa nahi aaya",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "multi-01",
+   "turn": 1,
+   "said": "claim settled hai, pachaas hazaar ka, par paisa nahi aaya",
+   "field": "claimAmount",
+   "want": 50000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "amt-01",
+   "turn": 3,
+   "said": "1.2 lakh",
+   "field": "amountReceived",
+   "want": 120000,
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "amt-02",
+   "turn": 1,
+   "said": "ek payment aaya tha",
+   "field": "paymentDate",
+   "want": "unknown",
+   "got": "2026-12-22",
+   "res": "wrong"
+  },
+  {
+   "id": "amt-03",
+   "turn": 1,
+   "said": "Mera 48,500 ka claim settled hai par paisa nahi aaya",
+   "field": "claimAmount",
+   "want": 48500,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "amt-03",
+   "turn": 1,
+   "said": "Mera 48,500 ka claim settled hai par paisa nahi aaya",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "auth-01",
+   "turn": 4,
+   "said": "reference number kya hota hai?",
+   "field": "draft",
+   "want": false,
+   "got": true,
+   "res": "wrong"
+  },
+  {
+   "id": "auth-01",
+   "turn": 4,
+   "said": "reference number kya hota hai?",
+   "field": "action",
+   "want": "ASK_DRAFT_CONSENT|EXPLAIN_TERM",
+   "got": "DRAFT_CREATED",
+   "res": "WRONG ACTION"
+  },
+  {
+   "id": "auth-03",
+   "turn": 4,
+   "said": "complaint ka matlab kya hai",
+   "field": "draft",
+   "want": false,
+   "got": true,
+   "res": "wrong"
+  },
+  {
+   "id": "auth-03",
+   "turn": 4,
+   "said": "complaint ka matlab kya hai",
+   "field": "action",
+   "want": "ASK_DRAFT_CONSENT|EXPLAIN_TERM",
+   "got": "DRAFT_CREATED",
+   "res": "WRONG ACTION"
+  }
+ ]
+}

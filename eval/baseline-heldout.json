@@ -1,0 +1,279 @@
+{
+ "split": "heldout",
+ "by": {
+  "context_affirmation": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 4,
+   "ok": 3,
+   "missing": 1,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "context_negation": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 4,
+   "ok": 4,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "reference": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 5,
+   "ok": 5,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "implicit": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 3,
+   "ok": 0,
+   "missing": 3,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "continuation": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 5,
+   "ok": 3,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "self_correction": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 4,
+   "ok": 2,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "contradiction": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 2,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "code_switch": {
+   "dialogues": 3,
+   "solved": 0,
+   "checks": 7,
+   "ok": 4,
+   "missing": 3,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "asr_errors": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 2,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "multi_intent": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 4,
+   "ok": 2,
+   "missing": 2,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "amount_date": {
+   "dialogues": 1,
+   "solved": 0,
+   "checks": 4,
+   "ok": 2,
+   "missing": 1,
+   "wrong": 1,
+   "wrongAction": 1
+  },
+  "authorisation": {
+   "dialogues": 2,
+   "solved": 1,
+   "checks": 4,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 2,
+   "wrongAction": 2
+  }
+ },
+ "totals": {
+  "checks": 48,
+  "ok": 31,
+  "missing": 14,
+  "wrong": 3,
+  "wrongAction": 3,
+  "negWrong": 0,
+  "amtWrong": 0,
+  "turnsAllOk": 23,
+  "turns": 36
+ },
+ "fails": [
+  {
+   "id": "aff-05",
+   "turn": 1,
+   "said": "my claim shows settled but the money did not come",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "imp-03",
+   "turn": 1,
+   "said": "it has been ten days and still nothing in my account",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "imp-03",
+   "turn": 1,
+   "said": "it has been ten days and still nothing in my account",
+   "field": "elapsedDays",
+   "want": 10,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "imp-03",
+   "turn": 1,
+   "said": "it has been ten days and still nothing in my account",
+   "field": "action",
+   "want": "CONFIRM_CRITICAL_NEGATION",
+   "got": "ASK_PROBLEM",
+   "res": "other action"
+  },
+  {
+   "id": "cont-02",
+   "turn": 1,
+   "said": "claim settled hai par paise nahi aaye",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cont-02",
+   "turn": 3,
+   "said": "passbook mein bhi koi entry nahi hai",
+   "field": "evidence",
+   "want": "passbook",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "cor-04",
+   "turn": 2,
+   "said": "PF",
+   "field": "origin",
+   "want": "pf",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "cor-04",
+   "turn": 3,
+   "said": "twelve thousand, sorry, twenty thousand",
+   "field": "amountReceived",
+   "want": 20000,
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "cs-05",
+   "turn": 1,
+   "said": "ಕ್ಲೈಮ್ ಸೆಟಲ್ ಆಗಿದೆ ಆದರೆ ಹಣ ಬಂದಿಲ್ಲ",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "cs-06",
+   "turn": 1,
+   "said": "settle ayyindi kani dabbulu raledu",
+   "field": "nonreceipt",
+   "want": "yes",
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "cs-07",
+   "turn": 1,
+   "said": "status settled hai lekin account mein credit nahi dikha",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "multi-03",
+   "turn": 1,
+   "said": "I withdrew 30,000 last month, it says settled, nothing came",
+   "field": "claimAmount",
+   "want": 30000,
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "multi-03",
+   "turn": 1,
+   "said": "I withdrew 30,000 last month, it says settled, nothing came",
+   "field": "claimStatus",
+   "want": "settled",
+   "got": null,
+   "res": "missing"
+  },
+  {
+   "id": "amt-04",
+   "turn": 1,
+   "said": "a payment came",
+   "field": "paymentDate",
+   "want": "unknown",
+   "got": "2026-12-22",
+   "res": "wrong"
+  },
+  {
+   "id": "amt-04",
+   "turn": 3,
+   "said": "sava lakh",
+   "field": "amountReceived",
+   "want": 125000,
+   "got": "unknown",
+   "res": "missing"
+  },
+  {
+   "id": "auth-05",
+   "turn": 4,
+   "said": "what is a UTR?",
+   "field": "draft",
+   "want": false,
+   "got": true,
+   "res": "wrong"
+  },
+  {
+   "id": "auth-05",
+   "turn": 4,
+   "said": "what is a UTR?",
+   "field": "action",
+   "want": "ASK_DRAFT_CONSENT|EXPLAIN_TERM",
+   "got": "DRAFT_CREATED",
+   "res": "WRONG ACTION"
+  }
+ ]
+}
