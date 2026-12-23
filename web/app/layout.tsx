@@ -52,6 +52,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="hi" className={`bg-background ${fontVars}`}>
       <body className="font-sans antialiased">
         {children}
+        <script type="module" src="/activity.js" />
       </body>
     </html>
   )

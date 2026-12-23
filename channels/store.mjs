@@ -40,11 +40,15 @@ function memoryBackend(file = process.env.SHESH_DATA_FILE) {
   return { kind: file ? 'file' : 'memory',
     async get(k) { const v = m.get(k); if (!v) return null; if (v.exp < Date.now()) { m.delete(k); return null; } return v.raw; },
     async set(k, raw, ttlSec) { m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); if (!k.startsWith('t:')) persist(); },
-    async del(k) { m.delete(k); persist(); } };
+    async del(k) { m.delete(k); persist(); },
+    async push(k, raw, ttlSec) { const v = m.get(k); const arr = v && v.exp > Date.now() ? JSON.parse(v.raw) : []; arr.push(raw); m.set(k, { raw: JSON.stringify(arr), exp: Date.now() + ttlSec * 1000 }); persist(); },
+    async range(k, start, stop) { const v = m.get(k); if (!v || v.exp < Date.now()) return []; const arr = JSON.parse(v.raw); return arr.slice(start, stop < 0 ? arr.length + stop + 1 : stop + 1); } };
 }
 function upstashBackend(url, token) {
   const call = async cmd => { const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
-  return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]) };
+  return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]),
+    push: async (k, raw, ttl) => { await call(['RPUSH', k, raw]); await call(['EXPIRE', k, String(ttl)]); },
+    range: (k, start, stop) => call(['LRANGE', k, String(start), String(stop)]) };
 }
 const R_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, R_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const backend = R_URL && R_TOKEN ? upstashBackend(R_URL, R_TOKEN) : memoryBackend();
@@ -86,4 +90,14 @@ export async function forgetAny(ns, id) { await backend.del(anyKey(ns, id)); }
 export async function countToday(ns, limit) {
   const k = anyKey(ns, new Date().toISOString().slice(0, 10)); const n = Number(await backend.get(k) || 0);
   if (n >= limit) return false; await backend.set(k, String(n + 1), 86400); return true;
+}
+
+// Site activity (anonymous actions; typed text only from beta testers who opted in). One list per day, sealed like
+// everything else, kept ACTIVITY_DAYS days.
+const ACTIVITY_DAYS = Number(process.env.ACTIVITY_DAYS || 30);
+export const activityDays = ACTIVITY_DAYS;
+export async function logActivity(ev) { await backend.push('act:' + new Date().toISOString().slice(0, 10), seal(ev), ACTIVITY_DAYS * 86400); }
+export async function readActivity(day, max = 5000) {
+  const raw = await backend.range('act:' + day, -max, -1) || [];
+  return raw.map(r => { try { return open(r); } catch { return null; } }).filter(Boolean);
 }

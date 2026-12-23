@@ -2,6 +2,8 @@
 // attempt themselves, and copies a report. Runs in the browser; nothing is sent anywhere.
 import * as C from './conversation.js';
 import { gateTranslate, scriptLanguage } from './speech-text.js';
+import { track } from './activity.js';
+const optIn = () => !!document.querySelector('#tOptIn')?.checked;
 
 const $ = s => document.querySelector(s);
 const KEY = 'shesh-tester-results';
@@ -54,6 +56,7 @@ async function send() {
     const reply = shown.join(' ') || '(no reply)';
     const what = did(o.effects || []);
     transcript.push({ you: said, shesh: reply, did: what });
+    track('tester_say', `${CHALLENGES[active][0]} · ${what}`.slice(0, 160), optIn() ? { optIn: true, text: `You: ${said}\nShesh: ${reply}` } : {});
     const box = el('div', 'bk-out');
     box.append(el('div', 'bk-small', `You: ${said}`), el('div', 'bk-verdict ask', `Shesh: ${reply}`), el('div', 'bk-small', what));
     $('#tLog').append(box);
@@ -66,6 +69,7 @@ function verdict(v) {
   if (!transcript.length) { $('#tLog').append(el('div', 'bk-small', 'Say something to Shesh first.')); return; }
   const r = results();
   r.push({ challenge: CHALLENGES[active][0], verdict: v, note: $('#tNote').value.trim(), turns: transcript, at: new Date().toISOString() });
+  track('tester_verdict', `${CHALLENGES[active][0]}: ${v}`, optIn() && r.at(-1).note ? { optIn: true, text: `Note: ${r.at(-1).note}` } : {});
   saveResults(r); paintResults(); fresh();
   $('#tLog').append(el('div', 'bk-small', `Saved: ${v}. Try again or pick another challenge.`));
 }

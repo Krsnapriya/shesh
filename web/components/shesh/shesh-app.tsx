@@ -23,6 +23,7 @@ export function SheshApp() {
       <footer className="mx-auto w-full max-w-7xl px-3 pb-40 text-sm text-muted-foreground sm:px-5 lg:pb-12">
         <p className="flex flex-wrap gap-x-4 gap-y-2 border-t-[1.5px] border-ink pt-4">
           <span>Fictional demo · not an official government app.</span>
+          <span>We count anonymous page views and button presses (never what you type).</span>
           <a className="underline decoration-marigold decoration-2 underline-offset-4" href="/breaker.html">
             How we test it: try to break it
           </a>

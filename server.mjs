@@ -384,6 +384,28 @@ export async function handler(req,res){
     }
     if(url.pathname==='/api/whatsapp/info'&&req.method==='GET')return json(res,200,(await channel()).whatsappInfo());
     if(url.pathname==='/api/whatsapp/outbox'&&req.method==='GET'){const W=await channel();if(!W.whatsappInfo().mock)return json(res,404,{error:'Not found'});const out=W.outbox.splice(0);return json(res,200,{messages:out});}
+    // Site activity: anonymous actions from every page; typed text only from beta testers who ticked the opt-in.
+    if(url.pathname==='/api/activity'&&req.method==='POST'){
+      if(!allow(ip,0.2))return json(res,429,{error:'Too many requests.'});
+      const b=await readJSON(req,4096).catch(()=>({}));
+      const sid=String(b.sid||''),action=String(b.action||''),page=String(b.page||'/');
+      if(!/^[a-z0-9]{8,32}$/.test(sid)||!/^[a-z0-9_.:-]{1,40}$/i.test(action)||!/^\/[\w.\-\/#]{0,80}$/.test(page))return json(res,400,{error:'Bad event.'});
+      const {sanitize}=await import('./public/redact.js');
+      const ev={t:new Date().toISOString(),sid,page,action,detail:sanitize(String(b.detail||'').slice(0,160)).text||undefined,
+        device:/mobile|android|iphone/i.test(String(req.headers['user-agent']||''))?'mobile':'desktop',country:String(req.headers['x-vercel-ip-country']||'').slice(0,2)||undefined};
+      if(b.optIn===true&&b.text)ev.text=sanitize(String(b.text).slice(0,600)).text;
+      try{await (await import('./channels/store.mjs')).logActivity(ev);}catch{}
+      return json(res,200,{ok:true});
+    }
+    if(url.pathname==='/api/activity/list'&&req.method==='POST'){
+      if(!allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs');const officer=await A.liveOfficer(req);const b=await readJSON(req,4096);
+      const role=officer?.role||C.realRoleOfPin(b.pin);
+      if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Sign in with your officer or admin PIN (the demo PIN does not open activity).'});
+      const St=await import('./channels/store.mjs');const days=Math.max(1,Math.min(St.activityDays,Number(b.days)||1));const out=[];
+      for(let i=0;i<days;i++){const d=new Date(Date.now()-i*86400000).toISOString().slice(0,10);out.push(...await St.readActivity(d));}
+      return json(res,200,{events:out.sort((x,y)=>x.t<y.t?1:-1),days,keptDays:St.activityDays});
+    }
     // One conversation turn for any client that keeps its own state (stateless: nothing is stored server-side).
     if(url.pathname==='/api/turn'&&req.method==='POST'){
       if(!allow(ip,1)||!withinDailyBudget(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});

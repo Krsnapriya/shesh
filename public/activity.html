@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2ecdf"><meta name="robots" content="noindex">
+<title>shesh. · Site activity</title>
+<link rel="stylesheet" href="./paper-fonts.css"><link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="./site-nav.css"><link rel="stylesheet" href="./breaker.css"></head>
+<body class="bk">
+<header class="bar">
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Site activity</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill">Private · officer or admin PIN</span></div>
+  <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./breaker.html">How we test it</a><a href="./authority.html">Officer console</a></nav>
+</header>
+<main class="call-main">
+  <section class="call-intro">
+    <span class="kicker">Who used the site, and what they did</span>
+    <h1>Site activity</h1>
+    <p>Anonymous sessions: pages opened and buttons pressed. Typed text appears only for beta testers who ticked the share box. Kept 30 days.</p>
+  </section>
+  <section class="call-panel">
+    <form id="aForm" class="bk-form">
+      <label>Officer or admin PIN<input id="aPin" type="password" autocomplete="off"></label>
+      <label>Period<select id="aDays"><option value="1">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select></label>
+      <button class="primary-btn" type="submit">Show activity</button>
+    </form>
+    <p class="note" id="aMsg"></p>
+  </section>
+  <section class="call-panel" id="aSummary" hidden></section>
+  <section class="call-panel" id="aTesters" hidden></section>
+  <section class="call-panel" id="aSessions" hidden></section>
+</main>
+<script type="module" src="activity-view.js"></script>
+</body></html>
