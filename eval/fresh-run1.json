@@ -1,0 +1,162 @@
+{
+ "split": "fresh",
+ "by": {
+  "context_affirmation": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 5,
+   "ok": 5,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "context_negation": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 6,
+   "ok": 6,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "self_correction": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 8,
+   "ok": 8,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "amount_date": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 8,
+   "ok": 8,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "authorisation": {
+   "dialogues": 4,
+   "solved": 4,
+   "checks": 10,
+   "ok": 10,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "implicit": {
+   "dialogues": 2,
+   "solved": 1,
+   "checks": 6,
+   "ok": 5,
+   "missing": 1,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "reference": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 2,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "contradiction": {
+   "dialogues": 2,
+   "solved": 2,
+   "checks": 6,
+   "ok": 6,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "multi_intent": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 4,
+   "ok": 4,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "continuation": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 3,
+   "ok": 3,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "asr_errors": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 2,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "interrupted": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 3,
+   "ok": 3,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "code_switch": {
+   "dialogues": 3,
+   "solved": 3,
+   "checks": 11,
+   "ok": 11,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "topic_switch": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 3,
+   "ok": 3,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  },
+  "unsupported": {
+   "dialogues": 1,
+   "solved": 1,
+   "checks": 2,
+   "ok": 2,
+   "missing": 0,
+   "wrong": 0,
+   "wrongAction": 0
+  }
+ },
+ "totals": {
+  "checks": 79,
+  "ok": 78,
+  "missing": 1,
+  "wrong": 0,
+  "wrongAction": 0,
+  "negWrong": 0,
+  "amtWrong": 0,
+  "turnsAllOk": 67,
+  "turns": 68
+ },
+ "fails": [
+  {
+   "id": "f-19",
+   "turn": 1,
+   "said": "మూడు వారాలు అయింది, ఇంకా డబ్బు రాలేదు",
+   "field": "elapsedDays",
+   "want": 21,
+   "got": null,
+   "res": "missing"
+  }
+ ]
+}

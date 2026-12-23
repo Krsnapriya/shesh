@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import * as M from '../public/meaninglock.js';
 import * as C from '../public/conversation.js';
 
-for (const split of ['dev', 'heldout']) test(`multi-turn benchmark (${split}): no wrong fact, no wrong action`, () => {
-  const out = execFileSync(process.execPath, [new URL('../eval/run-dialogues.mjs', import.meta.url).pathname, '--split', split], { encoding: 'utf8' });
+for (const [split, model] of [['dev'], ['heldout'], ['fresh'], ['all', 'agree'], ['all', 'wrong'], ['all', 'abstain']]) test(`multi-turn benchmark (${split}${model ? `, stub model: ${model}` : ''}): no wrong fact, no wrong action`, () => {
+  const out = execFileSync(process.execPath, [new URL('../eval/run-dialogues.mjs', import.meta.url).pathname, '--split', split, ...(model ? ['--model', model] : [])], { encoding: 'utf8' });
   assert.match(out, /wrong 0 \(critical 0; negation 0; amount 0\)/, out);
 });
 
@@ -36,4 +36,10 @@ test('MeaningLock verdicts: ACCEPT when readers agree, CLARIFY when they lead to
   let s = M.stepSession(M.startVoiceOnly(M.newSession()).state, 'paisa nahi aaya').state;
   assert.equal(M.lockIntent(s, 'haan', { kind: 'yes', confidence: .9 }).reader.verdict, 'ACCEPT');
   assert.equal(M.lockIntent(s, 'haan', { kind: 'no', confidence: .9 }).reader.verdict, 'CLARIFY');
+});
+test('MeaningLock REJECT: a command word whose sentence the model reads as consequential', () => {
+  const s = M.stepSession(M.startVoiceOnly(M.newSession()).state, 'paisa nahi aaya').state;
+  assert.equal(M.lockIntent(s, 'dobara bolo', { kind: 'nonreceipt', confidence: .9 }).reader.verdict, 'REJECT');
+  assert.equal(M.lockIntent(s, 'kuch bhi', { kind: 'unrecognized', confidence: .2, rejectedKind: 'draft_request' }).reader.verdict, 'REJECT');
+  assert.equal(M.lockIntent(s, 'kuch bhi', null).reader.verdict, 'CLARIFY');
 });

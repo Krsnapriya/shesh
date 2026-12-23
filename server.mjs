@@ -107,6 +107,7 @@ Intent kinds:
 - amount: how much PF money arrived; amount in rupees, or -1 for "the full amount".
 - unknown: does not know / not sure.
 - draft_request: asks Shesh to prepare the message. english / hindi / short / repeat / readout / copy / stop / edit_draft / edit: commands about the message or conversation.
+- claim_amount: (amount phase) the worker states how much they CLAIMED or withdrew ("maine 40,000 nikale the"), not how much arrived. Put the figure in amount.
 - unrecognized: none of these.
 
 Rules:
@@ -123,6 +124,8 @@ phase=source "woh company wala tha, mahine ka" → kind salary, origin salary.
 phase=source "pata nahi, sirf amount dikha" → kind unknown.
 phase=consent "haan bana do" → kind yes.
 phase=amount "bas saat hazaar" → kind amount, amount 7000.
+phase=amount "maine chalis hazaar nikale the" → kind claim_amount, amount 40000.
+phase=consent "reference number kya hota hai?" → kind unrecognized (a question is not consent).
 phase=review "isko angrezi mein kar do" → kind english. "chhota karo" → kind short.
 Return only JSON matching the schema.`;
 async function understand(body){
@@ -131,7 +134,7 @@ async function understand(body){
   if(!utter.trim())return {kind:'empty',confidence:1,readings:[],gloss:'',language:body.language||null};
   const phase=String(body.phase||'').slice(0,30);const allowed=[...(PHASE_KINDS[phase]||PHASE_KINDS.problem),...COMMAND_KINDS];
   const known=body.facts&&typeof body.facts==='object'?Object.entries(body.facts).slice(0,8).map(([k,v])=>`${String(k).slice(0,20)}=${String(v).slice(0,20)}`).join(', '):'';
-  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nFacts the worker already said (reported, not verified): ${known||'none'}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
+  const ctx=`Session date: ${String(body.sessionDate||'').slice(0,10)}\nFacts the worker already said (reported, not verified): ${known||'none'}${body.lastFact?` (last one said: ${String(body.lastFact).slice(0,20)})`:''}\nClaim amount on the document: ${Number(body.claimAmount)||'unknown'}\nConversation phase: ${phase}\nAllowed kinds in this phase: ${allowed.join(', ')}\nShesh just asked: ${String(body.question||'').slice(0,300)}\nWorker said: ${utter}`;
   if(!gem)throw Object.assign(new Error('No understanding model configured: the rules reader is used.'),{status:501});
   const out=await gem.understand(SYSTEM_PROMPT+`\nJSON fields: kind, confidence, amount (number or null), origin ("pf", "salary" or null), date (YYYY-MM-DD or null), readings (array of {kind, likelihood, meaning}), gloss, language.`,ctx);
   if(phase==='source'&&(out.kind==='yes'||out.kind==='correct_origin')&&(out.origin==='pf'||out.origin==='salary'))out.kind=out.origin;

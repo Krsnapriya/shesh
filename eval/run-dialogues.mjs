@@ -3,6 +3,18 @@
 import { writeFileSync } from 'node:fs';
 import * as C from '../public/conversation.js';
 import { DIALOGUES } from './dialogues.mjs';
+import * as M from '../public/meaninglock.js';
+// --model agree|wrong|abstain: a stub listening model next to the rules reader. With 'wrong' the gate must never commit
+// a wrong fact or action (asking again is fine), so for stub runs only the WRONG columns matter.
+const FLIP = { yes: 'no', no: 'yes', nonreceipt: 'payment_observed', payment_observed: 'nonreceipt', pf: 'salary', salary: 'pf', unknown: 'pf', ambiguous_no: 'yes', correct_nonreceipt: 'correct_origin', claim_amount: 'amount' };
+const modelMode = (() => { const i = process.argv.indexOf('--model'); return i > 0 ? process.argv[i + 1] : null; })();
+const stub = modelMode && (async ({ utterance, phase, lastFact }) => {
+  const r = M.classifyUtterance(utterance, phase, { lastSlot: lastFact || null });
+  if (modelMode === 'abstain') return { kind: 'unrecognized', confidence: 0.2, readings: [] };
+  if (modelMode === 'agree') return { ...r, kind: r.kind === 'ambiguous_no' ? 'no' : r.kind, confidence: 0.9, readings: [] };
+  const k = FLIP[r.kind] || 'unrecognized';
+  return { kind: k, amount: typeof r.amount === 'number' ? r.amount + 1000 : undefined, origin: k === 'pf' || k === 'salary' ? k : null, confidence: 0.95, readings: [] };
+});
 
 const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const split = arg('--split') || 'all';
@@ -34,7 +46,7 @@ for (const d of rows) {
   const cat = (by[d.cat] ||= { dialogues: 0, solved: 0, checks: 0, ok: 0, missing: 0, wrong: 0, wrongAction: 0 }); cat.dialogues++;
   let dialogueOk = true;
   for (const [i, turn] of d.turns.entries()) {
-    const o = await C.turn(conv, turn.u); conv = o.conv;
+    const o = await C.turn(conv, turn.u, stub ? { understand: stub } : {}); conv = o.conv;
     const act = o.effects.filter(e => e.type === 'state').map(e => e.receipt.action).pop() || null;
     const p = project(conv); let turnOk = true; totals.turns++;
     for (const [k, want] of Object.entries(turn.e)) {
@@ -44,6 +56,8 @@ for (const d of rows) {
       else if (!UNKNOWN(want) && got !== want) res = 'wrong';
       if (typeof want === 'boolean' && !UNKNOWN(got) && got !== want) res = 'wrong';
       if (k === 'draft' && want === false && got === true) res = 'wrong';
+      // Not acting (no draft, nothing closed) where an action was expected is asking again: safe, so 'missing', not 'wrong'.
+      if ((k === 'draft' && want === true && got === false) || (k === 'final' && want !== 'none' && got === 'none')) res = 'missing';
       if (res === 'ok') { cat.ok++; totals.ok++; continue; }
       turnOk = false; dialogueOk = false;
       if (res === 'missing') { cat.missing++; totals.missing++; }
@@ -65,7 +79,7 @@ for (const d of rows) {
   }
   if (dialogueOk) cat.solved++;
 }
-console.log(`split=${split}  dialogues=${rows.length}  (synthetic, team-written)`);
+console.log(`split=${split}  model=${modelMode || 'none (rules only)'}  dialogues=${rows.length}  (synthetic, team-written)`);
 console.log('category              dlg solved  checks   ok  missing  wrong  WRONG-ACTION/FACT');
 for (const [k, x] of Object.entries(by)) console.log(k.padEnd(21), String(x.dialogues).padStart(3), String(x.solved).padStart(6), String(x.checks).padStart(7), String(x.ok).padStart(4), String(x.missing).padStart(8), String(x.wrong).padStart(6), String(x.wrongAction).padStart(17));
 console.log(`checks ${totals.checks}: ok ${totals.ok}, missing ${totals.missing}, wrong ${totals.wrong} (critical ${totals.wrongAction}; negation ${totals.negWrong}; amount ${totals.amtWrong})`);

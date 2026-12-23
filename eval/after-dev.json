@@ -2,19 +2,19 @@
  "split": "dev",
  "by": {
   "context_affirmation": {
-   "dialogues": 4,
-   "solved": 4,
-   "checks": 16,
-   "ok": 16,
+   "dialogues": 6,
+   "solved": 6,
+   "checks": 20,
+   "ok": 20,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
   },
   "context_negation": {
-   "dialogues": 4,
-   "solved": 4,
-   "checks": 11,
-   "ok": 11,
+   "dialogues": 5,
+   "solved": 5,
+   "checks": 14,
+   "ok": 14,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
@@ -47,19 +47,19 @@
    "wrongAction": 0
   },
   "topic_switch": {
-   "dialogues": 2,
-   "solved": 2,
-   "checks": 8,
-   "ok": 8,
+   "dialogues": 3,
+   "solved": 3,
+   "checks": 10,
+   "ok": 10,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
   },
   "self_correction": {
-   "dialogues": 4,
-   "solved": 4,
-   "checks": 22,
-   "ok": 22,
+   "dialogues": 5,
+   "solved": 5,
+   "checks": 28,
+   "ok": 28,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
@@ -74,10 +74,10 @@
    "wrongAction": 0
   },
   "interrupted": {
-   "dialogues": 2,
-   "solved": 2,
-   "checks": 6,
-   "ok": 6,
+   "dialogues": 3,
+   "solved": 3,
+   "checks": 8,
+   "ok": 8,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
@@ -110,34 +110,34 @@
    "wrongAction": 0
   },
   "amount_date": {
-   "dialogues": 3,
-   "solved": 3,
-   "checks": 9,
-   "ok": 9,
+   "dialogues": 5,
+   "solved": 5,
+   "checks": 14,
+   "ok": 14,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
   },
   "authorisation": {
-   "dialogues": 4,
-   "solved": 4,
-   "checks": 7,
-   "ok": 7,
+   "dialogues": 8,
+   "solved": 8,
+   "checks": 16,
+   "ok": 16,
    "missing": 0,
    "wrong": 0,
    "wrongAction": 0
   }
  },
  "totals": {
-  "checks": 129,
-  "ok": 129,
+  "checks": 160,
+  "ok": 160,
   "missing": 0,
   "wrong": 0,
   "wrongAction": 0,
   "negWrong": 0,
   "amtWrong": 0,
-  "turnsAllOk": 99,
-  "turns": 99
+  "turnsAllOk": 134,
+  "turns": 134
  },
  "fails": []
 }

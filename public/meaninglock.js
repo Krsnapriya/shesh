@@ -26,9 +26,9 @@ const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|pement|p
 // subject is the question's. Only used in the PROBLEM phases, where the open question is about the PF money.
 const bareNotArrived=s=>has(norm(s),/\b(?:mila|mile|mili|aaya|aaye|aya|aye|pahuncha|credit\s*hua|hua)\s*(?:hi\s*)?(?:abhi\s*tak\s*)?(?:nahi|nahin|nhi|nai)\b|\b(?:nahi|nahin|nhi|nai)\s+(?:mila|mile|aaya|aaye|aya|pahuncha)\b|(?:मिला|आया|आए|आये)\s*(?:ही\s*)?(?:नहीं|नही)|(?:नहीं|नही)\s*(?:मिला|आया|आए)|\bnothing\s+(?:came|in\s+(?:my\s+)?(?:the\s+)?account)|\bstill\s+nothing\b/i);
 // A question about a word is not an answer: "reference number kya hota hai?", "what is a UTR?", "complaint ka matlab?".
-const isQuestion=s=>/\?\s*$/.test(String(s||'').trim())||has(norm(s),/\bkya\s+(?:hota|hoti|hai|hain)\b|\bmatlab\b|\bmeaning\b|\bwhat\s+(?:is|are|does)\b|\bwhat'?s\b|\bkaun\s*sa\b|\bkyon\b|\bkyun\b|\bwhy\b|\bhow\b|\bkaise\b|क्या\s+होता|मतलब|क्यों|కి\s*అర్థం|అంటే\s*ఏమిటి|ఏమిటి/i);
+const isQuestion=s=>/\?\s*$/.test(String(s||'').trim())||has(norm(s),/\bkya\s+(?:hota|hoti|hai|hain)\b|\bmatlab\b|\bmeaning\b|\bwhat\s+(?:is|are|does)\b|\bwhat'?s\b|(?:^|\s)क्या\s+(?:है|हैं|होता|होती)(?:\s|$)|\bkaun\s*sa\b|\bkyon\b|\bkyun\b|\bwhy\b|\bhow\b|\bkaise\b|क्या\s+होता|मतलब|क्यों|కి\s*అర్థం|అంటే\s*ఏమిటి|ఏమిటి/i);
 // "mat banao", "ruko, abhi nahi", "don't", "pehle ... pooch": a refusal or a hold, even after a "haan".
-const refuse=s=>has(norm(s),/\b(?:mat|na)\s+(?:banao|banaiye|banana|karo|bhejo)\b|मत\s*(?:बनाओ|बनाइए|करो)|\babhi\s+(?:nahi|nahin|mat)\b|अभी\s*नहीं|\bdon'?t\b|\bdo\s+not\b|\bnot\s+now\b|\blater\b|\bbaad\s+mein\b|बाद\s*में|\bpehle\b.{0,30}\b(?:pooch|puchh|dekh|baat)|వద్దు|ఇప్పుడు\s*కాదు|ಬೇಡ/i);
+const refuse=s=>has(norm(s),/\b(?:mat|na)\s+(?:banao|banaiye|banana|karo|bhejo)\b|मत\s*(?:बनाओ|बनाइए|करो)|\babhi\s+(?:nahi|nahin|mat)\b(?!\s*(?:aaya|aaye|aya|mila|mile|hua|pahuncha))|अभी\s*नहीं(?!\s*(?:आया|आए|मिला))|\bdon'?t\b|\bdo\s+not\b|\bnot\s+now\b|\blater\b|\bbaad\s+mein\b|बाद\s*में|\bpehle\b.{0,30}\b(?:pooch|puchh|dekh|baat)|వద్దు|ఇప్పుడు\s*కాదు|ಬೇಡ/i);
 // English (mentors, English-speaking workers): "did not get any money", "money not credited", "still waiting for my PF".
 const negEnglish=s=>has(norm(s),/\b(?:did\s*not|didn'?t|have\s*not|haven'?t|has\s*not|hasn'?t|not|never|yet\s*to)\s+(?:yet\s+|even\s+|been\s+)?(?:get|got|gotten|receive|received|come|came|reach|reached|arrive|arrived|credited|deposited|see|seen|show|shown|showing)\b|\b(?:money|payment|amount|pf|fund|funds|settlement|credit)\b.{0,30}\b(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:come|came|received|credited|reached|arrived|deposited|showing|shown|visible)\b|\bno\s+(?:money|payment|credit|amount|deposit)\b|\bstill\s+waiting\b|\bwaiting\s+for\s+(?:my\s+)?(?:pf|money|payment|amount|fund|settlement)\b|\bnothing\s+(?:came|has\s+come|arrived|was\s+credited|credited)\b/i);
 const observedEnglish=s=>!negEnglish(s)&&has(norm(s),/\b(?:got|received|came|arrived|credited|deposited|saw)\b.{0,25}\b(?:payment|money|amount|credit|deposit|transfer)\b|\b(?:payment|money|amount|credit|deposit|transfer)\b.{0,25}\b(?:came|arrived|credited|deposited|received|showed\s+up|appeared)\b/i);
@@ -64,7 +64,9 @@ const clauseAmount=t=>{
 const MULT_RX='(lakhs?|lac|लाख|crores?|करोड़|k|thousand|hazaa?r|hajar|हज़ार|हजार)';
 const MULT_OF=w=>/^(lakhs?|lac|लाख)$/i.test(w)?1e5:/^(crores?|करोड़)$/i.test(w)?1e7:1e3;
 // The claim amount only from a document the worker showed; never a default.
-const claimOf=s=>{const n=Number(s?.document?.amount);return Number.isFinite(n)&&n>0?n:null;};
+const claimOf=s=>{const n=Number(s?.document?.amount);if(Number.isFinite(n)&&n>0)return n;const f=Number(s?.facts?.claimAmount?.value);return Number.isFinite(f)&&f>0?f:null;};
+// True when the claim amount is only the worker's own figure (no document): replies and the draft say so.
+const claimTold=s=>!(Number(s?.document?.amount)>0)&&Number(s?.facts?.claimAmount?.value)>0;
 const amounts=s=>{
  const devanagari='०१२३४५६७८९';
  let t=String(s||'').normalize('NFKC').replace(/[०-९]/g,ch=>String(devanagari.indexOf(ch)));
@@ -140,7 +142,7 @@ export function classifyUtterance(input,phase,state=null){
  if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(input);return {kind:'evidence_edit',amount};}
  // A question is answered, never taken as an answer: "reference number kya hota hai?" is not consent.
  const content=neverReceived(s)||observed(s)||arrivedBare(s);
- if(isQuestion(input)&&!content&&phase!==PHASES.WELCOME&&phase!==PHASES.PROBLEM)return {kind:'question'};
+ if(isQuestion(input)&&!content&&!unsure(s)&&phase!==PHASES.WELCOME&&phase!==PHASES.PROBLEM)return {kind:'question'};
  // A claim amount is not an amount received. "Maine 40,000 nikale the" while Shesh asks how much came.
  if(phase===PHASES.AMOUNT||phase===PHASES.CONSENT||phase===PHASES.FULL_CONFIRM){
    const a=amounts(input);
@@ -148,6 +150,11 @@ export function classifyUtterance(input,phase,state=null){
    // "nahi, 45,000 the" right after a claim amount corrects that claim amount, not the money received.
    if(a!==null&&a>0&&state?.lastSlot==='claimAmount'&&correctionLead(s)&&!receivedCue(s))return {kind:'claim_amount',amount:a,correction:true};
  }
+ // At "the money did not come, right?", restating it ("nahi aaya", "haan, paisa nahi aaya") confirms it.
+ if(phase===PHASES.PROBLEM_CONFIRM&&(neverReceived(s)||bareNotArrived(s))&&!observed(s)&&!unsure(s)&&!correction(s))return {kind:'yes',restated:true};
+ // At the draft offer, a sentence about the money or a keyword ("reference number mere paas hai") is neither yes nor no.
+ if(phase===PHASES.CONSENT&&!makeDraftNow(s)&&!yes(s)&&(neverReceived(s)||bareNotArrived(s)||observed(s)||(makeDraft(s)&&!refuse(s))))return {kind:'statement'};
+ if(phase===PHASES.CONSENT&&!makeDraftNow(s)&&yes(s)&&(neverReceived(s)||bareNotArrived(s)))return {kind:'statement'};
  // "haan ruko, abhi mat banao": the refusal outranks the "haan".
  if(phase===PHASES.CONSENT&&refuse(s)&&!makeDraftNow(s))return {kind:'no'};
  // "haan, paisa aa gaya" to "the money did not come, right?": the content outranks the "haan".
@@ -186,6 +193,10 @@ export function classifyUtterance(input,phase,state=null){
 }
 // The facts a person volunteers (context.js), recorded with their turn. A bare amount right after "maine PF nikala"
 // is the claim amount; corrections ("nahi, 45,000 the") replace the last claim amount and keep its history.
+const FILLER=new Set(['ka','ke','ki','the','tha','thi','rupees','rupee','rupaye','rs','nahi','nahin','no','sorry','matlab','haan','ji','and','aur','का','के','की','थे','था','थी','रुपये','रुपए','नहीं','हाँ','जी','और']);
+// "pachaas hazaar", "पचास हज़ार", "nahi, 45,000 the": nothing but a figure (and filler words).
+function isBareAmount(input){const w=String(input||'').normalize('NFKC').toLowerCase().replace(/[।!?.:;,₹]+/g,' ').split(/\s+/).filter(Boolean);
+ return w.length>0&&w.every(x=>/^\d+$/.test(x)||ROMAN_NUM[x]!==undefined||DEV_NUM[x]!==undefined||EN_NUM[x]!==undefined||TE_NUM[x]!==undefined||MULT[x]||MODIFIERS[x]!==undefined||FRACTION_WORDS[x]!==undefined||FILLER.has(x));}
 function noteFacts(s,input,intent){
  const turn=s.receipts.length+1;const t=norm(input);
  const st=claimStatusSaid(input);if(st)setFact(s,'claimStatus',st,turn);
@@ -193,12 +204,13 @@ function noteFacts(s,input,intent){
  const ev=evidenceSaid(input);if(ev)setFact(s,'evidence',ev,turn);
  const d=elapsedDays(input);if(d)setFact(s,'elapsedDays',d,turn);
  if(intent.kind==='claim_amount'){setFact(s,'claimAmount',intent.amount,turn,intent.correction?'correction':'said');return;}
- if(s.phase===PHASES.AMOUNT||s.phase===PHASES.FULL_CONFIRM)return;   // there, a figure is the amount received
+ if(s.phase===PHASES.AMOUNT||s.phase===PHASES.FULL_CONFIRM){   // there, a figure is the amount received, unless it is called the claim
+   const a=amounts(input);if(a>0&&claimCue(t)&&!receivedCue(t.replace(/nikal\w*|निकाल\S*/g,'')))setFact(s,'claimAmount',a,turn);return;}
  let a=amounts(input);
  // "48,500 ka claim settled hai par paisa nahi aaya": the figure is in a clause of its own; drop the negated-receipt clause.
  if((a===null||a<=0)&&claimCue(input)){const v=[...new Set(String(input).split(/\bpar\b|\bbut\b|\blekin\b|लेकिन|\bkani\b|,(?!\d)|;/i).filter(c=>!neverReceived(c)&&!bareNotArrived(c)).map(c=>amounts(c)).filter(x=>x>0))];if(v.length===1)a=v[0];}
  if(a===null||a<=0)return;
- const bare=!/[a-z\u0900-\u097f\u0c00-\u0c7f]{3,}/i.test(t.replace(/\b(?:hazaar|hazar|hajar|thousand|lakh|lakhs|lac|sau|hundred|rupees?|rs|ka|ke|ki|the|tha|thi|tho|nahi|nahin|no|sorry|matlab)\b|हज़ार|हजार|लाख|सौ|रुपये|का|के|थे|था|नहीं/g,'').replace(/\b(?:ek|do|teen|char|chaar|paanch|panch|chhe|saat|aath|nau|das|dus|bees|tees|chalis|pachaas|pachas|saath|sattar|assi|nabbe|sava|sadhe|saadhe|dedh|dhai|paune|one|two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/g,''));
+ const bare=isBareAmount(input);
  if(claimCue(input)&&(!receivedCue(input.replace(/nikal\w*|निकाल\S*/gi,''))||neverReceived(t)||bareNotArrived(t)))setFact(s,'claimAmount',a,turn);
  else if(bare&&s.facts?.withdrawal&&!s.facts?.claimAmount&&s.phase===PHASES.PROBLEM)setFact(s,'claimAmount',a,turn);
  else if(bare&&s.lastSlot==='claimAmount'&&correctionLead(input))setFact(s,'claimAmount',a,turn,'correction');
@@ -248,8 +260,9 @@ export function getCards(state){
  return cards;
 }
 export function buildDraft(state,lang=state.draftLanguage){
- const d=state.document;const amount=d?rupees(d.amount):'राशि स्पष्ट नहीं';
- const part=typeof state.worker.amountReceived==='number' && d && state.worker.amountReceived<d.amount;
+ const d=state.document;const told=!d&&Number(state.facts?.claimAmount?.value)>0?Number(state.facts.claimAmount.value):null;const amount=d?rupees(d.amount):told?rupees(told):'राशि स्पष्ट नहीं';
+ const part=typeof state.worker.amountReceived==='number' && (d||told) && state.worker.amountReceived<(d?d.amount:told);
+ const settledSaid=state.facts?.claimStatus?.value==='settled';
  const source=state.worker.origin;
  // A nominee or family member claiming after the member's death: same request, about the late member's claim.
  const fam=!!state.familyClaim;
@@ -257,7 +270,7 @@ export function buildDraft(state,lang=state.draftLanguage){
  fam?'विषय: स्वर्गीय PF सदस्य के डेथ क्लेम के भुगतान विवरण की पुष्टि का अनुरोध':'विषय: PF निकासी के भुगतान विवरण की पुष्टि का अनुरोध',
  '',
  fam?`मैं अपने स्वर्गीय परिवार-सदस्य (UAN: ____________) के PF का दावेदार/नॉमिनी हूँ। ${d?`डेथ क्लेम में ${amount} “Settled” दिखाया गया है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'डेथ क्लेम “Settled” दिखाया गया है।'}`:
- d?`मेरे उपलब्ध क्लेम रिकॉर्ड में ${amount} की निकासी “Settled” दिखाई गई है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:'मैं अपने PF निकासी भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।',
+ d?`मेरे उपलब्ध क्लेम रिकॉर्ड में ${amount} की निकासी “Settled” दिखाई गई है${d?.settledDate?' ('+spokenDate(d.settledDate)+')':''}।`:told?`मैंने ${rupees(told)} की PF निकासी का क्लेम किया था${settledSaid?', जो “Settled” दिखाया गया है':''}। मैं इसके भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।`:'मैं अपने PF निकासी भुगतान के विवरण की पुष्टि चाहता/चाहती हूँ।',
  source==='salary'?'मेरे अनुसार हाल का एक बैंक क्रेडिट वेतन का था; PF भुगतान की पहचान अभी नहीं हुई है।':
  part?`मेरे अनुसार PF के रूप में ${rupees(state.worker.amountReceived)} प्राप्त हुए हैं, जबकि दावा ${amount} का दिख रहा है। शेष राशि स्पष्ट नहीं है।`:
  state.worker.paymentObserved==='yes'?'मैंने बैंक में एक भुगतान देखा है, लेकिन अभी पुष्टि नहीं कर पा रहा/रही कि वह PF का है।':'यह राशि अभी तक मेरे बैंक खाते में जमा नहीं दिखी है।',
@@ -267,7 +280,7 @@ export function buildDraft(state,lang=state.draftLanguage){
  const textEn=([
  fam?'Subject: Request to clarify the payment of a death claim (PF of a deceased member)':'Subject: Request to clarify PF withdrawal payment details','',
  fam?`I am the claimant/nominee for the PF of my late family member (UAN: ____________). ${d?`The death claim reports ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'The death claim is shown as “Settled”.'}`:
- d?`My available claim record reports a withdrawal of ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:'I am requesting clarification of my PF withdrawal payment details.',
+ d?`My available claim record reports a withdrawal of ${rupees(d.amount)} as “Settled”${d?.settledDate?' on '+d.settledDate:''}.`:told?`I made a PF withdrawal claim of ${rupees(told)}${settledSaid?', which is shown as “Settled”':''}. I am requesting clarification of its payment details.`:'I am requesting clarification of my PF withdrawal payment details.',
  source==='salary'?'I believe a recent credit was salary, and I have not identified the PF credit.':
  part?`I report receiving ${rupees(state.worker.amountReceived)} as PF against a reported claim amount of ${amount}; the remainder is unclear.`:
  state.worker.paymentObserved==='yes'?'I observed a bank credit but cannot confirm whether it was my PF payment.':'This amount has not yet appeared in my bank account.',
@@ -335,6 +348,7 @@ export function stepSession(state,raw,opts={}){
  if(intent.kind==='readout'&&s.phase===PHASES.REVIEW)return reply(s.draft||'अभी संदेश तैयार नहीं है।','READ_DRAFT','USER_REQUEST');
  // Dialogue state: facts the person volunteered, whatever was asked. Never a decision on its own.
  if(!COMMANDS.has(intent.kind)&&intent.kind!=='empty')noteFacts(s,input,intent);
+ if(intent.kind==='statement')return result(s,`यह बात दर्ज है। ${s.lastReply||''}`.trim(),{action:'ASK_DRAFT_CONSENT',reason:'STATEMENT_IS_NOT_CONSENT',blocked:['Only a yes or an explicit request makes the draft']});
  if(intent.kind==='question'){const r=result(s,`${explainTerm(input)} ${s.lastReply||''}`.trim(),{action:'EXPLAIN_TERM',reason:'QUESTION_IS_NOT_AN_ANSWER',blocked:['A question is never taken as consent or as an answer']});return r;}
  if(intent.kind==='claim_amount'){
    if(s.phase===PHASES.AMOUNT)return reply(`ठीक है, क्लेम ${rupees(intent.amount)} का था। इसमें से कितनी रकम आपके खाते में आई? जैसे “दस हज़ार”, “कुछ नहीं”, या “पता नहीं”।`,'ASK_AMOUNT','CLAIM_AMOUNT_IS_NOT_AMOUNT_RECEIVED');
@@ -430,7 +444,7 @@ export function stepSession(state,raw,opts={}){
      // Closing the case is consequential (a dropped "nahi" would end a real complaint), so it is read back first.
      if(am===claimed){s.phase=PHASES.FULL_CONFIRM;return reply(`आपने कहा कि PF की पूरी रकम ${rupees(am)} आपके खाते में आ गई। इसलिए मैं शिकायत नहीं बनाऊँगी। क्या यह सही है?`,'CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
      s.phase=PHASES.CONSENT;
-     return reply(am<claimed?`आपने ${rupees(am)} PF पेमेंट बताया, जबकि क्लेम ${rupees(claimed)} है। बाकी राशि स्पष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?`:`आपने ${rupees(am)} बताया, जो क्लेम की राशि से अलग है। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','PARTIAL_OR_MISMATCHED_AMOUNT_ISSUE_OPEN');
+     return reply(am<claimed?`आपने ${rupees(am)} PF पेमेंट बताया, जबकि ${claimTold(s)?'आपके अनुसार ':''}क्लेम ${rupees(claimed)} ${claimTold(s)?'का था':'है'}। बाकी राशि स्पष्ट नहीं है। रेफरेंस माँगने का संदेश बनाऊँ?`:`आपने ${rupees(am)} बताया, जो क्लेम की राशि से अलग है। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','PARTIAL_OR_MISMATCHED_AMOUNT_ISSUE_OPEN');
    }
    if(intent.kind==='unknown'){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('राशि स्पष्ट नहीं है। मामला खुला रहेगा। क्या रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','UNKNOWN_AMOUNT_ISSUE_OPEN');}
    if(attempts(s,'amount')>=2){s.phase=PHASES.CONSENT;return reply('राशि UNKNOWN रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
@@ -480,14 +494,14 @@ export const PHASE_KINDS={
   problem:['nonreceipt','payment_observed','yes','no','unrecognized'],
   problem_confirm:['yes','no','payment_observed','correct_nonreceipt','correct_origin','unknown','unrecognized'],
   source:['pf','salary','unknown','no','payment_observed','correct_nonreceipt','unrecognized'],
-  amount:['amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
+  amount:['amount','claim_amount','unknown','correct_origin','correct_nonreceipt','unrecognized'],
   full_confirm:['yes','no','amount','unknown','unrecognized'],
   consent:['yes','no','correct_origin','correct_nonreceipt','unrecognized'],
   review:['no','correct_origin','correct_nonreceipt','unrecognized'],
   summary:['correct_origin','correct_nonreceipt','unrecognized'],
 };
-export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','question','claim_amount','unrecognized']);
-const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft','question']);
+export const INTENT_KINDS=Object.freeze(['confirm_reading','empty','stop','repeat','copy','english','hindi','short','readout','edit_draft','evidence_edit','yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','ambiguous_no','nonreceipt','nonreceipt_unconfirmed','draft_request','edit','question','statement','claim_amount','unrecognized']);
+const COMMANDS=new Set(['stop','repeat','copy','english','hindi','short','readout','edit_draft','question','statement']);
 const CONSEQUENTIAL=new Set(['yes','no','amount','unknown','payment_observed','correct_origin','correct_nonreceipt','pf','salary','nonreceipt','nonreceipt_unconfirmed','draft_request']);
 
 /* v1 gate (confidence thresholds). NOT used by the app since MeaningLock v2 (lockIntent below);
@@ -549,9 +563,10 @@ function outcome(state,raw,intent){const r=stepSession(state,raw,{intent});const
 // REJECT  a model proposal was refused (it would act where the rules found an explicit command, or readers disagree on it).
 export function lockIntent(state,raw,llm){
   const r=lockIntentCore(state,raw,llm);const k=r.intent.kind;
-  const asked=k==='confirm_reading'||(k==='unrecognized'&&r.reader.agreed===false);
-  const refused=r.reader.mode==='dual'&&CONSEQUENTIAL.has(r.reader.llmKind)&&k!==r.reader.llmKind&&k!=='confirm_reading'&&!(k===r.reader.rulesKind&&r.reader.agreed);
-  r.reader.verdict=refused&&k==='unrecognized'&&!/read/.test(r.reader.why)?'REJECT':asked?'CLARIFY':'ACCEPT';
+  if(!r.reader.verdict)r.reader.verdict=k==='confirm_reading'||ABSTAIN.has(k)?'CLARIFY':'ACCEPT';
+  // A proposal refused before it reached the gate (a kind not allowed in this phase) is a REJECT.
+  if(llm?.rejectedKind&&k!==llm.rejectedKind&&r.reader.verdict!=='CLARIFY')r.reader.verdict='REJECT';
+  if(llm?.rejectedKind){r.reader.verdict='REJECT';r.reader.why=`the model proposed “${llm.rejectedKind}”, which cannot happen at this step; ${r.reader.why}`;}
   return r;
 }
 function lockIntentCore(state,raw,llm){
@@ -560,7 +575,7 @@ function lockIntentCore(state,raw,llm){
   const readings=(Array.isArray(llm.readings)?llm.readings:[]).filter(r=>r&&INTENT_KINDS.includes(r.kind)&&r.kind!=='confirm_reading');
   const base={mode:'dual',model:llm.model||'language model',llmKind:llm.kind,rulesKind:rules.kind,confidence:Number(llm.confidence??0),readings,gloss:llm.gloss||''};
   if(COMMANDS.has(rules.kind)){
-    if(CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:`a command word, but the sentence reads as ${llm.kind}: asked again`}};
+    if(CONSEQUENTIAL.has(llm.kind))return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,verdict:'REJECT',why:`a command word, but the sentence reads as ${llm.kind}: asked again`}};
     return {intent:rules,reader:{...base,agreed:true,why:'explicit command (not consequential)'}};
   }
   const H=[];
@@ -570,7 +585,7 @@ function lockIntentCore(state,raw,llm){
   if(!H.length)return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'neither reader understood'}};
   // Two readings of an amount must hear the same number.
   if(rules.kind==='amount'&&llm.kind==='amount'&&typeof rules.amount==='number'&&typeof llm.amount==='number'&&rules.amount!==llm.amount&&rules.amount!==-1&&llm.amount!==-1)
-    return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,why:'readers heard different amounts'}};
+    return {intent:{kind:'unrecognized'},reader:{...base,agreed:false,verdict:'CLARIFY',why:'readers heard different amounts'}};
   const outs=H.map(h=>({...h,...outcome(state,raw,h.intent)}));
   const sigs=[...new Set(outs.map(o=>o.sig))];
   const support=outs.map(o=>`${o.src}: ${o.intent.kind} → ${o.action}`).join(' · ');

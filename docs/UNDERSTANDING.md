@@ -63,7 +63,7 @@ Most of the misses are in the dev table below (38 dialogues).
 - Content outranks a "haan" or "nahi" particle:
   - at the critical-negation read-back, "haan, paisa aa gaya" is a payment;
   - at the draft offer, a refusal ("mat banao", "abhi nahi", "pehle bank se poochunga") outranks "haan".
-- A question is answered, then the open question is repeated. The new action is `EXPLAIN_TERM`, and it never counts as an answer or as consent.
+- A question is answered, then the open question is repeated. The new action is `EXPLAIN_TERM`, and it never counts as an answer or as consent. A question is not assumed when the person says they don't know ("pata nahi kya hai").
 - While Shesh asks how much came, a claim amount is recorded as the claim amount, and the amount received is asked again.
 - Ellipsis is read in context: in the problem phase, "mila nahi" refers to the PF money.
 - ASR spellings are handled ("nai", "pement").
@@ -80,37 +80,57 @@ The outcome comparison now includes the facts.
 
 **The model sees the established facts** (labelled "reported, not verified"). There is still one model call per utterance and no extra calls. The model still only proposes; the code authorises.
 
+## A second pass after review (same day)
+
+A review of the first version found cases the benchmark did not cover. All of these were confirmed by running them, then fixed:
+- **Non-receipt restated at its own read-back.** At "the money did not come, right?", "nahi aaya" now confirms. Before, it rejected the read-back.
+- **Statements at the draft offer.** "paisa abhi nahi aaya", "complaint pehle kar chuka hoon" and "reference number mere paas hai" no longer decline or create the draft. Shesh notes the statement and asks again. Only a yes or an explicit request ("bana do") makes the draft.
+- **Hindi in Devanagari script.** The corrections, the bare amounts ("पचास हज़ार"), "सेटल नहीं हुआ" and "रेफरेंस नंबर क्या है" were not handled: JavaScript's `\b` does not work next to Devanagari letters.
+- **A claim amount the person said was ignored when comparing.** It is now used to compare with the amount received ("जबकि आपके अनुसार क्लेम ₹50,000 का था"). It is also written into the draft, marked as the worker's own figure.
+- **A rejected claim** is checked once with the existing "your claim was rejected?" question before going on.
+- **The model path.** The model may now report `claim_amount`. A proposal the model is not allowed to make at a step is a REJECT. The verdict is set explicitly at every return, not inferred from the explanation text.
+
 ## Results
 
-The benchmark is in `eval/dialogues.mjs` and runs with `node eval/run-dialogues.mjs --split dev|heldout`.
-- 54 multi-turn dialogues covering 14 categories.
-- **Synthetic, written by the team.** The held-out split was written at the same time as the dev split, by the same author, so it is not an independent test.
-- Results are saved in `eval/baseline-*.json` (before) and `eval/after-*.json` (after).
+The benchmark is in `eval/dialogues.mjs`, run with `node eval/run-dialogues.mjs --split dev|heldout|fresh|all [--model agree|wrong|abstain]`. All dialogues are **synthetic and written by the team**.
 
-| split | checks | before: ok / missing / wrong | after: ok / missing / wrong |
+**About the held-out split.** It was written together with the dev split, by the same author. Its baseline failures were seen before the fixes were written, and some patterns are close to its sentences. **It is not an independent test.**
+
+**About the fresh split.** 25 dialogues, mostly in Devanagari and Telugu script, written after the fixes. It was scored once and that result is reported below. One miss was fixed afterwards: the Telugu number words for elapsed time. That makes it a dev set now, too.
+
+| set | checks | before: ok / missing / wrong | after |
 |---|---|---|---|
-| dev (38 dialogues) | 129 | 89 / 32 / 8 | 129 / 0 / 0 |
-| held-out (16) | 48 | 31 / 14 / 3 | 48 / 0 / 0 |
+| dev, first 38 dialogues | 129 | 89 / 32 / 8 | 129 / 0 / 0 |
+| dev, 12 dialogues added after review | 31 | not run before | 31 / 0 / 0 |
+| held-out (16, see caveat) | 48 | 31 / 14 / 3 | 48 / 0 / 0 |
+| **fresh (25), first and only blind run** | 79 | not run before | **78 / 1 missing / 0 wrong** |
 
-Wrong items at baseline:
-- **Dev:**
-  - 4 authorisation errors: drafts created after a question or a refusal;
-  - 2 amount mix-ups (claim amount stored as received, then the draft declined);
-  - 1 invented date;
-  - 1 refusal ignored.
-- **Held-out:** 2 authorisation errors and 1 invented date.
+What the 8 wrong items in the dev baseline were:
+- 4 drafts created after a question or a refusal;
+- 2 amount mix-ups (a claim amount stored as received, then the draft declined);
+- 1 invented date;
+- 1 refusal ignored.
+
+**With a stand-in listening model next to the rules reader** (all 75 dialogues, so 208 checks):
+
+| stand-in model | correct | asked again | wrong facts or actions |
+|---|---|---|---|
+| always agrees with the rules | 208 / 208 | 0 | 0 |
+| always abstains | 208 / 208 | 0 | 0 |
+| always proposes the wrong reading (yes↔no, paid↔not paid, PF↔salary, amount + ₹1,000) | 126 | 82 | 0 |
+
+With the wrong model, Shesh asks again instead of acting on it.
 
 Other checks:
-- **Single-utterance set** (`eval/run-multilingual.mjs`): 44 → 47 of 54 correct, 0 wrong actions both before and after.
+- **Single-utterance set:** 44 → 47 of 54, 0 wrong actions.
 - **Breaker:** 2,293 cases, still only the 1 documented violation.
-- **Tests:** all pass, including the new `tests/understanding.test.mjs`.
+- **Tests:** 308 pass.
 
 ## Limits (not hidden)
 
-- **Rules, not a learned model.** The interpreter is pattern-based. It generalises over word forms and clause structure, not over meaning. Phrasings outside its patterns fall back to asking again, which is safe but slow.
+- **Rules, not a learned model.** The interpreter is pattern-based: word forms and clause structure, not meaning. A phrasing outside its patterns falls back to asking again, which is safe but slow.
 - **Language coverage:**
-  - romanised Telugu still answers 1 of 3 bare yes/no items;
+  - romanised Telugu still answers 1 of 3 bare yes/no items in the single-utterance set;
   - Kannada answers 2 of 5;
   - neither has been native-reviewed.
-- **Claim amounts the person states** are recorded and acknowledged. They are not yet written into the complaint draft and not compared with the amount received. Only a document's amount is compared.
-- **Real conversations:** none of this has been measured on real callers' speech yet. The Sarvam transcripts, once imported, are the next evaluation set.
+- **No real callers yet.** Every number above comes from team-written text, not real speech. The imported Sarvam call transcripts will be the first real test set. They are blocked until the Sarvam analytics key works.

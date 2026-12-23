@@ -242,10 +242,19 @@ export async function turn(conv, raw, { understand = null, lang = null, prob = 1
 async function interpret(o, text, { understand = null, lang = null } = {}) {
   const c = o.conv;
   let llm = null;
-  if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, facts: Object.fromEntries(Object.entries(c.session.facts || {}).map(([k, v]) => [k, v.value])), language: lang }); } catch { llm = null; } }
+  if (understand) { try { llm = await understand({ utterance: text, phase: c.session.phase, question: c.session.lastReply || '', sessionDate: c.session.sessionDate, claimAmount: c.session.document?.amount || null, facts: Object.fromEntries(Object.entries(c.session.facts || {}).map(([k, v]) => [k, v.value])), lastFact: c.session.lastSlot || null, language: lang }); } catch { llm = null; } }
   // Defence in depth: whatever model sits behind `understand`, a kind that isn't allowed in this phase abstains.
-  if (llm && ![...(PHASE_KINDS[c.session.phase] || PHASE_KINDS.problem), ...COMMAND_KINDS].includes(llm.kind)) llm = { ...llm, kind: 'unrecognized' };
+  if (llm && ![...(PHASE_KINDS[c.session.phase] || PHASE_KINDS.problem), ...COMMAND_KINDS].includes(llm.kind)) llm = { ...llm, rejectedKind: llm.kind === 'unrecognized' ? undefined : llm.kind, kind: 'unrecognized' };
   const { intent, reader } = lockIntent(c.session, text, llm);
+  // A rejected claim is not a "settled but not received" problem: ask, using the existing scope question, before going on.
+  if (!c.rejectedAsked) {
+    const peek = stepSession(c.session, text, { intent, reader });
+    if (peek.state.facts?.claimStatus?.value === 'rejected' && ['CONFIRM_CRITICAL_NEGATION', 'OFFER_DRAFT', 'DRAFT_CREATED', 'ASK_PAYMENT_ORIGIN'].includes(peek.receipt.action)) {
+      c.rejectedAsked = true; c.pendingScope = { scope: 'rejected', text, lang: lang || null };
+      fx(o, { type: 'scope_question', scope: 'rejected', cue: 'rejected' });
+      return say(o, SCOPE_TEXT.rejected.ask);
+    }
+  }
   fx(o, { type: 'reading', reader, gloss: llm?.gloss || '' });
   const eff = intent.kind === 'confirm_reading' ? intent.proposed : intent;
   // Never silently let a spoken claim override the worker's own passbook evidence.

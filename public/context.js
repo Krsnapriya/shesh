@@ -23,7 +23,7 @@ const EVIDENCE = [
   ['passbook', /passbook|पासबुक|పాస్‌?బుక్|ಪಾಸ್‌?ಬುಕ್/i],
   ['bank_sms', /\bsms\b|bank\s*(?:ka\s*)?message|बैंक\s*(?:का\s*)?मैसेज|ఎస్ఎంఎస్/i],
 ];
-const NUM_WORD = { ek: 1, one: 1, a: 1, an: 1, do: 2, two: 2, teen: 3, tin: 3, three: 3, char: 4, chaar: 4, four: 4, paanch: 5, panch: 5, five: 5, chhe: 6, six: 6, saat: 7, seven: 7, aath: 8, eight: 8, nau: 9, nine: 9, das: 10, dus: 10, ten: 10, pandrah: 15, fifteen: 15, bees: 20, twenty: 20, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'दस': 10 };
+const NUM_WORD = { ek: 1, one: 1, a: 1, an: 1, do: 2, two: 2, teen: 3, tin: 3, three: 3, char: 4, chaar: 4, four: 4, paanch: 5, panch: 5, five: 5, chhe: 6, six: 6, saat: 7, seven: 7, aath: 8, eight: 8, nau: 9, nine: 9, das: 10, dus: 10, ten: 10, pandrah: 15, fifteen: 15, bees: 20, twenty: 20, 'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पाँच': 5, 'पांच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'दस': 10, 'ఒక': 1, 'ఒకటి': 1, 'రెండు': 2, 'మూడు': 3, 'నాలుగు': 4, 'ఐదు': 5, 'పది': 10, 'ಒಂದು': 1, 'ಎರಡು': 2, 'ಮೂರು': 3, 'ನಾಲ್ಕು': 4, 'ಹತ್ತು': 10 };
 const UNIT_DAYS = [[/^(?:din|dino|days?|दिन|రోజులు|రోజు|ದಿನ)/i, 1], [/^(?:hafte|hafta|haftey|weeks?|हफ्ते|हफ़्ते|हफ्ता|వారాలు|వారం|ವಾರ)/i, 7], [/^(?:mahine|mahina|months?|महीने|महीना|నెలలు|నెల|ತಿಂಗಳ)/i, 30]];
 // "teen hafte ho gaye", "two months", "10 din se": how long the person has waited.
 export function elapsedDays(raw) {
@@ -40,7 +40,7 @@ export function claimStatusSaid(raw) {
   const t = norm(raw);
   for (const [k, rx] of STATUS) if (rx.test(t)) {
     // "not settled" / "settle nahi hua": a negated status is not recorded.
-    if (new RegExp(`(?:not|nahi|nahin|नहीं)\\s+(?:\\S+\\s+){0,1}(?:${rx.source})|(?:${rx.source})\\s+(?:nahi|nahin|नहीं)\\s+(?:hua|hai)`, 'i').test(t)) return null;
+    if (new RegExp(`(?:not|nahi|nahin|नहीं)\\s+(?:\\S+\\s+){0,1}(?:${rx.source})|(?:${rx.source})\\s+(?:ho\\s+)?(?:nahi|nahin|नहीं)\\s*(?:hua|hai|हुआ|है)|(?:${rx.source})\\s*(?:కాలేదు|ಆಗಿಲ್ಲ)`, 'i').test(t)) return null;
     return k;
   }
   return null;
@@ -50,7 +50,7 @@ export const evidenceSaid = raw => { const t = norm(raw); const hit = EVIDENCE.f
 export const claimCue = raw => CLAIM_CUE.test(norm(raw));
 export const receivedCue = raw => RECEIVED_CUE.test(norm(raw));
 // Only when the corrected thing is clearly the last fact recorded: "nahi, 45,000 the" right after a claim amount.
-export const correctionLead = raw => /^(?:nahi|nahin|nhi|no|नहीं|नही|sorry|i\s*mean|matlab|actually|ruko|wait|కాదు|ಇಲ್ಲ)\b/i.test(norm(raw));
+export const correctionLead = raw => /^(?:nahi|nahin|nhi|no|नहीं|नही|sorry|i\s*mean|matlab|actually|ruko|wait|కాదు|ಇಲ್ಲ)(?=[\s,]|$)/i.test(norm(raw));
 
 // Record (or correct) one fact. History is kept; a document field is never overwritten.
 export function setFact(state, slot, value, turn, how = 'said') {
