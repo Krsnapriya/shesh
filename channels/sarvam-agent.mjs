@@ -420,8 +420,8 @@ export async function syncFromSarvam({ since = '2026-11-01T00:00:00+05:30', maxP
   let offset = 0, added = 0, seen = 0, skipped = 0, total = null;
   for (let page = 0; page < maxPages; page++) {
     const q = new URLSearchParams({ start_datetime: since, end_datetime: end, limit: '200', offset: String(offset), include_transcript: 'true', sort_by: 'start_datetime', sort_order: 'asc' });
-    const r = await fetch(`${base}?${q}`, { headers: { 'X-API-Key': key }, signal: AbortSignal.timeout(25000) }).catch(e => ({ ok: false, status: 502, text: async () => e.message }));
-    if (!r.ok) return { status: 502, body: { error: `Sarvam said HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (the key is not accepted for analytics; an analytics/workspace key may be needed as SARVAM_ANALYTICS_KEY)' : ''}`, added, seen } };
+    const r = await fetch(`${base}?${q}`, { headers: { 'X-API-Key': key, 'api-subscription-key': key }, signal: AbortSignal.timeout(25000) }).catch(e => ({ ok: false, status: 502, text: async () => e.message }));
+    if (!r.ok) return { status: 502, body: { error: `Sarvam said HTTP ${r.status} using ${process.env.SARVAM_ANALYTICS_KEY ? 'SARVAM_ANALYTICS_KEY' : 'SARVAM_API_KEY'}${r.status === 401 || r.status === 403 ? ' (the key is not accepted for analytics; an analytics/workspace key may be needed as SARVAM_ANALYTICS_KEY)' : ''}`, added, seen } };
     const j = await r.json(); total = j.total ?? total;
     for (const it of j.items || []) {
       seen++;
