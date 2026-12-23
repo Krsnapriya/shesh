@@ -1,0 +1,35 @@
+name: Monitor (live canary + conversation reviewer)
+# Every 30 minutes: is the live site up and still understanding the key conversations (tools/canary.mjs),
+# and did the reviewer (channels/reviewer.mjs) flag new stumbles on calls or the website?
+# Problems go to ONE open issue labelled "monitor". The repo is public, so the issue holds kinds, counts and short ids
+# only; the words are on the team-only page /transcripts.html → "Review".
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: { group: monitor, cancel-in-progress: false }
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    env:
+      BASE: https://shesh-alpha.vercel.app
+      GH_TOKEN: ${{ github.token }}
+      MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Canary
+        id: canary
+        run: node tools/canary.mjs > canary.json || echo "failed=1" >> "$GITHUB_OUTPUT"; cat canary.json
+      - name: Reviewer digest (new stumbles in the last 35 minutes)
+        run: |
+          if [ -z "$MONITOR_TOKEN" ]; then echo '{"findings":[],"skipped":"MONITOR_TOKEN secret not set"}' > digest.json; else
+            SINCE=$(date -u -d '35 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+            curl -fsS -H "x-monitor-token: $MONITOR_TOKEN" "$BASE/api/monitor/digest?since=$SINCE" > digest.json || echo '{"findings":[],"error":"digest unreachable"}' > digest.json
+          fi; cat digest.json
+      - name: Report to the monitor issue
+        run: node tools/monitor-report.mjs canary.json digest.json

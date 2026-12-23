@@ -43,3 +43,23 @@ $('#xSync').onclick = async () => {
   $('#xMsg').textContent = r.ok ? `Sarvam: ${j.added} new, ${j.skipped} already here (${j.seen} of ${j.total ?? '?'} calls read).` : (j.error || `HTTP ${r.status}`);
   if (r.ok) load();
 };
+
+// The reviewer (channels/reviewer.mjs): every call, upload and website conversation of the last 7 days, read like a human reviewer.
+async function review() {
+  const box = $('#xReview'); box.hidden = false; box.replaceChildren(el('p', 'Reviewing…', 'note'));
+  const r = await post('/api/transcripts/review', { days: 7 }); const j = await r.json().catch(() => ({}));
+  if (!r.ok) { box.replaceChildren(el('p', j.error || `HTTP ${r.status}`, 'note')); return; }
+  const head = el('h2', `${j.findings.length} stumbles in ${j.reviewed.calls} calls, ${j.reviewed.uploaded} uploads and ${j.reviewed.web} website conversations (last ${j.days} days)`);
+  const sum = el('ul'); for (const [k, n] of Object.entries(j.counts)) if (n) sum.append(el('li', `${j.kinds[k]}: ${n}`));
+  const list = j.findings.sort((a, b) => String(b.at).localeCompare(String(a.at))).map(f => {
+    const d = el('details', null, 'note');
+    d.append(el('summary', `${(f.at || '').slice(0, 16).replace('T', ' ')} · ${f.source} ${f.title || f.id} · ${j.kinds[f.kind]}`));
+    if (f.said) d.append(el('pre', f.said, 'transcript'));
+    if (f.note) d.append(el('p', f.note));
+    if (f.source !== 'web') { const b = el('button', 'Show the whole transcript', 'ghost-btn'); b.type = 'button'; b.onclick = () => { $('#xFind').value = f.source === 'call' ? String(f.id).slice(-10) : (f.title || ''); render(); $('#xList').scrollIntoView(); }; d.append(b); }
+    else d.append(el('p', 'Website conversations keep outcomes only (no words), so there is no transcript to open.'));
+    return d;
+  });
+  box.replaceChildren(head, sum, ...list);
+}
+$('#xReviewBtn').onclick = review;

@@ -3,6 +3,7 @@
   "framework": null,
   "buildCommand": "",
   "installCommand": "",
+  "ignoreCommand": "node tools/deploy-gate.mjs --vercel",
   "outputDirectory": "public",
   "rewrites": [
     {

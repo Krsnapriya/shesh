@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -433,7 +434,21 @@ export async function handler(req,res){
       if(url.pathname==='/api/transcripts/import'){const o=await S.importTranscript({title:b.title,text:b.text,by});return json(res,o.status,o.body);}
       if(url.pathname==='/api/transcripts/sync'){if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Only an officer or admin can import from Sarvam.'});const o=await S.syncFromSarvam({by});return json(res,o.status,o.body);}
       if(url.pathname==='/api/transcripts/delete'){await S.forgetImported(b.id);return json(res,200,{ok:true});}
+      if(url.pathname==='/api/transcripts/review'){const R=await import('./channels/reviewer.mjs'),St=await import('./channels/store.mjs');const days=Math.min(Math.max(Number(b.days)||7,1),30);const web=[];
+        for(let i=0;i<days;i++){const d=new Date(Date.now()-i*86400000).toISOString().slice(0,10);try{web.push(...await St.readTurns(d));}catch{}}
+        return json(res,200,{...R.reviewAll({calls:await S.recentCalls(),imported:await S.importedTranscripts(),web}),kinds:R.KINDS,days});}
       return json(res,404,{error:'Not found'});
+    }
+    // Monitor digest for the scheduled GitHub check: kinds, counts and short ids only. No words, so it is safe for a public issue.
+    if(url.pathname==='/api/monitor/digest'&&req.method==='GET'){
+      const tok=String(process.env.MONITOR_TOKEN||''),got=String(req.headers['x-monitor-token']||'');
+      if(tok.length<16||got.length!==tok.length||!timingSafeEqual(Buffer.from(got),Buffer.from(tok)))return json(res,403,{error:'Forbidden'});
+      const R=await import('./channels/reviewer.mjs'),St=await import('./channels/store.mjs'),S=await import('./channels/sarvam-agent.mjs');
+      const since=Date.parse(url.searchParams.get('since')||'')||Date.now()-3600000;const web=[];
+      for(let i=0;i<2;i++){const d=new Date(Date.now()-i*86400000).toISOString().slice(0,10);try{web.push(...await St.readTurns(d));}catch{}}
+      const r=R.reviewAll({calls:await S.recentCalls(),imported:[],web});
+      const fresh=r.findings.filter(f=>Date.parse(f.at||0)>=since).map(f=>({source:f.source,id:'…'+String(f.id).slice(-6),kind:f.kind,at:f.at}));
+      return json(res,200,{since:new Date(since).toISOString(),findings:fresh,kinds:R.KINDS,reviewed:r.reviewed});
     }
     // Health: is the server up and can it reach its store? No secrets, no counts.
     if(url.pathname==='/api/health'&&req.method==='GET'){
@@ -482,6 +497,12 @@ export async function handler(req,res){
       else if(Array.isArray(body.transactions)&&Array.isArray(body.payouts))o=C.addLedger(conv,body.payouts,body.transactions);
       else if(Array.isArray(body.transactions))o=C.addStatement(conv,body.transactions);
       else o=await C.turn(conv,String(body.utterance||''),{understand:services.understand,lang:body.language||null,prob:Number(body.probability??1)});
+      // For the conversation reviewer: an id per conversation, and each turn's outcome only (never the words). Canary runs are not logged.
+      if(o?.conv&&typeof o.conv==='object'){
+        if(!/^[a-z0-9]{12}$/.test(String(o.conv.rid||'')))o.conv.rid=randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g,'').padEnd(12,'0').slice(0,12);
+        const st=o.effects?.filter(e=>e.type==='state').pop(),rd=o.effects?.filter(e=>e.type==='reading').pop();
+        if(!body.canary&&(st||rd)){try{const St=await import('./channels/store.mjs');await St.logTurn({t:new Date().toISOString(),rid:o.conv.rid,phase:o.conv.session?.phase,action:st?.receipt?.action||null,reason:st?.receipt?.reason||null,verdict:rd?.reader?.verdict||null});}catch{}}
+      }
       return json(res,200,o);
     }
     if(url.pathname==='/api/capabilities' && req.method==='GET') return json(res,200,{...(MOCK?{mock:true}:{}),configured:!!key,speechConfigured:!!key,documentsConfigured:!!(gem||localDocs()),...PROVIDER_INFO,...docInfo(),phoneLine:{tool:(await import('./channels/sarvam-agent.mjs')).configured(),callState:(await import('./channels/store.mjs')).storeKind,languages:['hi-IN','en-IN','te-IN'],...(await import('./channels/store.mjs')).atRest},languages:LANGS});
