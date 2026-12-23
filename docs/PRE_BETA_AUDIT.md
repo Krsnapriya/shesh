@@ -125,3 +125,19 @@ Severity: **P0** = unsafe or misleading, blocks the beta. **P1** = core flow bro
    - rerun the full tests and breaker;
    - manual device matrix (Chrome Android, Safari iOS, desktop Chrome);
    - live phone-call smoke test.
+
+## 6. Fix status (23 Dec, commits e8c0401 and 9d1246e, live)
+
+| ID | Status |
+|---|---|
+| G01–G03 | **Fixed.** The amount reader gets the raw text; it handles decimal lakh and crore, Indian and Western grouping, and "X nahi Y" / "not X" corrections. Two figures left over means it asks again. |
+| G04 | **Fixed.** With no document, Shesh never states a claim amount; it says "I do not know the claim amount". |
+| G05 | **Fixed.** "nahi nahi, kal aa gaya" and "no wait, it came" are read as a payment seen; "pata nahi" and "nahi aaya" are unchanged. |
+| G06 | **Accepted known limit.** When speech recognition flips "nahi" to "haan", the text really is a yes. A draft can appear, but nothing is sent without the worker tapping Share. The breaker still shows it as its 1 known limit. |
+| G07 | **Fixed.** Double negatives → Shesh asks. |
+| G08 | **Fixed.** The breaker has 3 new categories (amounts as people write them, corrections and double negatives, no invented claim amount): 2,293 cases, 1 violation (G06). |
+| G09 | **Fixed.** Without a reader, the upload buttons say "Upload a sample file" or "Sample passbook file", with a note not to upload real documents. |
+| G10 | **Disclosed.** The footer and the beta guide say browser voice uses the browser's speech service (Google in Chrome); typing always works. Testing on real devices is still pending. |
+| G14 | **Fixed.** Website cases are limited to 5 per IP per day (count stored in Upstash), on top of the burst limit. Activity events are limited to 1,500 per IP per day. |
+
+Tests: 289/289 pass (5 new regression tests in `tests/pre-beta-audit.test.mjs`).
