@@ -22,6 +22,13 @@ const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|पै�
 // English (mentors, English-speaking workers): "did not get any money", "money not credited", "still waiting for my PF".
 const negEnglish=s=>has(norm(s),/\b(?:did\s*not|didn'?t|have\s*not|haven'?t|has\s*not|hasn'?t|not|never|yet\s*to)\s+(?:yet\s+|even\s+|been\s+)?(?:get|got|gotten|receive|received|come|came|reach|reached|arrive|arrived|credited|deposited|see|seen|show|shown|showing)\b|\b(?:money|payment|amount|pf|fund|funds|settlement|credit)\b.{0,30}\b(?:not|never)\s+(?:yet\s+)?(?:been\s+)?(?:come|came|received|credited|reached|arrived|deposited|showing|shown|visible)\b|\bno\s+(?:money|payment|credit|amount|deposit)\b|\bstill\s+waiting\b|\bwaiting\s+for\s+(?:my\s+)?(?:pf|money|payment|amount|fund|settlement)\b|\bnothing\s+(?:came|has\s+come|arrived|was\s+credited|credited)\b/i);
 const observedEnglish=s=>!negEnglish(s)&&has(norm(s),/\b(?:got|received|came|arrived|credited|deposited|saw)\b.{0,25}\b(?:payment|money|amount|credit|deposit|transfer)\b|\b(?:payment|money|amount|credit|deposit|transfer)\b.{0,25}\b(?:came|arrived|credited|deposited|received|showed\s+up|appeared)\b/i);
+// "kal aa gaya" / "it came" with no money word, and NOT directly negated ("nahi aaya", "not received").
+const arrivedBare=s=>{const t=norm(s);
+ return /(aa\s*gay[aei]|aa\s*gaye|aa\s*gya|\baaya\b|\baaye\b|\baayi\b|mil\s*gay[aei]|\bcame\b|\barrived\b|\breceived\b|आ\s*गय[ाीे]|आ\s*गए|आया|मिल\s*गय|వచ్చింది|వచ్చాయి)/i.test(t)
+  &&!/(nahi|nahin|nhi|not|never|didn'?t|नहीं|नही)\s+(aa|aaya|aaye|aayi|mil|mila|came|arrived|received|आ|आया|आए|मिल|मिला)/i.test(t)
+  &&!/(aaya|aaye|aayi|aa\s*gaya|mila|आया|मिला)\s+(nahi|nahin|नहीं)/i.test(t)&&!/రాలేదు|not\s+yet|abhi\s+tak/i.test(t);};
+// "it is not that I did not get it" / "aisa nahi ki paisa nahi aaya": two negations cancel. Never guess: ask.
+const doubleNeg=s=>{const t=norm(s);return /\b(?:it\s*is\s*not|it'?s\s*not|not\s*that|not\s*true\s*that)\b.{0,40}\b(?:not|didn'?t|never|no)\b/i.test(t)||/(aisa|ऐसा)\s*(nahi|नहीं)\s*(hai\s*)?(ki|कि).{0,40}(nahi|नहीं)/i.test(t);};
 const correction=s=>has(norm(s),/ruko|रुको|(?:^|\s)wait(?:\s|$)|actually|सुनो|correction|नहीं नहीं|nahi nahi|ek minute|एक मिनट|ఆగండి|ఆగు|ఒక్క\s*నిమిషం/i);
 // Only explicit stop commands. "Complaint बंद हो गई" (complaint closed) is NOT a command to stop.
 const isStop=s=>has(norm(s),/\bband\s*kar(o|do|dijiye)\b|बंद\s*कर(ो|\s*दो|\s*दीजिए)|^\s*(stop|ruko\s+mat\s+bolo|chup)\b|रोक\s*दो|\bcancel\b|(?:^|\s)(?:ఆపు|ఆపండి|ఆపేయి|ఆపేయండి)(?:\s|$)/i);
@@ -34,12 +41,38 @@ const edit=s=>has(norm(s),/\b(badlo|edit|change\s*(karo|kar\s*do|it))\b|बद�
 const makeDraft=s=>has(norm(s),/message|मेसज|मैसेज|draft|संदेश|शिकायत|complaint|reference|रेफरेंस|utr|बनाओ|banao|మెసేజ్|మెసెజ్|ఫిర్యాదు|కంప్లైంట్|తయారు\s*చేయ/i);
 const copy=s=>has(norm(s),/\bcopy\b|कॉपी/i);
 const readout=s=>has(norm(s),/\b(sunao|padho|read\s*(it|out|aloud)?)\b|सुनाओ|पढ़ो|వినిపించు|వినిపించండి|చదివి\s*విని|చదవండి/i);
+// One amount from a clause: a 4–7 digit number, a ₹ figure, or spoken words ("das hazaar", "2 lakh").
+const clauseAmount=t=>{
+ const cleaned=String(t||'').replace(/(\d)\s+(?=\d{3}(?!\d))/g,'$1');
+ const found=cleaned.match(/(?:₹|rs\.?\s*)?\b(\d{4,7})\b/i)||cleaned.match(/₹\s*(\d{1,7})/);
+ return found?Number(found[1]):spokenAmount(cleaned);
+};
+// Takes the RAW utterance (commas and dots matter): "1.2 lakh" = 1,20,000; "1,20,000" and "120,000" = 1,20,000;
+// "48500 nahi 45800" / "45800, not 48500" = 45,800 (the negated figure is dropped). Two different figures left over
+// ("48500 milne the par 45000 aaye") = null, so Shesh asks again instead of picking one.
+const MULT_RX='(lakhs?|lac|लाख|crores?|करोड़|k|thousand|hazaa?r|hajar|हज़ार|हजार)';
+const MULT_OF=w=>/^(lakhs?|lac|लाख)$/i.test(w)?1e5:/^(crores?|करोड़)$/i.test(w)?1e7:1e3;
+// The claim amount only from a document the worker showed; never a default.
+const claimOf=s=>{const n=Number(s?.document?.amount);return Number.isFinite(n)&&n>0?n:null;};
 const amounts=s=>{
- const cleaned=String(s||'').replace(/,/g,'').replace(/(\d)\s+(?=\d{3}(?!\d))/g,'$1');
  const devanagari='०१२३४५६७८९';
- const normalized=cleaned.replace(/[०-९]/g,ch=>String(devanagari.indexOf(ch)));
- const found=normalized.match(/(?:₹|rs\.?\s*)?\b(\d{4,7})\b/i)||normalized.match(/₹\s*(\d{1,7})/);
- return found?Number(found[1]):spokenAmount(normalized);
+ let t=String(s||'').normalize('NFKC').replace(/[०-९]/g,ch=>String(devanagari.indexOf(ch)));
+ t=t.replace(new RegExp('(\\d+\\.\\d+)\\s*'+MULT_RX,'gi'),(m,n,w)=>String(Math.round(parseFloat(n)*MULT_OF(w))));
+ t=t.replace(/\d{1,3}(?:,\d{2,3})+(?!\d)/g,m=>m.replace(/,/g,''));
+ t=t.replace(/(\d+)\.\d+/g,'$1');
+ // Split into clauses. "nahi"/"no"/"sorry"/"i mean" cancel the figure BEFORE them; "not" cancels the figure AFTER it.
+ const parts=t.split(/(\bnot\b|\bnahi\b|\bnahin\b|\bnhi\b|नहीं|\bno\b|\bsorry\b|\bi mean\b|\bmatlab\b|\bbalki\b|बल्कि|\bpar\b|\bbut\b|\blekin\b|लेकिन|\bपर\b|[,;।])/i);
+ if(parts.length===1)return clauseAmount(t);
+ const segs=[];let negNext=false;
+ for(let i=0;i<parts.length;i+=2){
+  const v=clauseAmount(parts[i]);const marker=(parts[i+1]||'').toLowerCase().trim();
+  const negBefore=/^(nahi|nahin|nhi|नहीं|no|sorry|i mean|matlab|balki|बल्कि)$/.test(marker);
+  if(v!==null)segs.push({v,neg:negNext||negBefore});else if(negBefore&&segs.length)segs[segs.length-1].neg=true;
+  if(v!==null||marker)negNext=marker==='not';
+ }
+ if(!segs.length)return null;
+ const kept=[...new Set(segs.filter(x=>!x.neg).map(x=>x.v))];
+ return kept.length===1?kept[0]:null;
 };
 // Spoken amounts: "das hazaar", "दस हज़ार", "10 हज़ार", "sadhe das hazaar", "ek lakh bees hazaar".
 const ROMAN_NUM={ek:1,do:2,teen:3,tin:3,char:4,chaar:4,paanch:5,panch:5,chhe:6,chhah:6,che:6,saat:7,sat:7,aath:8,ath:8,nau:9,das:10,dus:10,gyarah:11,barah:12,terah:13,chaudah:14,pandrah:15,solah:16,satrah:17,atharah:18,unnis:19,bees:20,bis:20,pachchis:25,pachis:25,tees:30,tis:30,chalis:40,chaalis:40,pachas:50,pachaas:50,saath:60,sath:60,sattar:70,assi:80,nabbe:90};
@@ -79,6 +112,7 @@ export function classifyUtterance(input,phase){
  const s=norm(input);
  // Distinguish a bare no from a statement that the deposit was salary.
  if(!s)return {kind:'empty'};
+ if(doubleNeg(s))return {kind:'unrecognized'};
  // Spoken commands are short. A long story that happens to contain "read" or "copy" is not a command.
  const commandLike=phase===PHASES.REVIEW||s.split(' ').length<=8;
  if(isStop(s)&&commandLike)return {kind:'stop'};
@@ -92,12 +126,14 @@ export function classifyUtterance(input,phase){
  }
  if(phase===PHASES.REVIEW&&makeDraft(s))return {kind:'edit_draft'};
  if(phase===PHASES.REVIEW&&edit(s))return {kind:'edit_draft'};
- if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(s);return {kind:'evidence_edit',amount};}
+ if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(input);return {kind:'evidence_edit',amount};}
+ // "nahi nahi, kal aa gaya actually": a correction that says the money DID come is never read as "no payment".
+ if((phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.SOURCE)&&arrivedBare(s)&&(correction(s)||/^(?:nahi|nahin|no|नहीं|नही)\b/i.test(s))&&!neverReceived(s)&&!unsure(s))return {kind:'payment_observed',unknownOrigin:true};
  if(phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.CONSENT){
    if(yes(s)&&!no(s))return {kind:'yes'};
    if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
  }
- if(phase===PHASES.AMOUNT){const amount=amounts(s);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};const notAll=has(norm(s),/\b(?:not|nahi|nahin|nhi|na|never|only|bas|sirf)\b|नहीं|सिर्फ़|सिर्फ|केवल|కాదు|లేదు|రాలేదు|మాత్రమే/);if(!notAll&&has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|\ball\b|everything|whole|sab|सारा|सारे|పూర్తి|మొత్తం|అంతా/))return {kind:'amount',amount:-1};}
+ if(phase===PHASES.AMOUNT){const amount=amounts(input);if(amount!==null)return {kind:'amount',amount};if(unsure(s))return {kind:'unknown'};const notAll=has(norm(s),/\b(?:not|nahi|nahin|nhi|na|never|only|bas|sirf)\b|नहीं|सिर्फ़|सिर्फ|केवल|కాదు|లేదు|రాలేదు|మాత్రమే/);if(!notAll&&has(norm(s),/poora|pura|poore|pure|purey|पूरा|पूरे|पूरी|full|entire|\ball\b|everything|whole|sab|सारा|सारे|పూర్తి|మొత్తం|అంతా/))return {kind:'amount',amount:-1};}
  // A mid-sentence correction outranks a trailing 'pata nahi' even during SOURCE questioning.
  if(correction(s)&&observed(s))return {kind:'payment_observed',unknownOrigin:true};
  if(correction(s)&&salary(s)&&!unsure(s))return {kind:'correct_origin',origin:'salary'};
@@ -298,7 +334,7 @@ export function stepSession(state,raw,opts={}){
    if(intent.kind==='pf'){
      const old=s.events.findLast(e=>e.type==='payment_origin');evt(s,'payment_origin',{origin:'pf',status:'citizen_report'},source,old?.id||null);
      s.worker.paymentObserved='yes';s.worker.origin='pf';s.phase=PHASES.AMOUNT;
-     return reply(`आपके अनुसार वह PF पेमेंट था। कितना पैसा आया? पूरे ${rupees(s.document?.amount||48500)} या कम?`,'ASK_AMOUNT','PF_ORIGIN_REPORTED_AMOUNT_REQUIRED',{alternatives:[{id:'H1',meaning:'Full PF amount',bestAction:'SUMMARY_NO_COMPLAINT'},{id:'H2',meaning:'Partial PF amount',bestAction:'OFFER_RECONCILIATION_DRAFT'}]});
+     return reply(claimOf(s)?`आपके अनुसार वह PF पेमेंट था। कितना पैसा आया? पूरे ${rupees(claimOf(s))} या कम?`:'आपके अनुसार वह PF पेमेंट था। कितनी रकम मिली? जैसे “दस हज़ार”, “पूरे पैसे”, या “पता नहीं”।','ASK_AMOUNT','PF_ORIGIN_REPORTED_AMOUNT_REQUIRED',{alternatives:[{id:'H1',meaning:'Full PF amount',bestAction:'SUMMARY_NO_COMPLAINT'},{id:'H2',meaning:'Partial PF amount',bestAction:'OFFER_RECONCILIATION_DRAFT'}]});
    }
    if(intent.kind==='salary'){
      const old=s.events.findLast(e=>e.type==='payment_origin');evt(s,'payment_origin',{origin:'salary',status:'citizen_report'},source,old?.id||null);
@@ -319,10 +355,17 @@ export function stepSession(state,raw,opts={}){
  }
  if(s.phase===PHASES.AMOUNT){
    if(intent.kind==='amount'){
-     const am=intent.amount===-1?Number(s.document?.amount||48500):intent.amount;
+     const claimed=claimOf(s);
+     // No document means no known claim amount: never compare against an invented figure.
+     if(!claimed){
+       if(intent.amount===-1){evt(s,'payment_amount',{amount:'full',status:'citizen_report'},source);s.worker.amountReceived='full';s.phase=PHASES.FULL_CONFIRM;
+         return reply('आपने कहा कि PF की पूरी रकम आपके खाते में आ गई। इसलिए मैं शिकायत नहीं बनाऊँगी। क्या यह सही है?','CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
+       evt(s,'payment_amount',{amount:intent.amount,status:'citizen_report'},source);s.worker.amountReceived=intent.amount;s.phase=PHASES.CONSENT;
+       return reply(`आपने ${rupees(intent.amount)} PF पेमेंट बताया। क्लेम की राशि मुझे पता नहीं है, इसलिए यह मिलान नहीं हो सकता। मिलान के लिए रेफरेंस माँगने का संदेश बनाऊँ?`,'OFFER_DRAFT','CLAIM_AMOUNT_UNKNOWN');
+     }
+     const am=intent.amount===-1?claimed:intent.amount;
      evt(s,'payment_amount',{amount:am,status:'citizen_report'},source);
      s.worker.amountReceived=am;
-     const claimed=Number(s.document?.amount||48500);
      // Closing the case is consequential (a dropped "nahi" would end a real complaint), so it is read back first.
      if(am===claimed){s.phase=PHASES.FULL_CONFIRM;return reply(`आपने कहा कि PF की पूरी रकम ${rupees(am)} आपके खाते में आ गई। इसलिए मैं शिकायत नहीं बनाऊँगी। क्या यह सही है?`,'CONFIRM_FULL_RECEIPT','CLOSING_A_CASE_NEEDS_CONFIRMATION',{blocked:['A full-receipt report closes the case only after confirmation']});}
      s.phase=PHASES.CONSENT;
@@ -334,10 +377,10 @@ export function stepSession(state,raw,opts={}){
  }
  if(s.phase===PHASES.FULL_CONFIRM){
    const am=s.worker.amountReceived;
-   if(intent.kind==='yes'){evt(s,'full_receipt_confirmed',{amount:am},source);s.phase=PHASES.SUMMARY;s.final='reported_full';return reply(`ठीक है: आपने पूरे ${rupees(am)} PF पेमेंट मिलने की पुष्टि की। यह आपकी पुष्टि है, बैंक की स्वतंत्र जाँच नहीं। गैर-भुगतान की शिकायत नहीं बनाऊँगी।`,'SUMMARY','REPORTED_FULL_CREDIT_AVOIDS_FALSE_COMPLAINT',{blocked:['False complaint blocked: do not draft nonpayment complaint after reported full receipt']});}
+   if(intent.kind==='yes'){evt(s,'full_receipt_confirmed',{amount:am},source);s.phase=PHASES.SUMMARY;s.final='reported_full';return reply(`${typeof am==='number'?`ठीक है: आपने पूरे ${rupees(am)} PF पेमेंट मिलने की पुष्टि की।`:'ठीक है: आपने पूरा PF पेमेंट मिलने की पुष्टि की।'} यह आपकी पुष्टि है, बैंक की स्वतंत्र जाँच नहीं। गैर-भुगतान की शिकायत नहीं बनाऊँगी।`,'SUMMARY','REPORTED_FULL_CREDIT_AVOIDS_FALSE_COMPLAINT',{blocked:['False complaint blocked: do not draft nonpayment complaint after reported full receipt']});}
    if(intent.kind==='no'||intent.kind==='ambiguous_no'||intent.kind==='nonreceipt'){s.worker.amountReceived='unknown';s.phase=PHASES.AMOUNT;return reply('ठीक है। तो कितनी रकम आई? जैसे “दस हज़ार”, “कुछ नहीं”, या “पता नहीं”।','ASK_AMOUNT','FULL_RECEIPT_REJECTED');}
    if(attempts(s,'full')>=2){s.worker.amountReceived='unknown';s.phase=PHASES.CONSENT;return reply('यह पक्का नहीं हुआ, इसलिए मामला खुला रखती हूँ। रेफरेंस माँगने का संदेश बनाऊँ?','OFFER_DRAFT','BOUNDED_FALLBACK');}
-   return reply(`क्या पूरे ${rupees(Number(s.document?.amount||48500))} आ गए? हाँ या नहीं।`,'CONFIRM_FULL_RECEIPT','REPEAT_CONFIRMATION');
+   return reply(claimOf(s)?`क्या पूरे ${rupees(claimOf(s))} आ गए? हाँ या नहीं।`:'क्या पूरे पैसे आ गए? हाँ या नहीं।','CONFIRM_FULL_RECEIPT','REPEAT_CONFIRMATION');
  }
  if(s.phase===PHASES.CONSENT){
    if(intent.kind==='yes'||intent.kind==='draft_request'){
@@ -477,7 +520,7 @@ export function lockIntent(state,raw,llm){
 function readbackText(intent,s){
   if(intent.kind==='pf'||(intent.kind==='correct_origin'&&intent.origin==='pf'))return 'आपके खाते में आया पेमेंट PF का पैसा था';
   if(intent.kind==='salary'||(intent.kind==='correct_origin'&&intent.origin==='salary'))return 'आपके खाते में आया पेमेंट आपकी सैलरी थी, PF नहीं';
-  if(intent.kind==='amount')return intent.amount===-1?`आपके खाते में PF की पूरी रकम ${rupees(Number(s.document?.amount||48500))} आई`:`आपके खाते में ${rupees(Number(intent.amount))} की रकम आई`;
+  if(intent.kind==='amount')return intent.amount===-1?(claimOf(s)?`आपके खाते में PF की पूरी रकम ${rupees(claimOf(s))} आई`:'आपके खाते में PF की पूरी रकम आई'):`आपके खाते में ${rupees(Number(intent.amount))} की रकम आई`;
   if(intent.kind==='payment_observed')return 'आपके खाते में एक पेमेंट आया था';
   if(intent.kind==='yes'||intent.kind==='draft_request')return 'आप चाहते हैं कि मैं शिकायत का संदेश बनाऊँ';
   if(intent.kind==='correct_nonreceipt')return 'PF का पैसा आपके खाते में नहीं आया';
