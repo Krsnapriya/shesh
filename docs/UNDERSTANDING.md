@@ -134,3 +134,16 @@ Other checks:
   - Kannada answers 2 of 5;
   - neither has been native-reviewed.
 - **No real callers yet.** Every number above comes from team-written text, not real speech. The imported Sarvam call transcripts will be the first real test set. They are blocked until the Sarvam analytics key works.
+
+## From a real stumble to a permanent safeguard (23 Dec)
+
+On /transcripts.html → Review, each finding now has **Real problem / False alarm / Undo** (stored sealed on the server, never published) and, for a real problem, **Draft a test from this**:
+
+1. The draft proposes a made-up conversation of the same shape: each caller line becomes a team-written line that Shesh's rules read the same way. The line where Shesh stumbled is marked; the reviewer rewrites it so it fails the same way, and sets what Shesh *should* do on each line.
+2. "See what Shesh does now" replays the draft through the live engine.
+3. "Approve test" is refused if any line repeats the caller (4 words in a row, or a whole line of 3+ words) or holds a long number. The original is looked up on the server, so caller words never travel back from the browser.
+4. `MONITOR_TOKEN=… node tools/pull-regressions.mjs` downloads approved tests into `eval/regressions.json` (no reviewer names). Tests Shesh already passes are `regression` and run in the deploy gate **strictly** (any mismatch blocks the release); the rest are `regression-open`, the fix list. After a fix, `--recheck` moves them into the gate.
+
+Proven once, end to end on a local server: a made-up upload with a frustrated caller → flagged → marked real → a copied line was refused → a rewritten line ("yaar rakam khate mein pahunchi hi nahi") showed Shesh asking the problem again → approved → pulled as open → `neverReceived` fixed for "<verb> hi nahi" → `--recheck` made it a guard → undoing the fix made the deploy gate BLOCK. That seed test (r-11135c68) is labelled as developer-written.
+
+Limits: the suggested lines come from a fixed bank of team-written lines, not a model; the person still writes the stumbling line. Website findings have no words, so their tests are written from scratch.

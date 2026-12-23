@@ -113,4 +113,7 @@ export async function readFeedback(max = 2000) {
 const TURN_DAYS = Number(process.env.TURN_LOG_DAYS || 30);
 export async function logTurn(ev) { await backend.push('turn:' + new Date().toISOString().slice(0, 10), seal(ev), TURN_DAYS * 86400); }
 export async function readTurns(day, max = 5000) { const raw = await backend.range('turn:' + day, -max, -1) || []; return raw.map(open).filter(Boolean); }
+// Regression tests approved by the team (synthetic words only) and reviewer verdicts. Kept until removed.
+export async function logRegression(t) { await backend.push('regress:tests', seal(t), 3650 * 86400); }
+export async function readRegressions(max = 2000) { const raw = await backend.range('regress:tests', -max, -1) || []; return raw.map(open).filter(Boolean); }
 export async function ping() { const k = 'health:ping'; await backend.set(k, seal({ t: Date.now() }), 60); return !!open(await backend.get(k)); }

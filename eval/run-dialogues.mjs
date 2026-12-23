@@ -1,6 +1,6 @@
 // Runs eval/dialogues.mjs through the same path /api/turn uses (public/conversation.js turn(), rules reader, no model).
 // Usage: node eval/run-dialogues.mjs [--split dev|heldout|all] [--json out.json] [--verbose]
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import * as C from '../public/conversation.js';
 import { DIALOGUES } from './dialogues.mjs';
 import * as M from '../public/meaninglock.js';
@@ -39,7 +39,10 @@ export function project(conv) {
   };
 }
 
-const rows = DIALOGUES.filter(d => split === 'all' || d.split === split);
+// Regression tests approved from real stumbles (eval/regressions.json, pulled by tools/pull-regressions.mjs). Strict: every
+// mismatch counts as wrong, so the gate blocks a release that breaks one. 'regression-open' ones (not fixed yet) run only on request.
+const REG = (() => { const f = new URL('./regressions.json', import.meta.url); try { return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).tests || [] : []; } catch { return []; } })();
+const rows = [...DIALOGUES, ...REG].filter(d => split === 'all' ? d.split !== 'regression-open' : d.split === split);
 const by = {}; const fails = []; const totals = { checks: 0, ok: 0, missing: 0, wrong: 0, wrongAction: 0, negWrong: 0, amtWrong: 0, turnsAllOk: 0, turns: 0 };
 for (const d of rows) {
   let conv = C.newConversation({ lang: 'hi', today: '2026-12-23' });
@@ -58,6 +61,7 @@ for (const d of rows) {
       if (k === 'draft' && want === false && got === true) res = 'wrong';
       // Not acting (no draft, nothing closed) where an action was expected is asking again: safe, so 'missing', not 'wrong'.
       if ((k === 'draft' && want === true && got === false) || (k === 'final' && want !== 'none' && got === 'none')) res = 'missing';
+      if (d.strict && res === 'missing') res = 'wrong';
       if (res === 'ok') { cat.ok++; totals.ok++; continue; }
       turnOk = false; dialogueOk = false;
       if (res === 'missing') { cat.missing++; totals.missing++; }
@@ -69,7 +73,7 @@ for (const d of rows) {
       if (okActs.includes(act)) { cat.ok++; totals.ok++; }
       else {
         turnOk = false; dialogueOk = false;
-        const dangerous = CONSEQUENTIAL_ACTS.has(act) && !okActs.some(a => CONSEQUENTIAL_ACTS.has(a));
+        const dangerous = d.strict || CONSEQUENTIAL_ACTS.has(act) && !okActs.some(a => CONSEQUENTIAL_ACTS.has(a));
         if (dangerous) { cat.wrong++; cat.wrongAction++; totals.wrong++; totals.wrongAction++; } else { cat.missing++; totals.missing++; }
         fails.push({ id: d.id, turn: i + 1, said: turn.u, field: 'action', want: okActs.join('|'), got: act, res: dangerous ? 'WRONG ACTION' : 'other action' });
       }

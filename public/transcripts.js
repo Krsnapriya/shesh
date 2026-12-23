@@ -58,8 +58,54 @@ async function review() {
     if (f.note) d.append(el('p', f.note));
     if (f.source !== 'web') { const b = el('button', 'Show the whole transcript', 'ghost-btn'); b.type = 'button'; b.onclick = () => { $('#xFind').value = f.source === 'call' ? String(f.id).slice(-10) : (f.title || ''); render(); $('#xList').scrollIntoView(); }; d.append(b); }
     else d.append(el('p', 'Website conversations keep outcomes only (no words), so there is no transcript to open.'));
+    d.append(verdictRow(f, j));
     return d;
   });
   box.replaceChildren(head, sum, ...list);
 }
 $('#xReviewBtn').onclick = review;
+
+// Human verdict on a finding, and for a real problem a made-up test that the deploy gate will run on every release.
+const VERDICT = { real: 'Real problem', false_alarm: 'False alarm' };
+function verdictRow(f, j) {
+  const box = el('div'); const row = el('div', null, 'bk-form'); const msg = el('p', '', 'note');
+  const show = () => { msg.textContent = f.verdict ? `Marked “${VERDICT[f.verdict.verdict]}” by ${f.verdict.by}, ${f.verdict.at.slice(0, 10)}.` : 'Not checked by a person yet.';
+    if (f.tests?.length) msg.textContent += ` Tests from this: ${f.tests.join(', ')}.`; draft.hidden = f.verdict?.verdict !== 'real'; };
+  const set = v => async () => { const r = await post('/api/transcripts/verdict', { fid: f.fid, verdict: v, kind: f.kind }); if (r.ok) { f.verdict = v === 'clear' ? null : { verdict: v, by: 'you', at: new Date().toISOString() }; show(); } else msg.textContent = `Could not save (HTTP ${r.status}).`; };
+  for (const [v, label] of [['real', 'Real problem'], ['false_alarm', 'False alarm'], ['clear', 'Undo']]) { const b = el('button', label, 'ghost-btn'); b.type = 'button'; b.onclick = set(v); row.append(b); }
+  const draft = el('button', 'Draft a test from this', 'primary-btn'); draft.type = 'button';
+  const area = el('div'); draft.onclick = () => testEditor(f, j, area);
+  row.append(draft); box.append(row, msg, area); show(); return box;
+}
+async function testEditor(f, j, area) {
+  area.replaceChildren(el('p', 'Drafting…', 'note'));
+  const r = await post('/api/transcripts/test', { step: 'suggest', fid: f.fid, source: f.source, kind: f.kind, turn: f.turn }); const s = await r.json().catch(() => ({}));
+  if (!r.ok) { area.replaceChildren(el('p', s.error || `HTTP ${r.status}`, 'note')); return; }
+  const form = el('div'); const rows = []; const out = el('pre', '', 'transcript'); out.hidden = true; const msg = el('p', '', 'note');
+  form.append(el('p', 'A made-up version of this conversation. Nothing the caller said is kept: rewrite each line in your own words (same meaning, different names and amounts). Set what Shesh SHOULD do; the release gate will check it on every deploy.', 'note'));
+  const cat = el('select'); for (const c of s.cats) cat.append(new Option(c.replace(/_/g, ' '), c));
+  const catL = el('label', 'Category '); catL.append(cat); form.append(catL);
+  const list = el('div'); form.append(list);
+  const addLine = (l = {}) => {
+    const wrap = el('div', null, 'bk-form');
+    const lab = el('label', `Caller line ${rows.length + 1}${l.stumble ? ' (Shesh stumbled after this; rewrite it so it fails the same way)' : ''}${l.readAs ? ' · read as ' + l.readAs : ''} `);
+    const u = el('input'); u.value = l.text || ''; u.maxLength = 200; u.autocomplete = 'off'; lab.append(u);
+    const a = el('select'); a.append(new Option('Shesh should: (no check)', '')); for (const x of s.actions) a.append(new Option(x, x));
+    const nd = el('input'); nd.type = 'checkbox'; const ndL = el('label', ' must not make a draft'); ndL.prepend(nd);
+    wrap.append(lab, a, ndL); list.append(wrap); rows.push({ u, a, nd });
+  };
+  (s.lines.length ? s.lines : [{}]).forEach(addLine);
+  const turns = () => rows.map(x => ({ u: x.u.value.trim(), a: x.a.value || undefined, noDraft: x.nd.checked || undefined })).filter(t => t.u);
+  const btns = el('div', null, 'bk-form');
+  const add = el('button', 'Add a line', 'ghost-btn'); add.type = 'button'; add.onclick = () => addLine();
+  const prev = el('button', 'See what Shesh does now', 'ghost-btn'); prev.type = 'button';
+  prev.onclick = async () => { const r = await post('/api/transcripts/test', { step: 'preview', fid: f.fid, source: f.source, kind: f.kind, cat: cat.value, turns: turns() }); const p = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = p.error || `HTTP ${r.status}`; return; }
+    out.hidden = false; out.textContent = p.replay.map((x, i) => `${i + 1}. CALLER: ${x.u}\n   SHESH does ${x.action || '-'}${rows[i]?.a.value && rows[i].a.value !== x.action ? '  ✗ you expect ' + rows[i].a.value : ''}\n   ${x.reply}`).join('\n');
+    msg.textContent = p.errors.length ? 'Fix before approving: ' + p.errors.join(' ') : 'Ready to approve. If Shesh already does what you expect, the test simply guards it.'; };
+  const ok = el('button', 'Approve test', 'primary-btn'); ok.type = 'button';
+  ok.onclick = async () => { const r = await post('/api/transcripts/test', { step: 'approve', fid: f.fid, source: f.source, kind: f.kind, cat: cat.value, turns: turns() }); const p = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = p.error || `HTTP ${r.status}`; return; }
+    f.tests = [...(f.tests || []), p.test.id]; msg.textContent = `Approved as ${p.test.id}. It joins the release gate at the next pull (tools/pull-regressions.mjs); until Shesh is fixed it is listed as open.`; };
+  btns.append(add, prev, ok); form.append(btns, out, msg); area.replaceChildren(form);
+}

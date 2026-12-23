@@ -436,7 +436,29 @@ export async function handler(req,res){
       if(url.pathname==='/api/transcripts/delete'){await S.forgetImported(b.id);return json(res,200,{ok:true});}
       if(url.pathname==='/api/transcripts/review'){const R=await import('./channels/reviewer.mjs'),St=await import('./channels/store.mjs');const days=Math.min(Math.max(Number(b.days)||7,1),30);const web=[];
         for(let i=0;i<days;i++){const d=new Date(Date.now()-i*86400000).toISOString().slice(0,10);try{web.push(...await St.readTurns(d));}catch{}}
-        return json(res,200,{...R.reviewAll({calls:await S.recentCalls(),imported:await S.importedTranscripts(),web}),kinds:R.KINDS,days});}
+        const G=await import('./channels/regressions.mjs');const r=R.reviewAll({calls:await S.recentCalls(),imported:await S.importedTranscripts(),web});
+        for(const f of r.findings){f.fid=G.findingId(f);try{f.verdict=await St.loadAny('verdict',f.fid);}catch{}}
+        const tests=await St.readRegressions().catch(()=>[]);for(const f of r.findings)f.tests=tests.filter(t=>t.from?.fid===f.fid).map(t=>t.id);
+        return json(res,200,{...r,kinds:R.KINDS,days,actions:G.ACTIONS,cats:G.CATS});}
+      // A team member's call on a finding: real problem or false alarm. Stored sealed, never published.
+      if(url.pathname==='/api/transcripts/verdict'){const St=await import('./channels/store.mjs');if(!/^[a-f0-9]{16}$/.test(String(b.fid))||!['real','false_alarm','clear'].includes(b.verdict))return json(res,400,{error:'Bad request'});
+        if(b.verdict==='clear')await St.forgetAny('verdict',b.fid);else await St.saveAny('verdict',b.fid,{verdict:b.verdict,kind:String(b.kind||'').slice(0,30),by,at:new Date().toISOString()},365*86400);return json(res,200,{ok:true});}
+      // Test drafting: a made-up conversation of the same shape, what Shesh does with it today, and approval into the regression set.
+      if(url.pathname==='/api/transcripts/test'){const R=await import('./channels/reviewer.mjs'),G=await import('./channels/regressions.mjs'),St=await import('./channels/store.mjs');
+        if(!/^[a-f0-9]{16}$/.test(String(b.fid)))return json(res,400,{error:'Bad request'});
+        // The original conversation, found again on the server (the browser never sends caller words back for checking).
+        const calls=await S.recentCalls(),imp=await S.importedTranscripts();let turns=null;
+        for(const c of calls)if(['call'].includes(b.source)&&G.findingId({source:'call',id:c.interactionId||c.id,kind:b.kind})===b.fid)turns=R.callTurns(c.log);
+        for(const x of imp)if(b.source==='uploaded'&&G.findingId({source:'uploaded',id:x.id,kind:b.kind})===b.fid)turns=R.textTurns(x.text);
+        if(b.source==='web')turns=[];
+        if(!turns)return json(res,404,{error:'That conversation is no longer held.'});
+        const original=turns.filter(t=>t.who==='caller').map(t=>t.text||'');
+        if(b.step==='suggest')return json(res,200,{lines:await G.suggestDraft(turns,Number(b.turn)),actions:G.ACTIONS,cats:G.CATS});
+        const draft={cat:b.cat,kind:b.kind,turns:Array.isArray(b.turns)?b.turns.slice(0,10):[]};
+        if(b.step==='preview')return json(res,200,{replay:await G.replay(draft.turns.map(t=>String(t.u||'')).filter(Boolean)),errors:G.checkDraft(draft,original)});
+        if(b.step==='approve'){const errors=G.checkDraft(draft,original);if(errors.length)return json(res,400,{error:errors.join(' '),errors});
+          const t=G.toTest(draft,by,b.fid);await St.logRegression(t);if(!(await St.loadAny('verdict',b.fid)))await St.saveAny('verdict',b.fid,{verdict:'real',kind:b.kind,by,at:t.at},365*86400);return json(res,200,{ok:true,test:t});}
+        return json(res,400,{error:'Bad request'});}
       return json(res,404,{error:'Not found'});
     }
     // Monitor digest for the scheduled GitHub check: kinds, counts and short ids only. No words, so it is safe for a public issue.
@@ -449,6 +471,12 @@ export async function handler(req,res){
       const r=R.reviewAll({calls:await S.recentCalls(),imported:[],web});
       const fresh=r.findings.filter(f=>Date.parse(f.at||0)>=since).map(f=>({source:f.source,id:'…'+String(f.id).slice(-6),kind:f.kind,at:f.at}));
       return json(res,200,{since:new Date(since).toISOString(),findings:fresh,kinds:R.KINDS,reviewed:r.reviewed});
+    }
+    // Approved regression tests for tools/pull-regressions.mjs (synthetic words only; same token as the digest).
+    if(url.pathname==='/api/monitor/regressions'&&req.method==='GET'){
+      const tok=String(process.env.MONITOR_TOKEN||''),got=String(req.headers['x-monitor-token']||'');
+      if(tok.length<16||got.length!==tok.length||!timingSafeEqual(Buffer.from(got),Buffer.from(tok)))return json(res,403,{error:'Forbidden'});
+      const St=await import('./channels/store.mjs');return json(res,200,{tests:await St.readRegressions()});
     }
     // Health: is the server up and can it reach its store? No secrets, no counts.
     if(url.pathname==='/api/health'&&req.method==='GET'){

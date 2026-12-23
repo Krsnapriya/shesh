@@ -1,0 +1,23 @@
+{
+ "note": "Approved on /transcripts.html from real stumbles; synthetic words only. regression = in the deploy gate; regression-open = still to fix. r-11135c68 is a seed written by the developer to prove the loop (from a made-up upload, not a real call).",
+ "tests": [
+  {
+   "id": "r-11135c68",
+   "cat": "asr_errors",
+   "split": "regression",
+   "strict": true,
+   "from": {
+    "seed": true,
+    "kind": "frustrated"
+   },
+   "at": "2026-12-23",
+   "turns": [
+    {
+     "u": "yaar rakam khate mein pahunchi hi nahi",
+     "e": {},
+     "a": "CONFIRM_CRITICAL_NEGATION"
+    }
+   ]
+  }
+ ]
+}
