@@ -87,3 +87,11 @@ Data in Upstash is not touched by a rollback. Every stored item has its own TTL,
 6. Rate limits are per IP (shared Wi-Fi or mobile NAT users share them).
 7. Not yet checked on real Android/iOS devices.
 8. `/api/capabilities` lists 11 voice language codes; only hi/en/te get understood and translated.
+
+## 23 Dec update: accounts and call transcripts
+
+- **Team:** existing passkey accounts (an admin invites people from the Officer console). New page `/transcripts.html` lists every helpline call Shesh holds, with search, per-call and bulk `.txt` download, a link to the Sarvam recording, and **upload of transcripts exported from Sarvam** (`.txt/.json/.csv`; long numbers removed). Access: team passkey, officer PIN or phone-calls PIN. Public accounts and the demo PIN are refused.
+- **Call retention** changed from 7 to **90 days** (`CALL_TRANSCRIPT_DAYS`). The call's opening line now tells callers "90 days". Calls made before this change were promised 7 days, have already expired, and were not resurrected.
+- **Testers and workers:** optional passkey accounts at `/account.html` (nickname only; digits stripped). Reports and help-desk cases sent while signed in are listed on the account. Self-delete is available. Accounts cannot open any team page.
+- **Blocker:** past calls exist only in Sarvam. Shesh has no Sarvam API key, so they cannot be pulled automatically; the team must export them from Sarvam and upload them on `/transcripts.html`.
+- Tests: `tests/accounts.test.mjs` (software passkey, sign-up/sign-in/delete, report and case linking, transcript upload/scrub/access). 295/295 pass.

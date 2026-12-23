@@ -90,8 +90,8 @@ turn**, and Shesh's rules decide the reply (`channels/sarvam-agent.mjs`, `POST /
 - Replies are Shesh's: the same rules, read-backs and checked English/Telugu lines as the web. OTPs and account
   numbers are removed before anything else sees them.
 - **What this cannot guarantee:** that Sarvam's model passes the caller's words, or says Shesh's text, word for word. Every reply Shesh decided is kept
-  for 7 days (`callLog`), so a call can be compared with the transcript in Sarvam's Agent Analytics.
-- **Kept 7 days for the help desk.** After the caller's yes, Shesh keeps the caller's words (numbers redacted), its own
+  for 90 days (`callLog`; 7 days before 23 Dec 2026), so a call can be compared with the transcript in Sarvam's Agent Analytics.
+- **Kept 90 days for the help desk** (7 days for calls before 23 Dec 2026). After the caller's yes, Shesh keeps the caller's words (numbers redacted), its own
   replies and the request draft for 7 days; the start line says so, and "मेरा डेटा हटाओ" / "delete my data" erases the
   call (and any call it continued) and hangs up. Officer console → **Phone calls** shows each call: status (live, case
   ready, ended by the caller, dropped mid-conversation, continued later), the case and first step, the draft to file

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2ecdf"><title>shesh. · Your account</title>
+<link rel="stylesheet" href="./paper-fonts.css"><link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="./site-nav.css"><link rel="stylesheet" href="./breaker.css"></head>
+<body class="bk">
+<header class="bar">
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Your account</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill">Optional · no password</span></div>
+  <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./breaker.html">Beta testing</a><a href="./privacy.html">Privacy</a></nav>
+</header>
+<main class="call-main" data-no-track>
+  <section class="call-intro">
+    <span class="kicker">Sign in with your fingerprint, face or phone screen lock</span>
+    <h1>Your Shesh account</h1>
+    <p>You do not need an account to use Shesh. With one, the bug reports and help-desk cases you send are kept together so you can find them again. Shesh uses a <b>passkey</b>: your phone or computer unlocks it, so there is no password to remember or steal. We never ask for your phone number, UAN, Aadhaar or OTP.</p>
+  </section>
+  <section class="call-panel" id="uOut">
+    <h2><span class="num" aria-hidden="true">01</span>Create an account</h2>
+    <form id="uNew" class="bk-form fb-form">
+      <label>Name or nickname (no phone numbers)<input id="uName" maxlength="40" autocomplete="nickname"></label>
+      <label>I am a<select id="uRole"><option value="tester">Beta tester</option><option value="worker">Worker (or helping one)</option></select></label>
+      <button class="primary-btn" type="submit">Create account with a passkey</button>
+    </form>
+    <h2><span class="num" aria-hidden="true">02</span>Already have one?</h2>
+    <div class="bk-form"><button id="uIn" class="primary-btn" type="button">Sign in with my passkey</button></div>
+    <p class="note">Shesh team members sign in on the <a href="./authority.html">Officer console</a> instead; call transcripts are on the <a href="./transcripts.html">team transcripts page</a>.</p>
+  </section>
+  <section class="call-panel" id="uIn2" hidden>
+    <h2 id="uHello"></h2>
+    <div id="uMine"></div>
+    <div class="bk-form">
+      <button id="uLogout" class="ghost-btn" type="button">Sign out</button>
+      <button id="uDelete" class="ghost-btn" type="button">Delete my account</button>
+    </div>
+    <p class="note">Deleting the account removes your name and the list below. Reports and cases already sent stay with the team until they expire (90 days), see <a href="./privacy.html">Privacy</a>.</p>
+  </section>
+  <p class="note" id="uMsg" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="account.js"></script>
+<script type="module" src="activity.js"></script>
+</body></html>

@@ -93,7 +93,7 @@ test('a call dropped mid-conversation continues when the same caller dials again
     const say = async (id, utterance, caller) => (await call(port, { interaction_id: id, utterance, caller })).json();
     const calls = async (pin = PIN) => fetch(`http://127.0.0.1:${port}/api/cases/phone-calls`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
     // Call 1: consent, the problem, then the line drops (no बंद करो).
-    assert.match((await say('c1', 'हाँ', 'hashA')).say, /7 दिन/, 'the start line says how long Shesh keeps the call');
+    assert.match((await say('c1', 'हाँ', 'hashA')).say, /90 दिन/, 'the start line says how long Shesh keeps the call');
     const q = (await say('c1', 'PF क्लेम settled दिखा रहा है पर पैसा नहीं आया', 'hashA')).say;
     assert.match(q, /सही समझी/);
     // Call 2, same caller: after consent, Shesh continues with the question that was waiting.

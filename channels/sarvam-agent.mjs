@@ -17,9 +17,10 @@ import * as store from './store.mjs';
 import { issueOf } from '../public/resolution.js';
 import { caseSheet, sheetText } from '../public/helpsheet.js';
 
-// A call's record (caller's words after consent, Shesh's replies, the draft) is kept 7 days so a help desk can follow
+// A call's record (caller's words after consent, Shesh's replies, the draft) is kept CALL_DAYS (default 90) days so the help desk can follow
 // up; the start line says so and "मेरा डेटा हटाओ" erases it. A dropped call can be resumed by the same caller for 48 h.
-const TTL = 7 * 86400;
+const CALL_DAYS = Number(process.env.CALL_TRANSCRIPT_DAYS || 90);
+const TTL = CALL_DAYS * 86400;
 const RESUME_SEC = 48 * 3600;
 const LIVE_MS = 90 * 1000;
 const MAX_TURNS = 60;
@@ -66,9 +67,9 @@ const LINES = {
     'te-IN': 'నమస్తే, నేను శేష్. పీఎఫ్ డబ్బులు ఆగిపోతే సహాయం చేస్తాను. ఈ కాల్ Sarvam ద్వారా జరుగుతోంది; రికార్డింగ్, రాతప్రతిని Sarvam భారతదేశంలో ఉంచుతుంది. మీ UAN, ఆధార్, OTP లేదా బ్యాంక్ ఖాతా నంబర్ చెప్పవద్దు. కొనసాగించాలా? అవును లేదా కాదు.',
   },
   start: {
-    'hi-IN': 'ठीक है। आपकी बात हेल्प डेस्क के लिए 7 दिन रखी जाएगी; मिटाने के लिए “मेरा डेटा हटाओ” कहिए। अब अपनी PF की बात अपने शब्दों में बताइए: क्या हुआ है?',
-    'en-IN': 'Okay. Shesh keeps what you say for 7 days so a help desk can follow up; say “delete my data” to erase it. Now tell me in your own words what happened with your PF.',
-    'te-IN': 'సరే. హెల్ప్ డెస్క్ కోసం మీ మాటలు 7 రోజులు ఉంచుతాము; తొలగించాలంటే “నా డేటా తొలగించు” అనండి. ఇప్పుడు మీ పీఎఫ్ విషయం ఏమైందో మీ మాటల్లో చెప్పండి.',
+    'hi-IN': `ठीक है। आपकी बात हेल्प डेस्क के लिए ${CALL_DAYS} दिन रखी जाएगी; मिटाने के लिए “मेरा डेटा हटाओ” कहिए। अब अपनी PF की बात अपने शब्दों में बताइए: क्या हुआ है?`,
+    'en-IN': `Okay. Shesh keeps what you say for ${CALL_DAYS} days so a help desk can follow up; say “delete my data” to erase it. Now tell me in your own words what happened with your PF.`,
+    'te-IN': `సరే. హెల్ప్ డెస్క్ కోసం మీ మాటలు ${CALL_DAYS} రోజులు ఉంచుతాము; తొలగించాలంటే “నా డేటా తొలగించు” అనండి. ఇప్పుడు మీ పీఎఫ్ విషయం ఏమైందో మీ మాటల్లో చెప్పండి.`,
   },
   resume: {
     'hi-IN': 'पिछली कॉल बीच में कट गई थी। वहीं से आगे बढ़ते हैं।',
@@ -194,7 +195,7 @@ export const callerKey = raw => { const s = String(raw ?? '').trim();
   return s && !/^(unknown|null|undefined|none)$/i.test(s) ? createHash('sha256').update(`sarvam-caller|${process.env.PHONE_SALT || 'shesh-dev-salt-change-me'}|${s}`).digest('hex').slice(0, 32) : ''; };
 const callerOf = body => callerKey(body.caller ?? body.user_identifier ?? body.userIdentifier);
 
-async function indexAdd(id) { const ix = (await store.loadAny('sarvam-index', 'calls')) || []; if (!ix.includes(id)) { ix.unshift(id); await store.saveAny('sarvam-index', 'calls', ix.slice(0, 100), TTL); } }
+async function indexAdd(id) { const ix = (await store.loadAny('sarvam-index', 'calls')) || []; if (!ix.includes(id)) { ix.unshift(id); await store.saveAny('sarvam-index', 'calls', ix.slice(0, 2000), TTL); } }
 async function indexDrop(id) { const ix = (await store.loadAny('sarvam-index', 'calls')) || []; if (ix.includes(id)) await store.saveAny('sarvam-index', 'calls', ix.filter(x => x !== id), TTL); }
 // The same caller's last call, if it stopped mid-conversation less than 48 h ago and no later call has taken it over.
 async function resumable(caller, id) {
@@ -382,4 +383,26 @@ export async function recentCalls() {
 export async function callLog(id) {
   const st = await store.loadAny('sarvam', String(id || ''));
   return st ? { consent: st.consent, turns: st.turns, said: st.said } : null;
+}
+
+/* Transcripts the team uploads (exported from Sarvam's call logs, or older calls). Team-only, sealed, 90 days. */
+const IMPORT_TTL = CALL_DAYS * 86400;
+export async function importTranscript({ title, text, by }) {
+  const t = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (t.length < 10) return { status: 400, body: { error: 'The file is empty.' } };
+  if (t.length > 300000) return { status: 413, body: { error: 'Too long (300,000 characters max per file).' } };
+  const id = 'imp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  // Long digit runs (OTP, UAN, account, phone) never get stored.
+  const clean = t.replace(/(?<!\d)\d{6,18}(?!\d)/g, '[number removed]');
+  await store.saveAny('call-import', id, { id, title: String(title || 'Uploaded transcript').slice(0, 120), text: clean, by: String(by || 'team').slice(0, 60), at: new Date().toISOString() }, IMPORT_TTL);
+  const ix = (await store.loadAny('call-import-index', 'all')) || []; ix.unshift(id); await store.saveAny('call-import-index', 'all', ix.slice(0, 2000), IMPORT_TTL);
+  return { status: 200, body: { ok: true, id } };
+}
+export async function importedTranscripts() {
+  const ix = (await store.loadAny('call-import-index', 'all')) || [];
+  return (await Promise.all(ix.map(id => store.loadAny('call-import', id)))).filter(Boolean);
+}
+export async function forgetImported(id) {
+  await store.forgetAny('call-import', String(id));
+  const ix = (await store.loadAny('call-import-index', 'all')) || []; await store.saveAny('call-import-index', 'all', ix.filter(x => x !== id), IMPORT_TTL);
 }

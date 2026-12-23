@@ -301,7 +301,7 @@ export async function handler(req,res){
       const b=await readJSON(req,16*1024);
       // A passkey session becomes a trusted identity with its role; a PIN stays a string and cases.mjs maps it to a role.
       if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
-      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); if(!(await (await import('./channels/store.mjs')).countToday('web-desk-ip:'+ip,Number(process.env.WEB_DESK_PER_IP||5))))return json(res,429,{error:'This connection has sent the most cases allowed today. Try tomorrow or call the helpline.'}); return send(await C.createFromWeb(b)); }
+      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); if(!(await (await import('./channels/store.mjs')).countToday('web-desk-ip:'+ip,Number(process.env.WEB_DESK_PER_IP||5))))return json(res,429,{error:'This connection has sent the most cases allowed today. Try tomorrow or call the helpline.'}); const o=await C.createFromWeb(b); if(o.status===200){try{const U=await import('./channels/users.mjs');await U.remember(await U.userOf(req),'cases',o.body.caseId);}catch{}} return send(o); }
       if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/call-recording'){   // the call's audio, fetched from Sarvam's recordings API and passed through (never stored)
         const S=await import('./channels/sarvam-agent.mjs');
@@ -309,7 +309,7 @@ export async function handler(req,res){
         if(!officer&&!S.phoneCallsPinOk(b.pin)&&!C.realRoleOfPin(b.pin))return json(res,403,{error:'Sign in with the officer or phone-calls PIN (the demo PIN never opens real calls).'});
         const iid=String(b.interactionId||'');
         if(!/^\d{8}\/[A-Za-z0-9:._-]{4,80}$/.test(iid))return json(res,400,{error:'Bad interaction id.'});
-        if(!(await S.recentCalls()).some(c=>c.interactionId===iid))return json(res,404,{error:'Not a call in the last 7 days.'});
+        if(!(await S.recentCalls()).some(c=>c.interactionId===iid))return json(res,404,{error:'Not a call Shesh still holds.'});
         const m=/\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE||''));
         const key=process.env.SARVAM_API_KEY||'';
         if(!m||!key)return json(res,501,{error:'Recording playback needs SARVAM_API_KEY (or SARVAM_ANALYTICS_KEY) and SARVAM_CALL_LOG_BASE on the server. Use the Sarvam link instead.'});
@@ -397,6 +397,35 @@ export async function handler(req,res){
       try{const St=await import('./channels/store.mjs');if(await St.countToday('act-ip:'+ip,Number(process.env.ACTIVITY_PER_IP||1500)))await St.logActivity(ev);}catch{}
       return json(res,200,{ok:true});
     }
+    // Public accounts (testers, workers): passkeys, see channels/users.mjs.
+    if(url.pathname.startsWith('/api/account/')){
+      const U=await import('./channels/users.mjs');
+      const reply=r=>{const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};if(r.cookie)h['Set-Cookie']=r.cookie;res.writeHead(r.status,h);return res.end(JSON.stringify(r.body));};
+      if(url.pathname==='/api/account/me'&&req.method==='GET')return json(res,200,{user:U.publicView(await U.userOf(req))});
+      if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
+      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const b=await readJSON(req,20000);
+      if(url.pathname==='/api/account/register-options'){const St=await import('./channels/store.mjs');if(!(await St.countToday('acct-ip:'+ip,Number(process.env.ACCOUNTS_PER_IP||10))))return json(res,429,{error:'Too many new accounts from this connection today.'});return reply(await U.registerOptions(req,b));}
+      if(url.pathname==='/api/account/register')return reply(await U.registerFinish(req,b));
+      if(url.pathname==='/api/account/login-options')return reply(await U.loginOptions(req));
+      if(url.pathname==='/api/account/login')return reply(await U.loginFinish(req,b));
+      if(url.pathname==='/api/account/logout')return reply({status:200,body:{ok:true},cookie:U.logoutCookie()});
+      if(url.pathname==='/api/account/delete')return reply(await U.deleteAccount(await U.userOf(req)));
+      return json(res,404,{error:'Not found'});
+    }
+    // Team-only call transcripts: Shesh's own record of every helpline call plus transcripts the team uploads.
+    if(url.pathname.startsWith('/api/transcripts/')&&req.method==='POST'){
+      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs'),S=await import('./channels/sarvam-agent.mjs');
+      const b=await readJSON(req,400000);const officer=await A.liveOfficer(req);
+      const role=officer?.role||C.realRoleOfPin(b.pin)||(S.phoneCallsPinOk(b.pin)?'phone':null);
+      if(!role||role==='helpdesk'&&url.pathname!=='/api/transcripts/list')return json(res,403,{error:'Sign in as a team member (passkey, officer PIN or phone-calls PIN). The demo PIN never opens real calls.'});
+      const by=officer?.name||role;
+      if(url.pathname==='/api/transcripts/list')return json(res,200,{calls:await S.recentCalls(),imported:await S.importedTranscripts(),you:{name:by,role}});
+      if(url.pathname==='/api/transcripts/import'){const o=await S.importTranscript({title:b.title,text:b.text,by});return json(res,o.status,o.body);}
+      if(url.pathname==='/api/transcripts/delete'){await S.forgetImported(b.id);return json(res,200,{ok:true});}
+      return json(res,404,{error:'Not found'});
+    }
     // Health: is the server up and can it reach its store? No secrets, no counts.
     if(url.pathname==='/api/health'&&req.method==='GET'){
       const St=await import('./channels/store.mjs');let store=false;try{store=await St.ping();}catch{}
@@ -415,6 +444,7 @@ export async function handler(req,res){
         expected:txt(b.expected,800),actual:txt(b.actual,800),steps:txt(b.steps,1200),comments:txt(b.comments,1200),contact:txt(b.contact,120)};
       if(!r.expected&&!r.actual&&!r.comments)return json(res,400,{error:'Please say what you expected or what happened.'});
       if(b.diagnostics===true){r.device=/mobile|android|iphone/i.test(String(req.headers['user-agent']||''))?'mobile':'desktop';r.ua=String(req.headers['user-agent']||'').slice(0,160);if(/^[a-z0-9]{8,32}$/.test(String(b.sid||'')))r.sid=b.sid;}
+      try{const U=await import('./channels/users.mjs');const u=await U.userOf(req);if(u){r.account=u.name+' ('+u.role+')';await U.remember(u,'reports',r.id);}}catch{}
       try{await St.logFeedback(r);}catch{return json(res,503,{error:'Could not save the report right now. Please try again, or open a GitHub issue.'});}
       return json(res,200,{ok:true,id:r.id});
     }

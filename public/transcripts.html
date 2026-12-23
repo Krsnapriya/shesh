@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2ecdf"><meta name="robots" content="noindex">
+<title>shesh. · Call transcripts (team only)</title>
+<link rel="stylesheet" href="./paper-fonts.css"><link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="./site-nav.css"><link rel="stylesheet" href="./breaker.css"></head>
+<body class="bk">
+<header class="bar">
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Call transcripts</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill">Private · team only</span></div>
+  <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./authority.html">Officer console</a><a href="./activity.html">Activity</a><a href="./account.html">Account</a></nav>
+</header>
+<main class="call-main" data-no-track>
+  <section class="call-intro">
+    <span class="kicker">Helpline 080 6427 2179 · Sarvam</span>
+    <h1>Call transcripts</h1>
+    <p>Real callers' words, for the Shesh team only. Every helpline call Shesh handles is kept here 90 days (calls before 23 Dec 2026 were promised 7 days and have expired). The audio stays with Sarvam. Older calls can be added by uploading the transcript exported from Sarvam's call logs.</p>
+  </section>
+  <section class="call-panel">
+    <form id="xForm" class="bk-form">
+      <label>Officer or phone-calls PIN (not needed if you signed in with a passkey)<input id="xPin" type="password" autocomplete="off"></label>
+      <button class="primary-btn" type="submit">Show transcripts</button>
+    </form>
+    <p class="note" id="xMsg" role="status" aria-live="polite"></p>
+  </section>
+  <section class="call-panel" id="xTools" hidden>
+    <div class="bk-form"><label>Search<input id="xFind" autocomplete="off" placeholder="word, case id, language"></label><button id="xAll" class="ghost-btn" type="button">Download all (.txt)</button></div>
+    <form id="xUp" class="bk-form">
+      <label>Upload transcripts exported from Sarvam (.txt, .json, .csv; several at once)<input id="xFiles" type="file" multiple accept=".txt,.json,.csv,.md,text/plain,application/json,text/csv"></label>
+      <button class="primary-btn" type="submit">Upload</button>
+    </form>
+    <p class="note">Long numbers (OTP, UAN, account, phone) are removed when a file is stored.</p>
+  </section>
+  <section class="call-panel" id="xList" hidden></section>
+</main>
+<script type="module" src="transcripts.js"></script>
+</body></html>

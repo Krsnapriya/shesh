@@ -16,3 +16,4 @@
 .bk-form.fb-form { display: grid; grid-template-columns: 1fr; gap: 12px; max-width: 640px; }
 .fb-form .fb-check { display: flex; gap: 8px; align-items: flex-start; text-transform: none; letter-spacing: 0; }
 .fb-form .fb-check input { width: auto; flex: none; margin-top: 3px; }
+pre.transcript { white-space: pre-wrap; word-break: break-word; max-height: 60vh; overflow: auto; font-size: 13px; }

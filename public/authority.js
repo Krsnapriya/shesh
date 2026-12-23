@@ -78,7 +78,7 @@ function render(v) {
     v.call.draft ? el('div', {}, el('p', { class: 'meta' }, 'Request document made during the call (file it with the member, who signs in with their own UAN and OTP):'), el('blockquote', { class: 'cm-preview', 'data-tr': '' }, v.call.draft)) : el('p', { class: 'note' }, 'No request draft was finished on the call.'),
     el('p', {}, ...docButtons(v.call)),
     el('details', {}, el('summary', {}, `Transcript (${v.call.log.length} lines)`), el('ol', { class: 'transcript' }, ...v.call.log.map(l => el('li', { class: l.who === 'caller' ? 'tx-caller' : 'tx-shesh' }, el('b', {}, l.who === 'caller' ? 'Caller: ' : 'Shesh: '), el('span', { 'data-tr': '' }, l.text)))))]
-    : [el('p', { class: 'note' }, `The call record (${v.callId}) has expired (calls are kept 7 days) or was erased by the caller. The case itself stays 90 days.`)]));
+    : [el('p', { class: 'note' }, `The call record (${v.callId}) has expired (calls are kept 90 days; calls before 23 Dec 2026 were kept 7) or was erased by the caller. The case itself stays 90 days.`)]));
   for (const tr of document.querySelectorAll('#caseRows tr')) tr.classList.toggle('on', tr.dataset.id === v.case.id);
   $('#dHeadline').replaceChildren(el('span', { class: `tag ${v.headline.id}` }, v.headline.text));
   // Buttons follow the case: a step the rules do not allow yet is greyed out and says why.
@@ -153,7 +153,7 @@ const openTx = new Set();   // transcripts the officer opened stay open across r
 async function loadCalls() {
   const j = await post('/api/cases/phone-calls', { pin: callsPin });
   $('#callsUpdated').textContent = `Updated ${new Date().toLocaleTimeString('en-IN')} · refreshes every 3 s while this tab is open`;
-  if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls listed. Calls are kept 7 days, and only calls made after 13 Dec 2026 09:28 IST (when this list started) appear here; earlier calls, with their audio, are only in Sarvam’s call log. Call 080 6427 2179 and press Refresh to see a new one.')); return; }
+  if (!j.calls.length) { $('#callList').replaceChildren(el('p', { class: 'note' }, 'No calls listed. Calls are kept 90 days (7 days before 23 Dec 2026), and only calls made after 13 Dec 2026 09:28 IST (when this list started) appear here; earlier calls, with their audio, are only in Sarvam’s call log. Call 080 6427 2179 and press Refresh to see a new one.')); return; }
   $('#callList').replaceChildren(...j.calls.map(c => el('article', { class: `call call-${c.status.key}` },
     el('h4', {}, new Date(c.started).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }), ' ', el('small', { class: 'note' }, `call ${c.id}`)),
     el('p', { class: 'meta' }, el('span', { class: `pill call-pill-${c.status.key}` }, c.status.label), ` · ${LANG_NAME[c.language] || c.language} · ${c.turns} turns`,

@@ -157,3 +157,6 @@ export async function liveOfficer(req) {
   const o = Object.values(await officers()).find(x => x.credId.slice(0, 24) === s.cred);
   return o && !o.revoked && (o.role || 'officer') === s.role ? s : null;
 }
+
+// Shared WebAuthn checks for the public (tester / worker) accounts in users.mjs.
+export const webauthn = { rp, newChallenge, takeChallenge, checkClientData, checkAuthData, b64u, unb64u };
