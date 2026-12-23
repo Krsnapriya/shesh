@@ -28,3 +28,18 @@ $('#aForm').onsubmit = async e => {
     Q.append(d);
   }
 };
+
+// Beta bug reports (the issue register). Same PIN; rendered as text only.
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+document.getElementById('aForm').addEventListener('submit', async () => {
+  const box = document.getElementById('aReports');
+  const r = await fetch('/api/feedback/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: document.getElementById('aPin').value }) });
+  if (!r.ok) { box.hidden = true; return; }
+  const { reports } = await r.json();
+  const counts = {}; for (const x of reports) counts[x.category] = (counts[x.category] || 0) + 1;
+  box.hidden = false;
+  box.innerHTML = `<h2>Bug reports <small>${reports.length} in the last 90 days</small></h2><p class="note">${Object.entries(counts).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ') || 'None yet.'}</p>` +
+    reports.map(x => `<details class="note"><summary>${esc(x.t.slice(0, 16).replace('T', ' '))} · ${esc(x.category)} · ${esc(x.workflow)} · ${esc(x.lang)} · #${esc(x.id)}</summary>` +
+      `<p><b>Expected:</b> ${esc(x.expected)}</p><p><b>Actual:</b> ${esc(x.actual)}</p><p><b>Steps:</b> ${esc(x.steps)}</p><p><b>Other:</b> ${esc(x.comments)}</p>` +
+      `<p><b>Contact:</b> ${esc(x.contact) || '—'} · <b>Device:</b> ${esc(x.device || 'not shared')} ${x.sid ? '· session ' + esc(x.sid) : ''}</p></details>`).join('');
+});

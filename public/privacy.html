@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f2ecdf"><title>shesh. · Privacy, terms and your data</title>
+<link rel="stylesheet" href="./paper-fonts.css"><link rel="stylesheet" href="./paper.css"><link rel="stylesheet" href="./site-nav.css"><link rel="stylesheet" href="./breaker.css"></head>
+<body class="bk">
+<header class="bar">
+  <a class="logo" href="./" aria-label="shesh, back to the app"><span class="word">shesh<span>.</span></span><span class="sub"><i>शेष — what remains</i><small>Privacy and terms</small></span></a>
+  <div class="bar-mid"></div>
+  <div class="bar-right"><span class="pill">Public beta · not a government service</span></div>
+  <nav class="site-nav" aria-label="Shesh pages"><a href="./">Case desk</a><a href="./breaker.html">Beta testing</a><a href="./samples.html">Sample files</a></nav>
+</header>
+<main class="call-main">
+  <section class="call-intro">
+    <span class="kicker">Plain words, no legalese</span>
+    <h1>Privacy, terms and your data</h1>
+    <p>Shesh is an independent public-beta prototype. It is <b>not</b> EPFO, not a government service, and not connected to any EPFO, bank or government system. It cannot check, approve, settle or pay a claim. It helps a worker describe “Settled but money not received” clearly and writes a message the worker can send themselves.</p>
+  </section>
+  <section class="call-panel">
+    <h2>What is collected, why, where, and for how long</h2>
+    <table><thead><tr><th>What</th><th>Why</th><th>Where</th><th>Who can see it</th><th>Kept</th></tr></thead><tbody>
+      <tr><td>What you type or say on the Case desk</td><td>To reply</td><td>Processed per turn on our server (Vercel); voice is turned into text by your browser’s speech service (in Chrome, Google)</td><td>Nobody: not stored on our server</td><td>Only in your browser (“recent cases”, last 20) until you clear it below</td></tr>
+      <tr><td>A case you choose to send to the help desk</td><td>So a human can follow up</td><td>Upstash (encrypted at rest with our key)</td><td>Shesh officers</td><td>90 days</td></tr>
+      <tr><td>Phone calls to 080 6427 2179</td><td>To run the call</td><td>Sarvam (recording stays there); our server keeps the transcript</td><td>Shesh officers (transcript only)</td><td>90 days (with its case)</td></tr>
+      <tr><td>Anonymous page views and button presses</td><td>To see what is used and what breaks</td><td>Upstash, encrypted</td><td>Shesh team</td><td>30 days</td></tr>
+      <tr><td>Beta test conversations (only if you tick “share”)</td><td>To fix misunderstandings</td><td>Upstash, encrypted; number-like details removed first</td><td>Shesh team</td><td>30 days</td></tr>
+      <tr><td>Bug reports you send</td><td>To fix problems</td><td>Upstash, encrypted; number-like details removed first</td><td>Shesh team</td><td>90 days</td></tr>
+      <tr><td>Uploaded images</td><td>To read the sample document</td><td>Checked in memory and discarded; this server reads only the fictional sample files</td><td>Nobody</td><td>Not kept</td></tr>
+    </tbody></table>
+    <p class="note">We do not collect your IP address in reports or activity (only a country code and mobile/desktop). We never ask for UAN, Aadhaar, OTP, passwords or bank account numbers, and you should never type them. No advertising, no selling, no sharing with anyone else.</p>
+  </section>
+  <section class="call-panel" data-no-track>
+    <h2>Delete your data</h2>
+    <p class="note">This removes everything Shesh keeps in this browser (recent cases, test results, visit id). Data on our server expires on its own (table above). To delete a help-desk case or report sooner, write to us with its case or report id.</p>
+    <div class="bk-form"><button id="wipe" class="primary-btn" type="button">Delete my data in this browser</button></div>
+    <p class="note" id="wipeMsg" role="status" aria-live="polite"></p>
+  </section>
+  <section class="call-panel">
+    <h2>Terms of use</h2>
+    <ul class="note">
+      <li>Use Shesh at your own judgement. It can misunderstand you; always read the message before you send it anywhere.</li>
+      <li>Shesh never sends anything to EPFO or a bank by itself. Any message leaves only when you share it.</li>
+      <li>“Settled” on a portal is not proof the money reached you, and nothing Shesh shows is proof of payment or approval.</li>
+      <li>During the beta, please use fictional details and the <a href="./samples.html">fictional sample files</a>.</li>
+      <li>Do not use Shesh to harass anyone or to flood the help desk; limits apply.</li>
+    </ul>
+  </section>
+  <section class="call-panel">
+    <h2>Contact and support</h2>
+    <p class="note">Problems or questions: use <a href="./breaker.html#report">Report a problem</a> (no account needed), or open an issue at <a href="https://github.com/Krsnapriya/shesh/issues">github.com/Krsnapriya/shesh/issues</a>. For a real EPFO grievance, use the official EPFiGMS portal or the EPFO helpline 14470.</p>
+  </section>
+</main>
+<script type="module" src="privacy.js"></script>
+<script type="module" src="activity.js"></script>
+</body></html>

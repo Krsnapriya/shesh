@@ -397,6 +397,33 @@ export async function handler(req,res){
       try{const St=await import('./channels/store.mjs');if(await St.countToday('act-ip:'+ip,Number(process.env.ACTIVITY_PER_IP||1500)))await St.logActivity(ev);}catch{}
       return json(res,200,{ok:true});
     }
+    // Health: is the server up and can it reach its store? No secrets, no counts.
+    if(url.pathname==='/api/health'&&req.method==='GET'){
+      const St=await import('./channels/store.mjs');let store=false;try{store=await St.ping();}catch{}
+      return json(res,store?200:503,{ok:store,store:St.storeKind||null,commit:(process.env.VERCEL_GIT_COMMIT_SHA||'local').slice(0,7),time:new Date().toISOString()});
+    }
+    // Structured beta feedback. Every free-text field is scrubbed of numbers that look like UAN/Aadhaar/accounts/OTPs.
+    if(url.pathname==='/api/feedback'&&req.method==='POST'){
+      if(!allow(ip,5))return json(res,429,{error:'Too many reports. Wait a few seconds.'});
+      const St=await import('./channels/store.mjs');
+      if(!(await St.countToday('fb-ip:'+ip,Number(process.env.FEEDBACK_PER_IP||30))))return json(res,429,{error:'Daily report limit reached for this connection. Thank you!'});
+      const b=await readJSON(req,16000).catch(()=>({}));const {sanitize}=await import('./public/redact.js');
+      const pick=(v,list)=>list.includes(v)?v:'other';const txt=(v,n)=>sanitize(String(v||'').slice(0,n)).text.trim();
+      const r={t:new Date().toISOString(),id:Math.random().toString(36).slice(2,10),
+        lang:pick(b.lang,['hi','en','te','kn','hinglish','mixed','other']),workflow:pick(b.workflow,['talk','document','phone','tester_lab','help_desk','other']),
+        category:pick(b.category,['wrong_understanding','wrong_amount','wrong_language','crash_or_error','slow','confusing','voice_mic','other']),
+        expected:txt(b.expected,800),actual:txt(b.actual,800),steps:txt(b.steps,1200),comments:txt(b.comments,1200),contact:txt(b.contact,120)};
+      if(!r.expected&&!r.actual&&!r.comments)return json(res,400,{error:'Please say what you expected or what happened.'});
+      if(b.diagnostics===true){r.device=/mobile|android|iphone/i.test(String(req.headers['user-agent']||''))?'mobile':'desktop';r.ua=String(req.headers['user-agent']||'').slice(0,160);if(/^[a-z0-9]{8,32}$/.test(String(b.sid||'')))r.sid=b.sid;}
+      try{await St.logFeedback(r);}catch{return json(res,503,{error:'Could not save the report right now. Please try again, or open a GitHub issue.'});}
+      return json(res,200,{ok:true,id:r.id});
+    }
+    if(url.pathname==='/api/feedback/list'&&req.method==='POST'){
+      if(!allow(ip,2))return json(res,429,{error:'Too many requests.'});
+      const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs');const officer=await A.liveOfficer(req);const b=await readJSON(req,4096);
+      const role=officer?.role||C.realRoleOfPin(b.pin);if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Officer or admin PIN needed.'});
+      const St=await import('./channels/store.mjs');return json(res,200,{reports:(await St.readFeedback()).reverse()});
+    }
     if(url.pathname==='/api/activity/list'&&req.method==='POST'){
       if(!allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs');const officer=await A.liveOfficer(req);const b=await readJSON(req,4096);
@@ -478,7 +505,8 @@ export async function handler(req,res){
     let bytes;try{await stat(path);bytes=await readFile(path);}catch{return json(res,404,{error:'Not found'});}
     res.writeHead(200,{'Content-Type':types[extname(path)]||'application/octet-stream','Cache-Control':'no-cache','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP});
     res.end(req.method==='HEAD'?undefined:bytes);
-  }catch(e){const msg=e?.message||'Unexpected server error';json(res,e?.status||500,{error:msg,providerDown:!!e?.providerDown||/no credits|credit|quota|RESOURCE_EXHAUSTED|daily demo limit/i.test(msg)});}
+  }catch(e){if(/fetch failed|ECONNREFUSED|ETIMEDOUT|Upstash/i.test(String(e?.message))&&!e?.status){console.error('[store] unavailable:',req.method,String(req.url||'').split('?')[0]);return json(res,503,{error:'Storage is unavailable right now, so nothing was saved. Please try again in a few minutes.',providerDown:false});}
+    const msg=e?.message||'Unexpected server error';console.error('[error]',req.method,String(req.url||'').split('?')[0],e?.status||500,String(msg).slice(0,120));json(res,e?.status||500,{error:msg,providerDown:!!e?.providerDown||/no credits|credit|quota|RESOURCE_EXHAUSTED|daily demo limit/i.test(msg)});}
 }
 export default handler;
 // Run as a normal server (Docker, npm start); on Vercel the same handler runs as a function (api/index.js).

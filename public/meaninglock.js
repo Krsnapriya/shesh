@@ -13,7 +13,7 @@ const unsure=s=>has(norm(s),/pata\s*nahi|dont\s*know|don't\s*know|not\s*sure|uns
 const salary=s=>has(norm(s),/salary|वेतन|सैलरी|tankhwa|तनख्वाह|wages|జీతం|జీతము|శాలరీ|సాలరీ/i);
 const pf=s=>has(norm(s),/(?:^|\s)(?:pf|epfo|provident)(?:\s|$)|पीएफ|ईपीएफओ|పీఎఫ్|పిఎఫ్|ఈపీఎఫ్ఓ/i);
 const payment=s=>has(norm(s),/payment|deposit|credit|पेमेंट|भुगतान|पैसा|पैसे|आया|aaya|aayi|aaya\s*tha|డబ్బు|పైసలు|పేమెంట్|అమౌంట్|వచ్చింది|వచ్చాయి/i);
-const observed=s=>observedEnglish(s)||has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited)|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
+const observed=s=>observedEnglish(s)||has(norm(s),/(payment|पेमेंट|credit|deposit|पैसा|पैसे).{0,35}(aaya|aayi|आया|आई|आये|मिला|received|credited|receive\s*(?:kar|ho)\s*(?:liya|liye|gaya|gaye|gayi))|(?:aaya|आया).{0,25}(payment|पेमेंट|credit|पैसा)|(డబ్బు|పైసలు|పేమెంట్|అమౌంట్|క్రెడిట్).{0,35}(వచ్చింది|వచ్చాయి|వచ్చాయ్|పడింది|పడ్డాయి|జమ\s*అయ్యింది|జమ\s*అయింది|క్రెడిట్\s*అయింది|క్రెడిట్\s*అయ్యింది)/i);
 const neverReceived=s=>negEnglish(s)||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(nahi|nahin|nhi|नहीं|नही).{0,12}(aaya|aya|आया|आए|aaye|mila|मिला|dikha|dikhe|दिखा|दिखे|pahuncha|pahucha|पहुँचा|पहुंचा|credit|hua|हुआ)|(?:nahi|नहीं).{0,14}(paisa|paise|payment|पैसा|पैसे)/i)
   // Hindi often puts the negation AFTER the verb: "पैसा आया नहीं", "paise aaye hi nahi", "paisa mila nahi".
   ||has(norm(s),/(paisa|paise|payment|पैसे|पैसा|पेमेंट|amount|रकम|rakam|kuch|कुछ).{0,40}(aaya|aya|aaye|aayi|आया|आए|आये|आई|mila|mile|मिला|मिले|dikha|dikhe|दिखा|दिखे|pahuncha|पहुँचा|पहुंचा|credit)\s*(?:hi\s*|ही\s*)?(?:abhi\s*tak\s*|अभी\s*तक\s*)?(nahi|nahin|nhi|नहीं|नही)(?:\s|$)/i)
@@ -128,7 +128,7 @@ export function classifyUtterance(input,phase){
  if(phase===PHASES.REVIEW&&edit(s))return {kind:'edit_draft'};
  if(phase===PHASES.EVIDENCE_EDIT){const amount=amounts(input);return {kind:'evidence_edit',amount};}
  // "nahi nahi, kal aa gaya actually": a correction that says the money DID come is never read as "no payment".
- if((phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.SOURCE)&&arrivedBare(s)&&(correction(s)||/^(?:nahi|nahin|no|नहीं|नही)\b/i.test(s))&&!neverReceived(s)&&!unsure(s))return {kind:'payment_observed',unknownOrigin:true};
+ if((phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.SOURCE)&&arrivedBare(s)&&(correction(s)||/^(?:nahi|nahin|no|नहीं|नही)\b/i.test(s))&&!neverReceived(s)&&!unsure(s))return {kind:'payment_observed',unknownOrigin:true};
  if(phase===PHASES.EVIDENCE||phase===PHASES.PROBLEM_CONFIRM||phase===PHASES.CONSENT){
    if(yes(s)&&!no(s))return {kind:'yes'};
    if(no(s)&&!yes(s)&&!salary(s))return {kind:'no'};
@@ -142,7 +142,7 @@ export function classifyUtterance(input,phase){
  if(phase===PHASES.SOURCE){
    if(unsure(s))return {kind:'unknown'};
    if(salary(s))return {kind:'salary'};
-   if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट/)))return {kind:'pf'};
+   if(pf(s)&&(yes(s)||has(s,/tha|थी|था|credit|आया|mila|पेमेंट|\bwas\b|\bit'?s\b|\bmoney\b|\bpayment\b/)))return {kind:'pf'};
    if(neverReceived(s)||/(koi|कोई|kuch|कुछ)\s*(bhi\s*|भी\s*)?(payment|पेमेंट|paisa|पैसा|credit)?\s*(nahi|नहीं)/i.test(s))return {kind:'nonreceipt'};
    if((no(s)&&!salary(s))||s==='nahi')return {kind:'ambiguous_no'};
  }

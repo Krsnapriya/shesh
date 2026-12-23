@@ -101,3 +101,12 @@ export async function readActivity(day, max = 5000) {
   const raw = await backend.range('act:' + day, -max, -1) || [];
   return raw.map(r => { try { return open(r); } catch { return null; } }).filter(Boolean);
 }
+
+// Beta feedback reports (structured, sanitized before they get here). One list, kept 90 days.
+const FEEDBACK_DAYS = 90;
+export async function logFeedback(r) { await backend.push('fb:all', seal(r), FEEDBACK_DAYS * 86400); }
+export async function readFeedback(max = 2000) {
+  const raw = await backend.range('fb:all', -max, -1) || [];
+  return raw.map(x => { try { return open(x); } catch { return null; } }).filter(Boolean);
+}
+export async function ping() { const k = 'health:ping'; await backend.set(k, seal({ t: Date.now() }), 60); return !!open(await backend.get(k)); }
