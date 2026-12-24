@@ -539,7 +539,8 @@ async function handleRequest(req,res){
     }
     // One conversation turn for any client that keeps its own state (stateless: nothing is stored server-side).
     if(url.pathname==='/api/turn'&&req.method==='POST'){
-      if(!await allow(ip,1)||!withinDailyBudget(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      // The daily budget protects a paid model's quota; without a model (rules only) a turn costs nothing, so only the rate limit applies.
+      if(!await allow(ip,1)||(gem&&!withinDailyBudget(ip,1)))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const C=await conversation();const body=await readJSON(req,200000);
       const conv=body.conv&&typeof body.conv==='object'?body.conv:C.newConversation({lang:body.lang||'auto'});
       let o;
