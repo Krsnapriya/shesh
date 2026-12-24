@@ -14,7 +14,7 @@
 
 | Threat | Where | Control in place | Residual risk / next step |
 |---|---|---|---|
-| **S**poofing a team member | team pages | Passkeys (WebAuthn); PINs of 8+ characters; the demo PIN never opens real data | A PIN can be shared or guessed slowly. The shared rate limit now spans all instances. Next: lock out after repeated wrong PINs |
+| **S**poofing a team member | team pages | Passkeys (WebAuthn); PINs of 8+ characters; the demo PIN never opens real data | A PIN can be shared or guessed slowly. The shared rate limit now spans all instances; 20 wrong PINs per IP per hour lock that network out for the hour (shared across instances) |
 | Spoofing a webhook (WhatsApp/Twilio/Sarvam) | `/api/*webhook*` | WhatsApp verify token; Twilio request signatures checked (`server.mjs`, `signatureOk`) | Sarvam agent webhooks rely on the shared secret in the path/config; check before widening |
 | **T**ampering with conversation state | `/api/turn` `body.conv` | The client can only change its own conversation. MeaningLock re-checks every step on the server; drafts carry no authority | A user can fake their own draft. Acceptable: nothing is filed automatically |
 | Tampering with a case | ledger | Hash-chained events (`ledger.verify`); appends are now compare-and-set, so two writers can't both win | A chain can be rewritten by someone holding the store token. Next: anchor chain heads outside the store |
@@ -39,5 +39,4 @@
 
 ## Fix order taken from this
 1. Branch protection on `main`, with a required review for `tools/deploy-gate.mjs` and `eval/`. The owner sets this on GitHub.
-2. Lock out after repeated wrong PINs.
-3. A `SESSION_KEY` rotation tool (re-seal everything under a new key).
+2. A `SESSION_KEY` rotation tool (re-seal everything under a new key).

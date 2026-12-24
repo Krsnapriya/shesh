@@ -68,7 +68,15 @@ function readBody(req, maxBytes) {
     req.on('error',reject);
   });
 }
-async function readJSON(req,max){const buf=await readBody(req,max);try{return JSON.parse(buf.toString('utf8'));}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}}
+async function readJSON(req,max){const buf=await readBody(req,max);let b;try{b=JSON.parse(buf.toString('utf8'));}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}
+  if(b&&typeof b.pin==='string'&&b.pin){req.__pin=true;if(await pinLocked(req.__ip))throw Object.assign(new Error('Too many wrong PINs from this network. Wait an hour, or sign in with a passkey.'),{status:429});}
+  return b;}
+// Wrong-PIN lockout, shared across instances: PIN_FAIL_LIMIT refusals per IP per hour (a refusal = a 401/403 to a request that sent a PIN).
+const PIN_FAIL_LIMIT=Number(process.env.PIN_FAIL_LIMIT)||20;
+const pinKey=ip=>String(ip)+':'+Math.floor(Date.now()/3600000);
+const LOOPBACK=ip=>/^(127\.|::1$|::ffff:127\.)/.test(String(ip));   // local development and tests only; real traffic never arrives from loopback
+async function pinLocked(ip){if(LOOPBACK(ip))return false;try{const St=await import('./channels/store.mjs');return (await St.bump('pinfail',pinKey(ip),0,3700))>=PIN_FAIL_LIMIT;}catch{return false;}}
+async function pinFailed(ip){if(LOOPBACK(ip))return;try{const St=await import('./channels/store.mjs');await St.bump('pinfail',pinKey(ip),1,3700);}catch{}}
 // Small in-memory LRU caches and a per-IP rate limit, so a public demo link can't burn the API budget.
 function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=m.get(k);m.delete(k);m.set(k,v);return v;},set:(k,v)=>{m.set(k,v);if(m.size>max)m.delete(m.keys().next().value);}};}
 const ttsCache=lru(Number(process.env.TTS_CACHE_SIZE||500)), translateCache=lru(500);
@@ -232,8 +240,12 @@ export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText
 
 const SECURITY_HEADERS={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP};
 export async function handler(req,res){
+  await handleRequest(req,res);
+  if(req.__pin&&(res.statusCode===403||res.statusCode===401))await pinFailed(req.__ip);
+}
+async function handleRequest(req,res){
   // Behind a Cloudflare tunnel (tools/vaani-local.sh --tunnel) the client address is in CF-Connecting-IP; X-Forwarded-For's first entry can be set by the client there.
-  const ip=String((process.env.TRUST_CF_IP==='1'&&req.headers['cf-connecting-ip'])||req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();
+  const ip=String((process.env.TRUST_CF_IP==='1'&&req.headers['cf-connecting-ip'])||req.headers['x-forwarded-for']||req.socket.remoteAddress||'').split(',')[0].trim();req.__ip=ip;
   // The same security headers on every response, as vercel.json gives every path on Vercel (pages, API, 404). HSTS
   // only when served over HTTPS through a proxy we trust (the Cloudflare tunnel), as Vercel adds it on its own domain.
   for(const [k,v] of Object.entries(SECURITY_HEADERS))res.setHeader(k,v);

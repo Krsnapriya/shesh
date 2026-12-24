@@ -51,3 +51,13 @@ test('store outage: calls fail within the time limit, then fail fast (circuit br
   const [, t1, s1] = out.match(/first (\d+) (\d+)/), [, t2] = out.match(/second (\d+)/);
   assert.equal(s1, '503'); assert.ok(Number(t1) < 1500, out); assert.ok(Number(t2) < 50, out);
 });
+test('wrong PINs: after the limit the network is locked out for the hour, even with the right PIN', async () => {
+  process.env.PIN_FAIL_LIMIT = '5'; process.env.OFFICER_PIN = process.env.OFFICER_PIN || 'right-pin-123456';
+  const { createServer } = await import('node:http'); const { handler } = await import('../server.mjs');
+  const srv = createServer(handler); await new Promise(ok => srv.listen(0, ok)); const base = `http://127.0.0.1:${srv.address().port}`;
+  const tryPin = pin => fetch(base + '/api/transcripts/list', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.77' }, body: JSON.stringify({ pin }) }).then(r => r.status);
+  const codes = []; for (let i = 0; i < 6; i++) codes.push(await tryPin('wrong-' + i));
+  codes.push(await tryPin(process.env.OFFICER_PIN));
+  srv.close();
+  assert.deepEqual(codes.slice(0, 5), [403, 403, 403, 403, 403]); assert.equal(codes[5], 429); assert.equal(codes[6], 429);
+});

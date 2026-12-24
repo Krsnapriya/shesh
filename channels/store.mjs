@@ -141,4 +141,5 @@ export async function readTurns(day, max = 5000) { const raw = await backend.ran
 // Regression tests approved by the team (synthetic words only) and reviewer verdicts. Kept until removed.
 export async function logRegression(t) { await backend.push('regress:tests', seal(t), 3650 * 86400); }
 export async function readRegressions(max = 2000) { const raw = await backend.range('regress:tests', -max, -1) || []; return raw.map(open).filter(Boolean); }
-export async function ping() { const k = 'health:ping'; await backend.set(k, seal({ t: Date.now() }), 60); return !!open(await backend.get(k)); }
+// Health exercises the same compare-and-set path cases use, so a store without it shows as unhealthy.
+export async function ping() { const t = Date.now(); const v = await updateAny('health', 'ping', () => ({ t }), 60); return v.t === t && (await loadAny('health', 'ping'))?.t === t; }
