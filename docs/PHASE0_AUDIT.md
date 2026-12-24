@@ -41,3 +41,28 @@ Every row was checked in the repository or on the live site (commit 512d14e) on 
 6. A written threat model (STRIDE for the system, LINDDUN for privacy) for the browser, server, providers, store and reliability agent.
 
 Then: speed and error figures with service targets, a load test, deliberate provider-failure tests, a bill of materials, and a tamper-evident audit record.
+
+## Status after Phase C (24 Dec, commits d0923ce → this one)
+
+| Gap from the register | Now | Proof |
+|---|---|---|
+| 2b. Case updates could overwrite each other | **Fixed.** Cases and every shared index use compare-and-set (`store.updateAny`, a Lua script on Upstash) | `tests/p1-hardening.test.mjs`: 50 simultaneous updates with none lost; of two officers on the same version, exactly one wins. Live `/api/health` runs the same path |
+| 9. Outside calls without a time limit | **Fixed.** Every `fetch` has a time limit; the store has a circuit breaker (3 failures in a row → fail fast for 20 s, friendly message) | A test fails the build on any `fetch` without a limit; a store-outage test |
+| 9. Rate limit per instance | **Fixed.** Shared per-IP per-minute limit across instances; helpline webhook limited per call (all callers share Sarvam's IP); 20 truly wrong PINs per IP per hour lock that network out for the hour | Tests: the counter is atomic; lockout; 30 demo-PIN refusals don't lock out |
+| 8/15. No backup, no tested restore | **Partly fixed.** `tools/backup.mjs` (encrypted twice, restore drill in tests); runbook with recovery targets. **Not scheduled:** the repo is public, so backups must run on a private machine. **Live restore drill not done** | `tests/backup.test.mjs` |
+| 9. No threat model | **Written** (`docs/THREAT_MODEL.md`, a desk review) | — |
+| 10. No speed or error figures | **Partly fixed.** `X-Request-Id`, one JSON log line per API request, canary p50/p95 with a speed target, `slow` label on the monitor issue | `docs/SLO.md` |
+| 14. No performance numbers | **Measured locally** plus a capacity model; found and fixed the daily budget wrongly capping rules-only turns | `docs/PERFORMANCE.md` |
+| 12. No dependency list or build record | **Fixed.** CI writes a release record per push (dependency list with hashes, file hashes, gate results) | `tools/release-record.mjs` |
+| 9. No key rotation | **Tool written** (`tools/rotate-key.mjs`, dry run first), not run live | `tests/backup.test.mjs` |
+| 7. Stumbles reported one by one | **Grouped** into patterns (same kind, same place), in the Review panel and the monitor issue, without words | `tests/reviewer.test.mjs` |
+
+**Correction:** the "flaky passkey test" reported earlier was not flaky. The gate's failure filter printed a passing test whose name contains "wrong". It now prints only real failures.
+
+**Owner-only steps still open:**
+- Set `MONITOR_TOKEN` (Vercel + GitHub secret).
+- Pick a private place for nightly backups and a `BACKUP_KEY`.
+- Run the first live restore drill.
+- Turn on branch protection for `main`, with a review required on `tools/deploy-gate.mjs` and `eval/`.
+
+**Not started (need your agreement: they cost money or send transcripts to a model):** an AI conversation auditor, and fix branches drafted automatically.

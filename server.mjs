@@ -496,7 +496,8 @@ async function handleRequest(req,res){
       for(let i=0;i<2;i++){const d=new Date(Date.now()-i*86400000).toISOString().slice(0,10);try{web.push(...await St.readTurns(d));}catch{}}
       const r=R.reviewAll({calls:await S.recentCalls(),imported:[],web});
       const fresh=r.findings.filter(f=>Date.parse(f.at||0)>=since).map(f=>({source:f.source,id:'…'+String(f.id).slice(-6),kind:f.kind,at:f.at}));
-      return json(res,200,{since:new Date(since).toISOString(),findings:fresh,kinds:R.KINDS,reviewed:r.reviewed});
+      const freshSet=new Set(r.findings.filter(f=>Date.parse(f.at||0)>=since));const groups=R.groupFindings([...freshSet],{calls:await S.recentCalls(),web});
+      return json(res,200,{since:new Date(since).toISOString(),findings:fresh,groups,kinds:R.KINDS,reviewed:r.reviewed});
     }
     // Approved regression tests for tools/pull-regressions.mjs (synthetic words only; same token as the digest).
     if(url.pathname==='/api/monitor/regressions'&&req.method==='GET'){

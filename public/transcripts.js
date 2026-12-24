@@ -61,7 +61,9 @@ async function review() {
     d.append(verdictRow(f, j));
     return d;
   });
-  box.replaceChildren(head, sum, ...list);
+  const pats = (j.groups || []).filter(g => g.count > 1);
+  const pat = el('div'); if (pats.length) { pat.append(el('h3', 'Patterns (the same stumble in the same place, more than once)')); const ul = el('ul'); for (const g of pats) ul.append(el('li', `×${g.count} · ${j.kinds[g.kind]} · ${g.channel} · ${g.where}`)); pat.append(ul); }
+  box.replaceChildren(head, sum, pat, ...list);
 }
 $('#xReviewBtn').onclick = review;
 

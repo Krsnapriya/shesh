@@ -18,7 +18,8 @@ if (!slow && wasSlow && canary?.latency) lines.push(`### Speed back within targe
 const f = digest?.findings || [];
 if (f.length) {
   const by = {}; for (const x of f) (by[x.kind] ||= []).push(`${x.source} ${x.id}`);
-  lines.push(`### Reviewer: ${f.length} new stumble${f.length > 1 ? 's' : ''}`, ...Object.entries(by).map(([k, ids]) => `- **${digest.kinds?.[k] || k}**: ${ids.join(', ')}`), `Words and transcripts: ${page} → “Review: where did Shesh stumble?” (team sign-in).`);
+  const grp = (digest.groups || []).filter(g => g.count > 1).map(g => `- Pattern ×${g.count}: **${digest.kinds?.[g.kind] || g.kind}** on ${g.channel}, ${g.where}`);
+  lines.push(`### Reviewer: ${f.length} new stumble${f.length > 1 ? 's' : ''}`, ...grp, ...Object.entries(by).map(([k, ids]) => `- **${digest.kinds?.[k] || k}**: ${ids.join(', ')}`), `Words and transcripts: ${page} → “Review: where did Shesh stumble?” (team sign-in).`);
 }
 if (digest?.error) lines.push(`Reviewer digest: ${digest.error}`);
 if (!lines.length) { console.log('Nothing new.'); process.exit(0); }

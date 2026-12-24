@@ -86,5 +86,23 @@ export function reviewAll({ calls = [], imported = [], web = [] } = {}, { now = 
   for (const w of webConversations(web)) for (const f of reviewConversation(w.turns, { channel: 'web', finished: fin(w.turns.at(-1)?.at) }))
     findings.push({ source: 'web', id: w.id, ...f, at: f.kind === 'dropped' ? new Date(Date.parse(w.turns.at(-1)?.at || w.at) + idleMs).toISOString() : (w.turns[f.turn]?.at || w.at) });
   const counts = Object.fromEntries(Object.keys(KINDS).map(k => [k, findings.filter(f => f.kind === k).length]));
-  return { findings, counts, reviewed: { calls: calls.length, uploaded: imported.length, web: webConversations(web).length } };
+  return { findings, counts, groups: groupFindings(findings, { calls, imported, web }), reviewed: { calls: calls.length, uploaded: imported.length, web: webConversations(web).length } };
+}
+
+// Groups of similar stumbles: same kind, same place in the conversation (website: the phase; calls and uploads: the
+// caller's language/script), so 18 separate alerts read as one pattern. Words never enter the key.
+const LANG = { te: 'Telugu script', kn: 'Kannada script', hi: 'Devanagari', latin: 'Latin letters (English or romanised)' };
+export function groupFindings(findings, { calls = [], imported = [], web = [] } = {}) {
+  const callBy = new Map(calls.map(c => [c.interactionId || c.id, callTurns(c.log)])), upBy = new Map(imported.map(x => [x.id, textTurns(x.text)]));
+  const phaseBy = new Map(webConversations(web).map(w => [w.id, w.turns]));
+  const groups = new Map();
+  for (const f of findings) {
+    let where = 'unknown';
+    if (f.source === 'web') where = 'phase ' + ((phaseBy.get(f.id) || [])[f.turn]?.phase || 'unknown');
+    else { const t = (f.source === 'call' ? callBy : upBy).get(f.id) || []; const c = t.slice(0, (f.turn ?? 0) + 1).reverse().find(x => x.who === 'caller' && x.text); where = c ? (LANG[script(c.text)] || 'no script') : 'no caller words'; }
+    const key = `${f.kind}|${f.source === 'web' ? 'web' : 'voice'}|${where}`;
+    if (!groups.has(key)) groups.set(key, { key, kind: f.kind, channel: f.source === 'web' ? 'website' : 'phone/upload', where, count: 0, ids: [] });
+    const g = groups.get(key); g.count++; if (g.ids.length < 20) g.ids.push('…' + String(f.id).slice(-6));
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count);
 }

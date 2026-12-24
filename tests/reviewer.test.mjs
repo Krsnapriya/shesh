@@ -30,3 +30,14 @@ test('the monitor digest needs its token and never returns words', async () => {
 });
 import { Readable } from 'node:stream';
 function require_stream() { const r = new Readable({ read() { this.push(null); } }); r.socket = { remoteAddress: '127.0.0.1' }; return r; }
+
+test('similar stumbles are grouped into one pattern, without words', async () => {
+  const { groupFindings } = await import('../channels/reviewer.mjs');
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const web = ['aaaaaaaaaaa1', 'aaaaaaaaaaa2', 'aaaaaaaaaaa3'].flatMap(rid => [1, 2].map(i => ({ rid, t: `2026-12-24T10:0${i}:00Z`, action: 'ASK_AGAIN', verdict: 'CLARIFY', phase: 'consent' })));
+  const r = reviewAll({ web }, { now });
+  const g = r.groups.find(x => x.kind === 'asked_again');
+  assert.equal(g.count, 3); assert.equal(g.where, 'phase consent'); assert.equal(g.channel, 'website');
+  assert.ok(!JSON.stringify(r.groups).match(/[\u0900-\u097f]/));
+  assert.equal(groupFindings([]).length, 0);
+});
