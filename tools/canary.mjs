@@ -10,7 +10,8 @@ const CASES = [
   { name: 'English caller', lines: ['my claim shows settled but the money did not come', 'yes'], want: c => c.session.worker.nonreceipt === 'yes' },
 ];
 const res = { base: BASE, at: new Date().toISOString(), ok: true, health: null, cases: [] };
-const get = async (p, o) => { const r = await fetch(BASE + p, { ...o, signal: AbortSignal.timeout(20000) }); return [r.status, await r.json().catch(() => ({}))]; };
+const ms = [];   // every request's time, for the speed target (docs/SLO.md)
+const get = async (p, o) => { const t = Date.now(); const r = await fetch(BASE + p, { ...o, signal: AbortSignal.timeout(20000) }); const j = await r.json().catch(() => ({})); ms.push(Date.now() - t); return [r.status, j]; };
 try { const [st, h] = await get('/api/health'); res.health = { status: st, ok: h.ok, commit: h.commit }; if (st !== 200 || !h.ok) res.ok = false; } catch (e) { res.health = { error: e.message }; res.ok = false; }
 for (const k of CASES) {
   let conv = null, ok = false, error = null;
@@ -18,5 +19,9 @@ for (const k of CASES) {
   catch (e) { error = e.message; }
   res.cases.push({ name: k.name, ok, error }); if (!ok) res.ok = false;
 }
+const sorted = [...ms].sort((a, b) => a - b), pct = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? null;
+res.latency = { requests: ms.length, p50: pct(0.5), p95: pct(0.95), max: sorted.at(-1) ?? null };
+const P95_TARGET = Number(process.env.P95_TARGET_MS) || 2000;
+res.slow = res.latency.p95 != null && res.latency.p95 > P95_TARGET;   // reported, not a failure: speed has its own target
 console.log(JSON.stringify(res, null, 1));
 process.exit(res.ok ? 0 : 1);

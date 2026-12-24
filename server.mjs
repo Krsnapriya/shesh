@@ -240,7 +240,12 @@ export const services={ transcribeAudio:(...a)=>transcribeAudio(...a), speakText
 
 const SECURITY_HEADERS={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self), camera=()','Content-Security-Policy':CSP};
 export async function handler(req,res){
+  // One id per request, returned as X-Request-Id and in a structured log line (route, status, time), so a report from a
+  // tester or the canary can be matched to the server log. No body, no words, no IP.
+  const t0=Date.now(),rid=randomBytes(6).toString('hex');res.setHeader('X-Request-Id',rid);
   await handleRequest(req,res);
+  const route=String(req.url||'').split('?')[0];
+  if(route.startsWith('/api/')&&process.env.REQUEST_LOG!=='0'&&!process.env.NODE_TEST_CONTEXT)console.log(JSON.stringify({ev:'req',rid,m:req.method,route:route.slice(0,60),st:res.statusCode,ms:Date.now()-t0}));
   if(req.__pin&&(res.statusCode===403||res.statusCode===401))await pinFailed(req.__ip);
 }
 async function handleRequest(req,res){
