@@ -195,8 +195,8 @@ export const callerKey = raw => { const s = String(raw ?? '').trim();
   return s && !/^(unknown|null|undefined|none)$/i.test(s) ? createHash('sha256').update(`sarvam-caller|${process.env.PHONE_SALT || 'shesh-dev-salt-change-me'}|${s}`).digest('hex').slice(0, 32) : ''; };
 const callerOf = body => callerKey(body.caller ?? body.user_identifier ?? body.userIdentifier);
 
-async function indexAdd(id) { const ix = (await store.loadAny('sarvam-index', 'calls')) || []; if (!ix.includes(id)) { ix.unshift(id); await store.saveAny('sarvam-index', 'calls', ix.slice(0, 2000), TTL); } }
-async function indexDrop(id) { const ix = (await store.loadAny('sarvam-index', 'calls')) || []; if (ix.includes(id)) await store.saveAny('sarvam-index', 'calls', ix.filter(x => x !== id), TTL); }
+async function indexAdd(id) { await store.updateAny('sarvam-index', 'calls', ix => (ix || []).includes(id) ? ix : [id, ...(ix || [])].slice(0, 2000), TTL); }
+async function indexDrop(id) { await store.updateAny('sarvam-index', 'calls', ix => (ix || []).filter(x => x !== id), TTL); }
 // The same caller's last call, if it stopped mid-conversation less than 48 h ago and no later call has taken it over.
 async function resumable(caller, id) {
   const ptr = caller && await store.loadAny('sarvam-caller', caller);
@@ -395,7 +395,7 @@ export async function importTranscript({ title, text, by }) {
   // Long digit runs (OTP, UAN, account, phone) never get stored.
   const clean = t.replace(/(?<!\d)\d{6,18}(?!\d)/g, '[number removed]');
   await store.saveAny('call-import', id, { id, title: String(title || 'Uploaded transcript').slice(0, 120), text: clean, by: String(by || 'team').slice(0, 60), at: new Date().toISOString() }, IMPORT_TTL);
-  const ix = (await store.loadAny('call-import-index', 'all')) || []; ix.unshift(id); await store.saveAny('call-import-index', 'all', ix.slice(0, 2000), IMPORT_TTL);
+  await store.updateAny('call-import-index', 'all', ix => [id, ...(ix || [])].slice(0, 2000), IMPORT_TTL);
   return { status: 200, body: { ok: true, id } };
 }
 export async function importedTranscripts() {
@@ -404,7 +404,7 @@ export async function importedTranscripts() {
 }
 export async function forgetImported(id) {
   await store.forgetAny('call-import', String(id));
-  const ix = (await store.loadAny('call-import-index', 'all')) || []; await store.saveAny('call-import-index', 'all', ix.filter(x => x !== id), IMPORT_TTL);
+  await store.updateAny('call-import-index', 'all', ix => (ix || []).filter(x => x !== id), IMPORT_TTL);
 }
 
 /* Pull every call transcript from Sarvam's analytics API into the team archive. Uses SARVAM_ANALYTICS_KEY or
@@ -445,6 +445,6 @@ export async function syncFromSarvam({ since = '2026-11-01T00:00:00+05:30', maxP
     if (!j.next_page_uri || !(j.items || []).length) break;
     offset += (j.items || []).length;
   }
-  await store.saveAny('call-import-index', 'all', ix.slice(0, 5000), IMPORT_TTL);
+  await store.updateAny('call-import-index', 'all', cur => [...new Set([...ix, ...(cur || [])])].slice(0, 5000), IMPORT_TTL);   // merge: an upload during the sync is kept
   return { status: 200, body: { ok: true, added, skipped, seen, total } };
 }

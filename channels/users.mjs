@@ -32,7 +32,7 @@ export async function registerFinish(req, b) {
   const uid = 'u' + W.b64u(randomBytes(9));
   await store.saveAny('user-cred', credKey(credId), { uid, publicKey: b.publicKey, alg, signCount }, KEEP_SEC);
   await store.saveAny('user', uid, { uid, name: st.name, role: st.role, cred: credKey(credId), createdAt: new Date().toISOString(), reports: [], cases: [] }, KEEP_SEC);
-  const ix = (await store.loadAny('user-index', 'all')) || []; ix.unshift(uid); await store.saveAny('user-index', 'all', ix.slice(0, 20000), KEEP_SEC);
+  await store.updateAny('user-index', 'all', ix => [uid, ...(ix || [])].slice(0, 20000), KEEP_SEC);
   return { status: 200, body: { ok: true, name: st.name, role: st.role }, cookie: cookie(uid, r) };
 }
 export async function loginOptions(req) {
@@ -85,7 +85,7 @@ export async function adminDelete(admin, uid) {
   if (admin !== 'admin') return err(403, 'Only the owner (admin) can delete accounts.');
   const u = await store.loadAny('user', String(uid || '')); if (!u) return err(404, 'No such account.');
   await store.forgetAny('user-cred', u.cred); await store.forgetAny('user', u.uid);
-  const ix = (await store.loadAny('user-index', 'all')) || []; await store.saveAny('user-index', 'all', ix.filter(x => x !== u.uid), KEEP_SEC);
+  await store.updateAny('user-index', 'all', ix => (ix || []).filter(x => x !== u.uid), KEEP_SEC);
   return { status: 200, body: { ok: true } };
 }
 export const publicView = u => u && { name: u.name, role: u.role, createdAt: u.createdAt, deleteRequested: !!u.deleteRequested, reports: u.reports || [], cases: u.cases || [] };

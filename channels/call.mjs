@@ -66,7 +66,7 @@ export function readiness() {
 // ---------- Twilio REST (or the fake) ----------
 const auth = () => 'Basic ' + Buffer.from(`${SID}:${TOKEN}`).toString('base64');
 async function twilio(path, init = {}) {
-  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}${path}`, { ...init, headers: { Authorization: auth(), ...(init.headers || {}) } });
+  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}${path}`, { signal: AbortSignal.timeout(10000), ...init, headers: { Authorization: auth(), ...(init.headers || {}) } });
   if (!r.ok && r.status !== 204) throw Object.assign(new Error(`Twilio ${r.status}: ${(await r.text()).slice(0, 160)}`), { status: 502 });
   return r.status === 204 ? null : r.json();
 }
@@ -74,7 +74,7 @@ async function fetchRecording(url) {
   if (MOCK) { const said = decodeURIComponent(String(url).replace(/^mock:\/\//, '')); return { bytes: Buffer.from('MOCK:' + said), mime: 'audio/wav' }; }
   if (!/^https:\/\/api\.twilio\.com\//.test(url)) throw Object.assign(new Error('Unexpected recording host'), { status: 400 });
   // A recording can take a moment to become available after <Record> ends: retry briefly on 404.
-  let r; for (let i = 0; i < 4; i++) { r = await fetch(url + '.wav', { headers: { Authorization: auth() } }); if (r.status !== 404) break; await new Promise(ok => setTimeout(ok, 400)); }
+  let r; for (let i = 0; i < 4; i++) { r = await fetch(url + '.wav', { signal: AbortSignal.timeout(20000), headers: { Authorization: auth() } }); if (r.status !== 404) break; await new Promise(ok => setTimeout(ok, 400)); }
   if (!r.ok) throw Object.assign(new Error(`Recording ${r.status}`), { status: 502 });
   return { bytes: Buffer.from(await r.arrayBuffer()), mime: 'audio/wav' };
 }

@@ -82,7 +82,12 @@ const BURST=Number(process.env.RATE_BURST)||(SELF_HOSTED?400:90), REFILL=Number(
 let dayKey='',dayCount=0;const ipDay=new Map();
 function withinDailyBudget(ip,cost){const k=new Date().toISOString().slice(0,10);if(k!==dayKey){dayKey=k;dayCount=0;ipDay.clear();}
   const used=ipDay.get(ip)||0;if(dayCount+cost>DAILY_LIMIT||used+cost>IP_DAILY_LIMIT)return false;dayCount+=cost;ipDay.set(ip,used+cost);return true;}
-function allow(ip,cost=1){const now=Date.now();const b=buckets.get(ip)||{tokens:BURST,at:now};b.tokens=Math.min(BURST,b.tokens+(now-b.at)/1000*REFILL);b.at=now;if(b.tokens<cost){buckets.set(ip,b);return false;}b.tokens-=cost;buckets.set(ip,b);if(buckets.size>5000)buckets.clear();return true;}
+function allowLocal(ip,cost=1){const now=Date.now();const b=buckets.get(ip)||{tokens:BURST,at:now};b.tokens=Math.min(BURST,b.tokens+(now-b.at)/1000*REFILL);b.at=now;if(b.tokens<cost){buckets.set(ip,b);return false;}b.tokens-=cost;buckets.set(ip,b);if(buckets.size>5000)buckets.clear();return true;}
+// Shared limit across every Vercel instance (the local bucket above is per instance): a per-IP count per minute in the
+// store. If the store is unreachable the local bucket still applies (fail open on the shared part only).
+const SHARED_PER_MIN=Number(process.env.RATE_SHARED_PER_MIN)||(SELF_HOSTED?2000:Math.round(BURST+60*REFILL));
+async function allow(ip,cost=1){if(!allowLocal(ip,cost))return false;
+  try{const St=await import('./channels/store.mjs');const n=await St.bump('rl',ip+':'+Math.floor(Date.now()/60000),cost,120);return n<=SHARED_PER_MIN;}catch{return true;}}
 
 const INTENT_SCHEMA={type:'object',additionalProperties:false,required:['kind','confidence','amount','origin','date','readings','gloss','language'],properties:{
   kind:{type:'string',enum:['yes','no','nonreceipt','payment_observed','pf','salary','correct_origin','correct_nonreceipt','amount','unknown','draft_request','english','hindi','short','repeat','readout','copy','stop','edit_draft','edit','unrecognized']},
@@ -257,7 +262,7 @@ export async function handler(req,res){
       if(!S.configured())return json(res,404,{error:'Sarvam calls not configured'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!S.authOk(req.headers.authorization))return json(res,401,{error:'bad token'});
-      if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       let b;try{b=JSON.parse((await readBody(req,256*1024)).toString('utf8')||'{}');}catch{return json(res,400,{error:'invalid JSON'});}
       return json(res,200,await S.agentTurn(b,{understand:services.understand}));
     }
@@ -270,7 +275,7 @@ export async function handler(req,res){
       if(url.pathname==='/api/auth/me'&&req.method==='GET')return json(res,200,{officer:me&&{name:me.name,role:me.role},passkeyOnly:A.passkeyOnly(),enrolled:await A.enrolledCount()});
       if(url.pathname==='/api/auth/officers'&&req.method==='GET')return reply(await A.listOfficers(me));
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
-      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       if(url.pathname==='/api/auth/logout')return reply({status:200,body:{ok:true},cookie:A.logoutCookie()});
       const b=await readJSON(req,16*1024);
       try{
@@ -288,10 +293,10 @@ export async function handler(req,res){
       if(url.pathname==='/api/cases/info'&&req.method==='GET')return json(res,200,{...C.consoleInfo(),officer:officer&&{name:officer.name,role:officer.role},passkeyOnly:A.passkeyOnly()});
       if(A.passkeyOnly()&&!officer&&!['/api/cases/from-web','/api/cases/intake-simulated','/api/cases/info'].includes(url.pathname))return json(res,401,{error:'Sign in with your passkey.'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
-      if(!allow(ip,0.2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,0.2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const send=r=>json(res,r.status,r.body);
       if(url.pathname==='/api/cases/attach-passbook'){   // photo in, verdict out; the photo is not kept
-        if(!allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(!await allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,6*1024*1024); if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'}); const dataUrl=String(b.image||'');
         if(!C.can(C.whoOf(b.pin),'attach_passbook'))return json(res,403,{error:'Your role cannot attach a passbook (or you are not signed in).'});
         if(b.sample){ const {SAMPLE_PASSBOOK_ROWS,REPAID_PASSBOOK_ROWS}=await import('./public/sample-passbook-rows.js'); const k=String(b.sample);
@@ -306,11 +311,11 @@ export async function handler(req,res){
       const b=await readJSON(req,16*1024);
       // A passkey session becomes a trusted identity with its role; a PIN stays a string and cases.mjs maps it to a role.
       if(officer)b.pin=C.trusted({role:officer.role,name:officer.name,via:'passkey'});
-      if(url.pathname==='/api/cases/from-web'){ if(!allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); if(!(await (await import('./channels/store.mjs')).countToday('web-desk-ip:'+ip,Number(process.env.WEB_DESK_PER_IP||5))))return json(res,429,{error:'This connection has sent the most cases allowed today. Try tomorrow or call the helpline.'}); const o=await C.createFromWeb(b); if(o.status===200){try{const U=await import('./channels/users.mjs');await U.remember(await U.userOf(req),'cases',o.body.caseId);}catch{}} return send(o); }
-      if(url.pathname==='/api/cases/intake-simulated'){ if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
+      if(url.pathname==='/api/cases/from-web'){ if(!await allow(ip,20))return json(res,429,{error:'Too many requests. Wait a few seconds.'}); if(!(await (await import('./channels/store.mjs')).countToday('web-desk-ip:'+ip,Number(process.env.WEB_DESK_PER_IP||5))))return json(res,429,{error:'This connection has sent the most cases allowed today. Try tomorrow or call the helpline.'}); const o=await C.createFromWeb(b); if(o.status===200){try{const U=await import('./channels/users.mjs');await U.remember(await U.userOf(req),'cases',o.body.caseId);}catch{}} return send(o); }
+      if(url.pathname==='/api/cases/intake-simulated'){ if(!await allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});return send(await C.simulatedIntake(b)); }
       if(url.pathname==='/api/cases/call-recording'){   // the call's audio, fetched from Sarvam's recordings API and passed through (never stored)
         const S=await import('./channels/sarvam-agent.mjs');
-        if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(!await allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         if(!officer&&!S.phoneCallsPinOk(b.pin)&&!C.realRoleOfPin(b.pin))return json(res,403,{error:'Sign in with the officer or phone-calls PIN (the demo PIN never opens real calls).'});
         const iid=String(b.interactionId||'');
         if(!/^\d{8}\/[A-Za-z0-9:._-]{4,80}$/.test(iid))return json(res,400,{error:'Bad interaction id.'});
@@ -318,7 +323,7 @@ export async function handler(req,res){
         const m=/\/org\/([^/]+)\/workspace\/([^/]+)\/app\/([^/]+)/.exec(String(process.env.SARVAM_CALL_LOG_BASE||''));
         const key=process.env.SARVAM_API_KEY||'';
         if(!m||!key)return json(res,501,{error:'Recording playback needs SARVAM_API_KEY (or SARVAM_ANALYTICS_KEY) and SARVAM_CALL_LOG_BASE on the server. Use the Sarvam link instead.'});
-        const r=await fetch(`https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/recordings/${encodeURIComponent(iid)}`,{headers:process.env.SARVAM_ANALYTICS_KEY?{'X-API-Key':process.env.SARVAM_ANALYTICS_KEY.trim()}:{'X-API-Key':key,'api-subscription-key':key},signal:AbortSignal.timeout(25000)}).catch(e=>({ok:false,status:502,statusText:e.message}));
+        const r=await fetch(`https://apps.sarvam.ai/api/analytics/v1/${m[1]}/${m[2]}/${m[3]}/recordings/${encodeURIComponent(iid)}`,{signal:AbortSignal.timeout(15000),headers:process.env.SARVAM_ANALYTICS_KEY?{'X-API-Key':process.env.SARVAM_ANALYTICS_KEY.trim()}:{'X-API-Key':key,'api-subscription-key':key},signal:AbortSignal.timeout(25000)}).catch(e=>({ok:false,status:502,statusText:e.message}));
         if(!r.ok)return json(res,r.status===404?404:502,{error:r.status===404?'Sarvam has no recording for this call (yet). Recordings can take a minute after the call ends.':r.status===401||r.status===403?`Sarvam refused the key for recordings (HTTP ${r.status}${process.env.SARVAM_ANALYTICS_KEY?', SARVAM_ANALYTICS_KEY is set':', SARVAM_ANALYTICS_KEY not set'}). Until then use the Sarvam link.`:`Sarvam did not return the recording (HTTP ${r.status}).`});
         res.writeHead(200,{'Content-Type':r.headers.get('content-type')||'audio/wav','Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'});
         for await(const chunk of r.body)res.write(chunk);
@@ -326,7 +331,7 @@ export async function handler(req,res){
       }
       if(url.pathname==='/api/cases/phone-calls'){   // real callers' words from the Sarvam helpline: its own PIN
         const S=await import('./channels/sarvam-agent.mjs');
-        if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+        if(!await allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         if(!officer&&!C.realRoleOfPin(b.pin)&&String(process.env.PHONE_CALLS_PIN||'').length<8)return json(res,403,{error:'Phone calls need PHONE_CALLS_PIN (8+ characters) on the server: they are real callers\' words, so the demo PIN does not open them.'});
         if(!officer&&!S.phoneCallsPinOk(b.pin)&&!C.realRoleOfPin(b.pin))return json(res,403,{error:'Wrong phone-calls PIN.'});
         return json(res,200,{calls:await S.recentCalls()});
@@ -340,7 +345,7 @@ export async function handler(req,res){
         const key=process.env.SARVAM_API_KEY;
         if(!key)return json(res,501,{error:'Translation needs SARVAM_API_KEY on the server (Sarvam dashboard → API keys).'});
         const one=async t=>{ if(!t.trim())return t; const ck=`officer|${target}|${t}`; const hit=translateCache.get(ck); if(hit)return hit;
-          const r=await fetch('https://api.sarvam.ai/translate',{method:'POST',headers:{'api-subscription-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:t,source_language_code:'auto',target_language_code:target,model:'mayura:v1',mode:'formal'}),signal:AbortSignal.timeout(15000)});
+          const r=await fetch('https://api.sarvam.ai/translate',{signal:AbortSignal.timeout(12000),method:'POST',headers:{'api-subscription-key':key,'Content-Type':'application/json'},body:JSON.stringify({input:t,source_language_code:'auto',target_language_code:target,model:'mayura:v1',mode:'formal'}),signal:AbortSignal.timeout(15000)});
           if(!r.ok)throw Object.assign(new Error(`Sarvam translate failed (${r.status})`),{status:502}); const o=(await r.json()).translated_text||t; translateCache.set(ck,o); return o; };
         try{ const out=[]; for(let i=0;i<texts.length;i+=6)out.push(...await Promise.all(texts.slice(i,i+6).map(one))); return json(res,200,{texts:out,provider:'Sarvam Mayura (machine translation)'}); }
         catch(e){ return json(res,e.status||502,{error:e.message}); }
@@ -362,11 +367,11 @@ export async function handler(req,res){
       if(url.pathname==='/api/call/info'&&req.method==='GET')return json(res,200,{...K.callInfo(),ready:!K.callInfo().mock&&K.readiness().ok});
       // Without a Twilio account the channel runs a fake Twilio: allowed only in tests and the local demo, never on a public server.
       if(K.callInfo().mock&&!MOCK&&process.env.CALL_MOCK!=='1')return json(res,503,{error:'Phone calls are not set up on this server (no Twilio account). Use the simulated call above.'});
-      if(url.pathname==='/api/call/start'&&req.method==='POST'){ if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(url.pathname==='/api/call/start'&&req.method==='POST'){ if(!await allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,4096);const r=await K.startCall(b,services);return json(res,r.status,r.body); }
-      if(url.pathname==='/api/call/callback-start'&&req.method==='POST'){ if(!allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(url.pathname==='/api/call/callback-start'&&req.method==='POST'){ if(!await allow(ip,5))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,4096);const r=await K.startCallbackCall(b,services);return json(res,r.status,r.body); }
-      if(url.pathname==='/api/call/log'&&req.method==='POST'){ if(!allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(url.pathname==='/api/call/log'&&req.method==='POST'){ if(!await allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
         const b=await readJSON(req,4096);const r=await K.callLog(String(b.id||''),b.pin);return json(res,r.status,r.body); }
       if(url.pathname==='/api/call/audio'&&req.method==='GET'){ const a=await K.audioFor(url.searchParams,services);if(!a)return json(res,404,{error:'Not found'});
         res.writeHead(200,{'Content-Type':a.type,'Cache-Control':'private, max-age=600'});return res.end(a.bytes); }
@@ -391,7 +396,7 @@ export async function handler(req,res){
     if(url.pathname==='/api/whatsapp/outbox'&&req.method==='GET'){const W=await channel();if(!W.whatsappInfo().mock)return json(res,404,{error:'Not found'});const out=W.outbox.splice(0);return json(res,200,{messages:out});}
     // Site activity: anonymous actions from every page; typed text only from beta testers who ticked the opt-in.
     if(url.pathname==='/api/activity'&&req.method==='POST'){
-      if(!allow(ip,0.2))return json(res,429,{error:'Too many requests.'});
+      if(!await allow(ip,0.2))return json(res,429,{error:'Too many requests.'});
       const b=await readJSON(req,4096).catch(()=>({}));
       const sid=String(b.sid||''),action=String(b.action||''),page=String(b.page||'/');
       if(!/^[a-z0-9]{8,32}$/.test(sid)||!/^[a-z0-9_.:-]{1,40}$/i.test(action)||!/^\/[\w.\-\/#]{0,80}$/.test(page))return json(res,400,{error:'Bad event.'});
@@ -408,7 +413,7 @@ export async function handler(req,res){
       const reply=r=>{const h={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};if(r.cookie)h['Set-Cookie']=r.cookie;res.writeHead(r.status,h);return res.end(JSON.stringify(r.body));};
       if(url.pathname==='/api/account/me'&&req.method==='GET')return json(res,200,{user:U.publicView(await U.userOf(req))});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
-      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const b=await readJSON(req,20000);
       if(url.pathname==='/api/account/register-options'){const St=await import('./channels/store.mjs');if(!(await St.countToday('acct-ip:'+ip,Number(process.env.ACCOUNTS_PER_IP||10))))return json(res,429,{error:'Too many new accounts from this connection today.'});return reply(await U.registerOptions(req,b));}
       if(url.pathname==='/api/account/register')return reply(await U.registerFinish(req,b));
@@ -424,7 +429,7 @@ export async function handler(req,res){
     }
     // Team-only call transcripts: Shesh's own record of every helpline call plus transcripts the team uploads.
     if(url.pathname.startsWith('/api/transcripts/')&&req.method==='POST'){
-      if(!allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,3))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs'),S=await import('./channels/sarvam-agent.mjs');
       const b=await readJSON(req,400000);const officer=await A.liveOfficer(req);
       const role=officer?.role||C.realRoleOfPin(b.pin)||(S.phoneCallsPinOk(b.pin)?'phone':null);
@@ -485,7 +490,7 @@ export async function handler(req,res){
     }
     // Structured beta feedback. Every free-text field is scrubbed of numbers that look like UAN/Aadhaar/accounts/OTPs.
     if(url.pathname==='/api/feedback'&&req.method==='POST'){
-      if(!allow(ip,5))return json(res,429,{error:'Too many reports. Wait a few seconds.'});
+      if(!await allow(ip,5))return json(res,429,{error:'Too many reports. Wait a few seconds.'});
       const St=await import('./channels/store.mjs');
       if(!(await St.countToday('fb-ip:'+ip,Number(process.env.FEEDBACK_PER_IP||30))))return json(res,429,{error:'Daily report limit reached for this connection. Thank you!'});
       const b=await readJSON(req,16000).catch(()=>({}));const {sanitize}=await import('./public/redact.js');
@@ -501,13 +506,13 @@ export async function handler(req,res){
       return json(res,200,{ok:true,id:r.id});
     }
     if(url.pathname==='/api/feedback/list'&&req.method==='POST'){
-      if(!allow(ip,2))return json(res,429,{error:'Too many requests.'});
+      if(!await allow(ip,2))return json(res,429,{error:'Too many requests.'});
       const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs');const officer=await A.liveOfficer(req);const b=await readJSON(req,4096);
       const role=officer?.role||C.realRoleOfPin(b.pin);if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Officer or admin PIN needed.'});
       const St=await import('./channels/store.mjs');return json(res,200,{reports:(await St.readFeedback()).reverse()});
     }
     if(url.pathname==='/api/activity/list'&&req.method==='POST'){
-      if(!allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,2))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const C=await import('./channels/cases.mjs'),A=await import('./channels/auth.mjs');const officer=await A.liveOfficer(req);const b=await readJSON(req,4096);
       const role=officer?.role||C.realRoleOfPin(b.pin);
       if(role!=='admin'&&role!=='officer')return json(res,403,{error:'Sign in with your officer or admin PIN (the demo PIN does not open activity).'});
@@ -517,7 +522,7 @@ export async function handler(req,res){
     }
     // One conversation turn for any client that keeps its own state (stateless: nothing is stored server-side).
     if(url.pathname==='/api/turn'&&req.method==='POST'){
-      if(!allow(ip,1)||!withinDailyBudget(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,1)||!withinDailyBudget(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       const C=await conversation();const body=await readJSON(req,200000);
       const conv=body.conv&&typeof body.conv==='object'?body.conv:C.newConversation({lang:body.lang||'auto'});
       let o;
@@ -542,7 +547,7 @@ export async function handler(req,res){
         return json(res,503,{error:what});
       }
       const cost=url.pathname.startsWith('/api/read-')?10:1;
-      if(!allow(ip,cost))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
+      if(!await allow(ip,cost))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       if(!withinDailyBudget(ip,cost))return json(res,429,{error:'Daily demo limit reached. Shesh falls back to browser voice and the rules reader.',providerDown:true});
     }
     if(url.pathname==='/api/transcribe' && req.method==='POST') {

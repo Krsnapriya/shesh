@@ -37,32 +37,32 @@ export async function read(caseId) { return (await store.loadAny(NS, caseId)) ||
 
 // Append one event. expectedSeq = number of events the writer saw. Returns the stored event and the folded case.
 export async function append(caseId, { actor, type, data = {}, at = new Date().toISOString() }, expectedSeq) {
-  const events = await read(caseId);
-  if (expectedSeq !== undefined && expectedSeq !== events.length) { const err = new Error('The case changed since you loaded it. Reload and try again.'); err.status = 409; throw err; }
-  const chain = verify(events);
-  if (!chain.ok) { const err = new Error(`Case ledger failed verification at event ${chain.brokenAt}`); err.status = 500; throw err; }
-  // Time never runs backwards in a ledger, even if a client clock does.
-  const last = events[events.length - 1];
-  if (last && at < last.at) at = last.at;
-  const e = { seq: events.length, at, actor, type, data: JSON.parse(JSON.stringify(data)), prev: events.length ? last.hash : 'genesis' };
-  const next = [...events, e];
-  let folded;
-  try { folded = foldCase(next); } catch (x) { const err = new Error(x.message); err.status = 422; throw err; }
-  e.hash = hashOf(e, e.prev);
-  await store.saveAny(NS, caseId, next, TTL);
+  // Compare-and-set (store.updateAny): two writers at once cannot both append on top of the same event.
+  let e, folded;
+  const next = await store.updateAny(NS, caseId, cur => {
+    const events = cur || [];
+    if (expectedSeq !== undefined && expectedSeq !== events.length) { const err = new Error('The case changed since you loaded it. Reload and try again.'); err.status = 409; throw err; }
+    const chain = verify(events);
+    if (!chain.ok) { const err = new Error(`Case ledger failed verification at event ${chain.brokenAt}`); err.status = 500; throw err; }
+    // Time never runs backwards in a ledger, even if a client clock does.
+    const last = events[events.length - 1]; let when = at;
+    if (last && when < last.at) when = last.at;
+    e = { seq: events.length, at: when, actor, type, data: JSON.parse(JSON.stringify(data)), prev: events.length ? last.hash : 'genesis' };
+    const n = [...events, e];
+    try { folded = foldCase(n); } catch (x) { const err = new Error(x.message); err.status = 422; throw err; }
+    e.hash = hashOf(e, e.prev);
+    return n;
+  }, TTL);
   if (type === 'intake') await addToIndex(caseId);
   return { event: e, case: folded, events: next };
 }
 
 async function addToIndex(caseId) {
-  const ids = (await store.loadAny(INDEX, 'all')) || [];
-  if (!ids.includes(caseId)) ids.unshift(caseId);
-  await store.saveAny(INDEX, 'all', ids.slice(0, 500), TTL);
+  await store.updateAny(INDEX, 'all', cur => { const ids = cur || []; if (!ids.includes(caseId)) ids.unshift(caseId); return ids.slice(0, 500); }, TTL);
 }
 // The citizen's right to erase: drops the whole case and its index entry (used when a caller says "delete my data").
 export async function erase(caseId) {
   await store.forgetAny(NS, caseId);
-  const ids = (await store.loadAny(INDEX, 'all')) || [];
-  if (ids.includes(caseId)) await store.saveAny(INDEX, 'all', ids.filter(x => x !== caseId), TTL);
+  await store.updateAny(INDEX, 'all', ids => (ids || []).filter(x => x !== caseId), TTL);
 }
 export async function list() { return (await store.loadAny(INDEX, 'all')) || []; }

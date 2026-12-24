@@ -42,13 +42,25 @@ function memoryBackend(file = process.env.SHESH_DATA_FILE) {
     async set(k, raw, ttlSec) { m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); if (!k.startsWith('t:')) persist(); },
     async del(k) { m.delete(k); persist(); },
     async push(k, raw, ttlSec) { const v = m.get(k); const arr = v && v.exp > Date.now() ? JSON.parse(v.raw) : []; arr.push(raw); m.set(k, { raw: JSON.stringify(arr), exp: Date.now() + ttlSec * 1000 }); persist(); },
-    async range(k, start, stop) { const v = m.get(k); if (!v || v.exp < Date.now()) return []; const arr = JSON.parse(v.raw); return arr.slice(start, stop < 0 ? arr.length + stop + 1 : stop + 1); } };
+    async range(k, start, stop) { const v = m.get(k); if (!v || v.exp < Date.now()) return []; const arr = JSON.parse(v.raw); return arr.slice(start, stop < 0 ? arr.length + stop + 1 : stop + 1); },
+    async cas(k, expect, raw, ttlSec) { const v = m.get(k), cur = v && v.exp >= Date.now() ? v.raw : null; if ((cur ?? '') !== (expect ?? '')) return false; m.set(k, { raw, exp: Date.now() + ttlSec * 1000 }); persist(); return true; },
+    async incr(k, by, ttlSec) { const v = m.get(k), n = (v && v.exp >= Date.now() ? Number(v.raw) : 0) + by; m.set(k, { raw: String(n), exp: v && v.exp >= Date.now() ? v.exp : Date.now() + ttlSec * 1000 }); return n; } };
 }
 function upstashBackend(url, token) {
-  const call = async cmd => { const r = await fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
+  // Circuit breaker: after the store times out or is unreachable, fail fast for 20 s instead of making every request wait.
+  let openUntil = 0;
+  const call = async cmd => {
+    if (Date.now() < openUntil) throw Object.assign(new Error('Store unavailable (circuit open)'), { status: 503 });
+    let r; try { r = await fetch(url, { signal: AbortSignal.timeout(Number(process.env.STORE_TIMEOUT_MS) || 5000), method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); }
+    catch (e) { openUntil = Date.now() + 20000; throw Object.assign(new Error('Store unreachable: ' + (e.name || e.message)), { status: 503 }); }
+    if (r.status >= 500) { openUntil = Date.now() + 20000; throw Object.assign(new Error(`Store error HTTP ${r.status}`), { status: 503 }); }
+    const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
   return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]),
     push: async (k, raw, ttl) => { await call(['RPUSH', k, raw]); await call(['EXPIRE', k, String(ttl)]); },
-    range: (k, start, stop) => call(['LRANGE', k, String(start), String(stop)]) };
+    range: (k, start, stop) => call(['LRANGE', k, String(start), String(stop)]),
+    // Compare-and-set in one step on the server (Lua), so two writers can never both win.
+    cas: async (k, expect, raw, ttl) => (await call(['EVAL', "local v=redis.call('GET',KEYS[1]) if (v or '')==ARGV[1] then redis.call('SET',KEYS[1],ARGV[2],'EX',ARGV[3]) return 1 end return 0", '1', k, expect ?? '', raw, String(ttl)])) === 1,
+    incr: async (k, by, ttl) => { const n = await call(['INCRBY', k, String(by)]); if (Number(n) === by) await call(['EXPIRE', k, String(ttl)]); return Number(n); } };
 }
 const R_URL = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL, R_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 const backend = R_URL && R_TOKEN ? upstashBackend(R_URL, R_TOKEN) : memoryBackend();
@@ -87,9 +99,22 @@ const anyKey = (ns, id) => ns + ':' + createHash('sha256').update(String(id)).di
 export async function loadAny(ns, id) { return open(await backend.get(anyKey(ns, id))); }
 export async function saveAny(ns, id, obj, ttlSec) { await backend.set(anyKey(ns, id), seal(obj), ttlSec); }
 export async function forgetAny(ns, id) { await backend.del(anyKey(ns, id)); }
+/** Read-modify-write that cannot lose an update: fn(current) returns the new value (or throws); retried if someone
+ *  else wrote in between. Returns the value written. */
+export async function updateAny(ns, id, fn, ttlSec, tries = 6) {
+  const k = anyKey(ns, id);
+  for (let i = 0; i < tries; i++) {
+    const raw = await backend.get(k); const next = await fn(open(raw));
+    if (await backend.cas(k, raw, seal(next), ttlSec)) return next;
+    await new Promise(ok => setTimeout(ok, 5 + Math.random() * 20 * (i + 1)));
+  }
+  const e = new Error('Too many people changed this at once. Try again.'); e.status = 409; throw e;
+}
+/** Shared counter across all server instances (rate limits). Returns the count in this window. */
+export async function bump(ns, id, by, ttlSec) { return backend.incr(anyKey(ns, id), by, ttlSec); }
 export async function countToday(ns, limit) {
-  const k = anyKey(ns, new Date().toISOString().slice(0, 10)); const n = Number(await backend.get(k) || 0);
-  if (n >= limit) return false; await backend.set(k, String(n + 1), 86400); return true;
+  const n = await backend.incr(anyKey(ns, new Date().toISOString().slice(0, 10)), 1, 86400);   // atomic across instances
+  return n <= limit;
 }
 
 // Site activity (anonymous actions; typed text only from beta testers who opted in). One list per day, sealed like

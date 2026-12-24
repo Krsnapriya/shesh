@@ -24,7 +24,7 @@ export const outbox = [];   // simulator only
 const here = p => fileURLToPath(new URL(p, import.meta.url));
 const SIM_IMAGES = { claim: '../public/sample-screenshot.png', passbook: '../public/sample-passbook.png', passbook2: '../public/sample-passbook-2.png', epfo: '../public/sample-epfo.png' };
 async function graph(path, init = {}) {
-  const r = await fetch(`${GRAPH}${path}`, { ...init, headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, ...(init.headers || {}) } });
+  const r = await fetch(`${GRAPH}${path}`, { signal: AbortSignal.timeout(10000), ...init, headers: { Authorization: `Bearer ${process.env.WA_TOKEN}`, ...(init.headers || {}) } });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j?.error?.message || `WhatsApp HTTP ${r.status}`), { status: 502 }); return j;
 }
 async function downloadMedia(id) {
@@ -34,7 +34,7 @@ async function downloadMedia(id) {
     throw new Error('unknown simulated media');
   }
   const meta = await graph(`/${encodeURIComponent(id)}`);
-  const r = await fetch(meta.url, { headers: { Authorization: `Bearer ${process.env.WA_TOKEN}` } });
+  const r = await fetch(meta.url, { signal: AbortSignal.timeout(20000), headers: { Authorization: `Bearer ${process.env.WA_TOKEN}` } });
   if (!r.ok) throw new Error(`media download HTTP ${r.status}`);
   return { bytes: Buffer.from(await r.arrayBuffer()), mime: meta.mime_type || 'application/octet-stream' };
 }
