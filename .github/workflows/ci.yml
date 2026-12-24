@@ -15,6 +15,12 @@ jobs:
       - name: Tesseract, so the on-server document reader is tested on the sample images
         run: sudo apt-get update -qq && sudo apt-get install -y -qq tesseract-ocr >/dev/null
       - run: npm run check
+      - name: Release record (dependency list, file hashes, gate results)
+        if: github.event_name == 'push'
+        run: node tools/release-record.mjs > release-record.json
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with: { name: release-record-${{ github.sha }}, path: release-record.json, retention-days: 90 }
   web:
     # Type-checks and builds the interface (web/), then warns if the copy committed in public/ is out of date.
     runs-on: ubuntu-latest

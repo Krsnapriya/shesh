@@ -36,3 +36,16 @@ test('backup → encrypted file → restore into an empty store keeps every reco
   const ttl = await dst.call(['PTTL', 'case:abc']); assert.ok(ttl > 86000000 && ttl <= 86400000);
   assert.equal(await dst.call(['GET', 't:cache']), null, 'caches are not restored');
 });
+test('SESSION_KEY rotation re-seals values so only the new key opens them; plain values are untouched', async () => {
+  const { reseal } = await import('../tools/rotate-key.mjs');
+  const { createCipheriv, createDecipheriv, createHash, randomBytes: rb } = await import('node:crypto');
+  const k = s => createHash('sha256').update(s).digest();
+  const sealWith = (obj, key) => { const iv = rb(12), c = createCipheriv('aes-256-gcm', key, iv); const e = Buffer.concat([c.update(JSON.stringify(obj)), c.final()]); return 'g1:' + Buffer.concat([iv, c.getAuthTag(), e]).toString('base64'); };
+  const openWith = (raw, key) => { const b = Buffer.from(raw.slice(3), 'base64'); const d = createDecipheriv('aes-256-gcm', key, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return JSON.parse(Buffer.concat([d.update(b.subarray(28)), d.final()]).toString()); };
+  const raw = sealWith({ case: 'x', amount: 50000 }, k('old'));
+  const n = reseal(raw, k('old'), k('new'));
+  assert.deepEqual(openWith(n, k('new')), { case: 'x', amount: 50000 });
+  assert.throws(() => openWith(n, k('old')));
+  assert.equal(reseal('17', k('old'), k('new')), null);
+  assert.throws(() => reseal(raw, k('wrong'), k('new')));
+});

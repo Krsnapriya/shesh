@@ -28,3 +28,12 @@ These are targets, not measured guarantees. The restore was drilled only against
 
 ## First live drill (owner, once)
 Restore last night's backup into a scratch Upstash database, then run `verify`. Note how long the restore took, and record the date here.
+
+## Rotate SESSION_KEY (if it may have leaked)
+1. Take a backup first (`tools/backup.mjs backup`).
+2. Do a dry run: `OLD_SESSION_KEY=… NEW_SESSION_KEY=… UPSTASH_…=… node tools/rotate-key.mjs`. It counts what it would change and must report `failed: 0`.
+3. Run it again with `--apply`, then straight away set `SESSION_KEY` to the new value on Vercel and redeploy. Requests in between can't open the re-sealed values, so do this in a quiet hour.
+4. Check `/api/health` and open one case.
+
+## Release records
+Every push to `main` produces a CI artifact named `release-record-<commit>`, kept 90 days. It lists every web dependency with its version and hash, the SHA-256 of every served file, and the deploy gate's results. To check what is live, compare the `/api/health` commit with that record.
