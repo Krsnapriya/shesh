@@ -9,7 +9,7 @@ Each target is measured on its own. There is no single combined reliability scor
 | Speed | 95% of canary requests in ≤ 2,000 ms (p95) | the canary times every request | `monitor` issue, label `slow` (comments only when this changes) |
 | Wrong facts or actions in the benchmark | 0 | deploy gate (`tools/deploy-gate.mjs`) | the deploy is skipped |
 | Regressions from real stumbles | 0 failing `regression` tests | deploy gate, strict | the deploy is skipped |
-| Data loss on restore | ≤ 24 h (recovery point) | nightly backup workflow | `docs/RUNBOOK.md` |
+| Data loss on restore | ≤ 24 h (recovery point) | `tools/backup.mjs`, run nightly on a private machine (not scheduled yet) | `docs/RUNBOOK.md` |
 | Restore time | ≤ 30 min (recovery time) | first live drill still to do | `docs/RUNBOOK.md` |
 
 **Baseline**, from the first live canary with timings (24 Dec, Mumbai region, run from India): 19 requests, p50 280 ms, p95 1,101 ms.

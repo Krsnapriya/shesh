@@ -32,7 +32,7 @@ export async function load(call, snap) {
   for (const it of snap.items) {
     const ttl = it.ttl > 0 ? Math.max(1000, it.ttl - (Date.now() - Date.parse(snap.at))) : -1;   // time already spent since the backup counts
     if (it.type === 'string') await call(ttl > 0 ? ['SET', it.k, it.v, 'PX', String(ttl)] : ['SET', it.k, it.v]);
-    else { await call(['DEL', it.k]); if (it.v.length) await call(['RPUSH', it.k, ...it.v]); if (ttl > 0) await call(['PEXPIRE', it.k, String(ttl)]); }
+    else { await call(['DEL', it.k]); for (let i = 0; i < it.v.length; i += 200) await call(['RPUSH', it.k, ...it.v.slice(i, i + 200)]); /* chunks stay under the REST request size limit */ if (ttl > 0) await call(['PEXPIRE', it.k, String(ttl)]); }
     n++;
   }
   return n;

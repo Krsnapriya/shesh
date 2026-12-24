@@ -1,7 +1,7 @@
 # Runbook: when something breaks
 
 **Targets:**
-- **Recovery point: 24 hours.** At most one day of cases and accounts can be lost, because backups run nightly.
+- **Recovery point: 24 hours, once nightly backups run.** They are not scheduled yet: the repo is public, so backups must not be GitHub artifacts. The owner runs `tools/backup.mjs` nightly on a private machine (for example the Mac's launchd), or sends the file to a private bucket.
 - **Recovery time: 30 minutes** to restore the store.
 - **Rolling back a bad deploy: 5 minutes.**
 
@@ -15,7 +15,7 @@ These are targets, not measured guarantees. The restore was drilled only against
 5. **If a provider is slow or down** (Sarvam, Twilio, WhatsApp, Gemini): every outside call has a time limit (5 to 25 seconds) and the app falls back. Conversations go on by rules; translations fall back to the checked Hindi.
 
 ## Restore the store
-1. Download the newest `shesh-store-backup` from the **Nightly store backup** workflow run. Workflow artifacts are kept 14 days.
+1. Take the newest backup file from its private location (never GitHub: the repo is public).
 2. Check that it opens: `BACKUP_KEY=… node tools/backup.mjs verify shesh-store.enc`.
 3. Create an empty Upstash database, or empty the damaged one.
 4. Run `UPSTASH_REDIS_REST_URL=… UPSTASH_REDIS_REST_TOKEN=… BACKUP_KEY=… node tools/backup.mjs restore shesh-store.enc`.

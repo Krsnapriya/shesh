@@ -69,14 +69,18 @@ function readBody(req, maxBytes) {
   });
 }
 async function readJSON(req,max){const buf=await readBody(req,max);let b;try{b=JSON.parse(buf.toString('utf8'));}catch{throw Object.assign(new Error('Invalid JSON'),{status:400});}
-  if(b&&typeof b.pin==='string'&&b.pin){req.__pin=true;if(await pinLocked(req.__ip))throw Object.assign(new Error('Too many wrong PINs from this network. Wait an hour, or sign in with a passkey.'),{status:429});}
+  // A PIN that matches no known PIN (officer, help desk, demo, phone calls, call desk) counts as a wrong guess. Counted
+  // before the response, so it also completes on Vercel; a known PIN refused for its role is not a guess and never counts.
+  if(b&&typeof b.pin==='string'&&b.pin){if(await pinLocked(req.__ip))throw Object.assign(new Error('Too many wrong PINs from this network. Wait an hour, or sign in with a passkey.'),{status:429});
+    if(!(await knownPin(b.pin)))await pinFailed(req.__ip);}
   return b;}
+async function knownPin(pin){const C=await import('./channels/cases.mjs'),S=await import('./channels/sarvam-agent.mjs');const cp=String(process.env.CALL_PIN||'');
+  return !!(C.roleOfPin(pin)||C.whoOf(pin)||S.phoneCallsPinOk(pin)||(cp.length>=8&&cp===pin)||(pin==='demo'&&!process.env.OFFICER_PIN));}
 // Wrong-PIN lockout, shared across instances: PIN_FAIL_LIMIT refusals per IP per hour (a refusal = a 401/403 to a request that sent a PIN).
 const PIN_FAIL_LIMIT=Number(process.env.PIN_FAIL_LIMIT)||20;
 const pinKey=ip=>String(ip)+':'+Math.floor(Date.now()/3600000);
-const LOOPBACK=ip=>/^(127\.|::1$|::ffff:127\.)/.test(String(ip));   // local development and tests only; real traffic never arrives from loopback
-async function pinLocked(ip){if(LOOPBACK(ip))return false;try{const St=await import('./channels/store.mjs');return (await St.bump('pinfail',pinKey(ip),0,3700))>=PIN_FAIL_LIMIT;}catch{return false;}}
-async function pinFailed(ip){if(LOOPBACK(ip))return;try{const St=await import('./channels/store.mjs');await St.bump('pinfail',pinKey(ip),1,3700);}catch{}}
+async function pinLocked(ip){try{const St=await import('./channels/store.mjs');return (await St.bump('pinfail',pinKey(ip),0,3700))>=PIN_FAIL_LIMIT;}catch{return false;}}
+async function pinFailed(ip){try{const St=await import('./channels/store.mjs');await St.bump('pinfail',pinKey(ip),1,3700);}catch{}}
 // Small in-memory LRU caches and a per-IP rate limit, so a public demo link can't burn the API budget.
 function lru(max){const m=new Map();return {get:k=>{if(!m.has(k))return;const v=m.get(k);m.delete(k);m.set(k,v);return v;},set:(k,v)=>{m.set(k,v);if(m.size>max)m.delete(m.keys().next().value);}};}
 const ttsCache=lru(Number(process.env.TTS_CACHE_SIZE||500)), translateCache=lru(500);
@@ -246,7 +250,6 @@ export async function handler(req,res){
   await handleRequest(req,res);
   const route=String(req.url||'').split('?')[0];
   if(route.startsWith('/api/')&&process.env.REQUEST_LOG!=='0'&&!process.env.NODE_TEST_CONTEXT)console.log(JSON.stringify({ev:'req',rid,m:req.method,route:route.slice(0,60),st:res.statusCode,ms:Date.now()-t0}));
-  if(req.__pin&&(res.statusCode===403||res.statusCode===401))await pinFailed(req.__ip);
 }
 async function handleRequest(req,res){
   // Behind a Cloudflare tunnel (tools/vaani-local.sh --tunnel) the client address is in CF-Connecting-IP; X-Forwarded-For's first entry can be set by the client there.
@@ -279,8 +282,9 @@ async function handleRequest(req,res){
       if(!S.configured())return json(res,404,{error:'Sarvam calls not configured'});
       if(req.method!=='POST')return json(res,405,{error:'Method not allowed'});
       if(!S.authOk(req.headers.authorization))return json(res,401,{error:'bad token'});
-      if(!await allow(ip,1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       let b;try{b=JSON.parse((await readBody(req,256*1024)).toString('utf8')||'{}');}catch{return json(res,400,{error:'invalid JSON'});}
+      // Every helpline call arrives from Sarvam's servers, so the limit is per call, not per IP (one IP = all callers).
+      if(!await allow('sarvam-call:'+String(b.interaction_id||b.interactionId||b.call_id||ip).slice(0,80),1))return json(res,429,{error:'Too many requests. Wait a few seconds.'});
       return json(res,200,await S.agentTurn(b,{understand:services.understand}));
     }
     // Authority console and ResolutionLock (channels/cases.mjs). Officer PIN on every read and write.

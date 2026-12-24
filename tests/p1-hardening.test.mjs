@@ -45,11 +45,11 @@ test('store outage: calls fail within the time limit, then fail fast (circuit br
   const env = { ...process.env, UPSTASH_REDIS_REST_URL: `http://127.0.0.1:${srv.address().port}`, UPSTASH_REDIS_REST_TOKEN: 'x', STORE_TIMEOUT_MS: '300' };
   const { execFileSync } = await import('node:child_process');
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', `import * as s from './channels/store.mjs';
-    let t=Date.now();try{await s.loadAny('a','b')}catch(e){console.log('first',Date.now()-t,e.status)}
+    let t=Date.now();for(let i=0;i<3;i++){try{await s.loadAny('a','b')}catch(e){if(i===0)console.log('first',Date.now()-t,e.status,JSON.stringify(e.message))}}
     t=Date.now();try{await s.loadAny('a','b')}catch(e){console.log('second',Date.now()-t,e.status)}`], { env, encoding: 'utf8', cwd: new URL('..', import.meta.url).pathname });
   srv.closeAllConnections(); srv.close();
   const [, t1, s1] = out.match(/first (\d+) (\d+)/), [, t2] = out.match(/second (\d+)/);
-  assert.equal(s1, '503'); assert.ok(Number(t1) < 1500, out); assert.ok(Number(t2) < 50, out);
+  assert.equal(s1, '503'); assert.ok(Number(t1) < 1500, out); assert.match(out, /Storage is unavailable/); assert.ok(Number(t2) < 50, out);
 });
 test('wrong PINs: after the limit the network is locked out for the hour, even with the right PIN', async () => {
   process.env.PIN_FAIL_LIMIT = '5'; process.env.OFFICER_PIN = process.env.OFFICER_PIN || 'right-pin-123456';
@@ -60,4 +60,13 @@ test('wrong PINs: after the limit the network is locked out for the hour, even w
   codes.push(await tryPin(process.env.OFFICER_PIN));
   srv.close();
   assert.deepEqual(codes.slice(0, 5), [403, 403, 403, 403, 403]); assert.equal(codes[5], 429); assert.equal(codes[6], 429);
+});
+test('a known PIN refused for its role (demo PIN on real data, help desk on officer routes) never locks the network', async () => {
+  process.env.PIN_FAIL_LIMIT = '5';
+  const { createServer } = await import('node:http'); const { handler } = await import('../server.mjs');
+  const srv = createServer(handler); await new Promise(ok => srv.listen(0, ok)); const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (path, pin) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.9' }, body: JSON.stringify({ pin }) }).then(r => r.status);
+  const codes = []; for (let i = 0; i < 30; i++) codes.push(await post('/api/transcripts/list', '12345'));
+  srv.close();
+  assert.ok(codes.every(c => c === 403), codes.join(','));
 });

@@ -8,7 +8,7 @@
 | 200 | 800 | 0 | ~3,500 req/s | 44 ms | 71 ms | 80 ms |
 | 500 | 1,405 of 2,000 | 177 connection resets | ~3,650 req/s | 54 ms | 174 ms | 212 ms |
 
-The resets at 500 come from the Mac's connection queue (macOS listen backlog), not from Shesh's logic. A single 500-request burst of first turns returned 500 × 200.
+The resets at 500 are likely the Mac's connection queue (macOS listen backlog); this was not isolated. A single 500-request burst of first turns returned 500 × 200.
 
 **Measured live** (canary, Mumbai region, run from India, 19 requests): p50 280 ms, p95 1,101 ms. The difference from the local run is network and Vercel function start-up, plus one Upstash call per turn for the rate limit.
 

@@ -19,7 +19,7 @@ export async function rotate(call, oldKey, newKey, apply) {
     try {
       if (it.type === 'string') { const n = reseal(it.v, oldKey, newKey); if (!n) continue; changed++; if (apply) await call(it.ttl > 0 ? ['SET', it.k, n, 'PX', String(it.ttl)] : ['SET', it.k, n]); }
       else { const vs = it.v.map(v => reseal(v, oldKey, newKey) ?? v); if (vs.every((v, i) => v === it.v[i])) continue; changed++;
-        if (apply) { await call(['DEL', it.k]); await call(['RPUSH', it.k, ...vs]); if (it.ttl > 0) await call(['PEXPIRE', it.k, String(it.ttl)]); } }
+        if (apply) { await call(['DEL', it.k]); for (let i = 0; i < vs.length; i += 200) await call(['RPUSH', it.k, ...vs.slice(i, i + 200)]); if (it.ttl > 0) await call(['PEXPIRE', it.k, String(it.ttl)]); } }
     } catch { failed++; }
   }
   return { keys: snap.count, changed, failed, applied: !!apply };

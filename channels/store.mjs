@@ -47,13 +47,14 @@ function memoryBackend(file = process.env.SHESH_DATA_FILE) {
     async incr(k, by, ttlSec) { const v = m.get(k), n = (v && v.exp >= Date.now() ? Number(v.raw) : 0) + by; m.set(k, { raw: String(n), exp: v && v.exp >= Date.now() ? v.exp : Date.now() + ttlSec * 1000 }); return n; } };
 }
 function upstashBackend(url, token) {
-  // Circuit breaker: after the store times out or is unreachable, fail fast for 20 s instead of making every request wait.
-  let openUntil = 0;
+  // Circuit breaker: after 3 failures in a row (timeouts, unreachable, 5xx), fail fast for 20 s instead of making every request wait.
+  let openUntil = 0, fails = 0; const trip = () => { if (++fails >= 3) { openUntil = Date.now() + 20000; fails = 0; } };
   const call = async cmd => {
-    if (Date.now() < openUntil) throw Object.assign(new Error('Store unavailable (circuit open)'), { status: 503 });
+    if (Date.now() < openUntil) throw Object.assign(new Error('Storage is unavailable right now. Please try again in a minute.'), { status: 503 });
     let r; try { r = await fetch(url, { signal: AbortSignal.timeout(Number(process.env.STORE_TIMEOUT_MS) || 5000), method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(cmd) }); }
-    catch (e) { openUntil = Date.now() + 20000; throw Object.assign(new Error('Store unreachable: ' + (e.name || e.message)), { status: 503 }); }
-    if (r.status >= 500) { openUntil = Date.now() + 20000; throw Object.assign(new Error(`Store error HTTP ${r.status}`), { status: 503 }); }
+    catch (e) { trip(); throw Object.assign(new Error('Storage is unavailable right now. Please try again in a minute.'), { status: 503 }); }
+    if (r.status >= 500) { trip(); throw Object.assign(new Error('Storage is unavailable right now. Please try again in a minute.'), { status: 503 }); }
+    fails = 0;
     const j = await r.json(); if (j.error) throw new Error(j.error); return j.result; };
   return { kind: 'upstash', get: k => call(['GET', k]), set: (k, raw, ttl) => call(['SET', k, raw, 'EX', String(ttl)]), del: k => call(['DEL', k]),
     push: async (k, raw, ttl) => { await call(['RPUSH', k, raw]); await call(['EXPIRE', k, String(ttl)]); },
